@@ -32,6 +32,7 @@
     "codegen:agent-types": "bash scripts/codegen-agent-types.sh",
     "codegen:agent-types:check": "bash scripts/codegen-agent-types.sh --check",
     "test:db": "bash scripts/test-db.sh",
+    "test:db:upgrade": "TEST_DB_LAST_MIGRATION=0051 bash scripts/test-db.sh tests/test_migration_0052_upgrade_pg.py -rs",
     "check:agent-py": "cd services/agent-py && uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest",
     "supabase:start": "supabase start",
     "supabase:stop": "supabase stop",
