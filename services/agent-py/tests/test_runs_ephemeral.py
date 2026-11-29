@@ -1,7 +1,7 @@
 """Ephemeral runs (`forwardedProps.ephemeral`, contract 0.8.0, Q135/Q136).
 
 The Explain-selection popover runs as an interactive run on a temporary
-thread that no conversation owns. Signed in, a run is a `tasks` row —
+thread that no conversation owns. Signed in, a run is a `runs` row —
 one nobody would ever delete — so an ephemeral run lives in the in-memory
 store and log, as an anonymous run does, while still being the signed-in
 user's (their bearer reads it; their limits apply). It offers no tools:
@@ -131,7 +131,7 @@ def test_signed_in_ephemeral_run_lives_in_memory_never_in_tasks(
     assert res.status_code == 200, res.text
     types = [e["type"] for e in _events(res.text)]
     assert types[0] == "RUN_STARTED" and types[-1] == "RUN_FINISHED"
-    # Never a `tasks` row: the Postgres store saw nothing.
+    # Never a `runs` row: the Postgres store saw nothing.
     assert not repo.contains_any()
     assert services.memory_repo.contains(body["runId"])
     # A signed-in run token is never minted: the bearer is the credential.

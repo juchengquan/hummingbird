@@ -1,7 +1,7 @@
 """Tests for the child-task DB helpers in store.py.
 
 Covers:
-  - create_child_task: INSERT with parent_task_id; returns the new id string.
+  - create_child_task: INSERT with parent_run_id; returns the new id string.
   - set_pending_children: UPDATE with the pending count.
   - load_child_results: maps fetch rows → list[ChildResult] correctly,
     handling both done (with result text) and failed (no result) children.
@@ -57,14 +57,14 @@ _CHILD_ID_2 = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
 
 @pytest.mark.asyncio
 async def test_create_child_task_issues_insert_and_returns_id() -> None:
-    """create_child_task must INSERT a tasks row with parent_task_id set
+    """create_child_task must INSERT a tasks row with parent_run_id set
     and return the new task's id as a plain string."""
     new_id = uuid.UUID(_CHILD_ID)
     pool = _fake_pool(fetchrow_result={"id": new_id})
 
     result = await create_child_task(
         pool,
-        parent_task_id=_PARENT_TASK_ID,
+        parent_run_id=_PARENT_TASK_ID,
         user_id=_USER_ID,
         conversation_id=_CONV_ID,
         goal="Write a section on climate policy",
@@ -79,8 +79,8 @@ async def test_create_child_task_issues_insert_and_returns_id() -> None:
     conn.fetchrow.assert_called_once()
     call_args = conn.fetchrow.call_args[0]
     sql: str = call_args[0]
-    # SQL must mention parent_task_id and RETURNING id
-    assert "parent_task_id" in sql.lower()
+    # SQL must mention parent_run_id and RETURNING id
+    assert "parent_run_id" in sql.lower()
     assert "RETURNING id" in sql
 
 
@@ -162,7 +162,7 @@ async def test_load_child_results_maps_rows_correctly() -> None:
 
     pool = _fake_pool(fetch_result=[row1, row2])
 
-    results = await load_child_results(pool, parent_task_id=_PARENT_TASK_ID, user_id=_USER_ID)
+    results = await load_child_results(pool, parent_run_id=_PARENT_TASK_ID, user_id=_USER_ID)
 
     assert len(results) == 2
 
@@ -186,7 +186,7 @@ async def test_load_child_results_empty_when_no_children() -> None:
     """load_child_results returns an empty list when the parent has no
     child tasks yet."""
     pool = _fake_pool(fetch_result=[])
-    results = await load_child_results(pool, parent_task_id=_PARENT_TASK_ID, user_id=_USER_ID)
+    results = await load_child_results(pool, parent_run_id=_PARENT_TASK_ID, user_id=_USER_ID)
     assert results == []
 
 
@@ -219,7 +219,7 @@ async def test_load_child_results_skips_a_result_a_resume_marker_supersedes() ->
         "result_events": [dead, marker, live],
     }
     results = await load_child_results(
-        _fake_pool(fetch_result=[row]), parent_task_id=_PARENT_TASK_ID, user_id=_USER_ID
+        _fake_pool(fetch_result=[row]), parent_run_id=_PARENT_TASK_ID, user_id=_USER_ID
     )
     assert results[0].final_text == "live"
 
@@ -227,6 +227,6 @@ async def test_load_child_results_skips_a_result_a_resume_marker_supersedes() ->
     # rather than surfacing the dead attempt's.
     row["result_events"] = [dead, marker]
     results = await load_child_results(
-        _fake_pool(fetch_result=[row]), parent_task_id=_PARENT_TASK_ID, user_id=_USER_ID
+        _fake_pool(fetch_result=[row]), parent_run_id=_PARENT_TASK_ID, user_id=_USER_ID
     )
     assert results[0].final_text == ""

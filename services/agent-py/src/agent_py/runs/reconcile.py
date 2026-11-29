@@ -63,33 +63,33 @@ _NEVER_STARTED = f"""
       t.mode = 'background'
   AND t.status = 'queued'
   AND COALESCE(t.created_at, t.started_at) < now() - make_interval(secs => $1)
-  AND NOT EXISTS (SELECT 1 FROM public.task_events e
-                   WHERE e.task_id = t.id AND e.seq > {LAST_PRE_START_SEQ})
-  AND NOT EXISTS (SELECT 1 FROM public.task_jobs j
-                   WHERE j.task_id = t.id AND j.status = 'running'
+  AND NOT EXISTS (SELECT 1 FROM public.run_events e
+                   WHERE e.run_id = t.id AND e.seq > {LAST_PRE_START_SEQ})
+  AND NOT EXISTS (SELECT 1 FROM public.run_jobs j
+                   WHERE j.run_id = t.id AND j.status = 'running'
                      AND j.lease_expires_at > now())
 """
 
 _CANDIDATES_SQL = f"""
-SELECT t.id, t.user_id FROM public.tasks t
+SELECT t.id, t.user_id FROM public.runs t
  WHERE {_NEVER_STARTED}
  ORDER BY t.created_at
  LIMIT $2
 """
 
 _FAIL_SQL = f"""
-UPDATE public.tasks t
+UPDATE public.runs t
    SET status = 'failed', outcome = $3::jsonb, finished_at = now(), updated_at = now()
  WHERE t.id = $2 AND {_NEVER_STARTED}
 RETURNING t.id
 """
 
 _RESULT_SQL = """
-INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload)
+INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload)
 SELECT $1, $2, COALESCE(MAX(e.seq), 0) + 1, 0, 'result', $3::jsonb
-  FROM public.task_events e
- WHERE e.task_id = $1
-ON CONFLICT (task_id, seq) DO NOTHING
+  FROM public.run_events e
+ WHERE e.run_id = $1
+ON CONFLICT (run_id, seq) DO NOTHING
 """
 
 _OUTCOME = json.dumps({"type": "error", "code": "no_worker", "message": NO_WORKER_ERROR})

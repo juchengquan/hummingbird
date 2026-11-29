@@ -85,7 +85,7 @@ async def _interactive_run(
     finished = None if finished_ago is None else datetime.now(UTC) - finished_ago
     async with pool.acquire() as conn:
         await conn.execute(
-            "INSERT INTO public.tasks (id, user_id, mode, thread_id, status, started_at, "
+            "INSERT INTO public.runs (id, user_id, mode, thread_id, status, started_at, "
             "finished_at) VALUES ($1, $2, 'interactive', $3, $4, now(), $5)",
             rid,
             user,
@@ -110,7 +110,7 @@ async def _background_run(pool: asyncpg.Pool, user: uuid.UUID, *, finished_ago: 
             ws,
         )
         await conn.execute(
-            "INSERT INTO public.tasks (id, user_id, conversation_id, goal, status, started_at, "
+            "INSERT INTO public.runs (id, user_id, conversation_id, goal, status, started_at, "
             "finished_at) VALUES ($1, $2, $3, 'g', 'done', now(), $4)",
             rid,
             user,
@@ -151,7 +151,7 @@ async def test_append_writes_the_runs_user_and_needs_a_row(
     async with pool.acquire() as conn:
         assert (
             await conn.fetchval(
-                "SELECT user_id FROM public.task_events WHERE task_id = $1", uuid.UUID(run)
+                "SELECT user_id FROM public.run_events WHERE run_id = $1", uuid.UUID(run)
             )
             == user
         )
@@ -251,7 +251,7 @@ async def test_a_stream_in_another_process_follows_and_closes_on_the_row(
         async with other_pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT status, thread_id, outcome::text AS outcome, created_at, updated_at "
-                "FROM public.tasks WHERE id = $1",
+                "FROM public.runs WHERE id = $1",
                 uuid.UUID(run),
             )
         if row is None:
@@ -274,7 +274,7 @@ async def test_a_stream_in_another_process_follows_and_closes_on_the_row(
             await asyncio.sleep(0.02)
         async with pool.acquire() as conn:
             await conn.execute(
-                "UPDATE public.tasks SET status = 'done', finished_at = now(), outcome = $2::jsonb "
+                "UPDATE public.runs SET status = 'done', finished_at = now(), outcome = $2::jsonb "
                 "WHERE id = $1",
                 uuid.UUID(run),
                 json.dumps({"type": "success", "result": {"text": "It is blue."}}),
@@ -342,7 +342,7 @@ async def test_retention_sweep(pool: asyncpg.Pool, user: uuid.UUID) -> None:
     async with pool.acquire() as conn:
         assert (
             await conn.fetchval(
-                "SELECT count(*) FROM public.tasks WHERE id = ANY($1::uuid[])",
+                "SELECT count(*) FROM public.runs WHERE id = ANY($1::uuid[])",
                 [uuid.UUID(old), uuid.UUID(fresh)],
             )
             == 2
@@ -365,7 +365,7 @@ async def test_purge_clears_an_interactive_runs_checkpoint_only(
     async with pool.acquire() as conn:
         for run in (interrupted, orphan, recent, background):
             await conn.execute(
-                "UPDATE public.tasks SET checkpoint = $2::jsonb WHERE id = $1",
+                "UPDATE public.runs SET checkpoint = $2::jsonb WHERE id = $1",
                 uuid.UUID(run),
                 json.dumps(state),
             )
@@ -376,7 +376,7 @@ async def test_purge_clears_an_interactive_runs_checkpoint_only(
 
     async with pool.acquire() as conn:
         rows = await conn.fetch(
-            "SELECT id::text AS id, checkpoint::text AS cp FROM public.tasks "
+            "SELECT id::text AS id, checkpoint::text AS cp FROM public.runs "
             "WHERE id = ANY($1::uuid[])",
             [uuid.UUID(r) for r in (interrupted, orphan, recent, background)],
         )

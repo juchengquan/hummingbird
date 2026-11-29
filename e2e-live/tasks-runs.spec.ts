@@ -71,7 +71,7 @@ async function sendAsTask(page: Page, text: string) {
 
 /** The task's root run as agent-py's DB holds it. */
 async function root(uid: string, goal: string) {
-  const rows = await rest(`tasks?select=id,status,result_delivered_at,mode&user_id=eq.${uid}&goal=eq.${encodeURIComponent(goal)}&previous_run_id=is.null&parent_task_id=is.null`)
+  const rows = await rest(`runs?select=id,status,result_delivered_at,mode&user_id=eq.${uid}&goal=eq.${encodeURIComponent(goal)}&previous_run_id=is.null&parent_run_id=is.null`)
   return rows[0] as { id: string; status: string; result_delivered_at: string | null; mode: string } | undefined
 }
 /** Messages in the cloud whose text contains `needle`. */
@@ -118,7 +118,7 @@ test("runs: a sub-agent's question answered in place on its parent; the parent f
   // Answered in place (Q59): no resume of the parent was created.
   const parent = await root(uid, goal)
   expect(parent?.status).toBe("done")
-  const resumes = await rest(`tasks?select=id&previous_run_id=eq.${parent!.id}`)
+  const resumes = await rest(`runs?select=id&previous_run_id=eq.${parent!.id}`)
   expect(resumes).toEqual([])
 })
 

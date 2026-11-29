@@ -4,7 +4,7 @@ The vocabulary of `packages/contract/RUN_EVENTS.md` and the runs
 operations in `packages/contract/openapi.yaml`, in Python. Only small,
 pure helpers live here — the ones more than one wave-3b workstream needs
 to agree on byte for byte (status mapping, interrupt → AG-UI, the replay
-cursor, the `tasks.outcome` JSON, the `Run` resource JSON).
+cursor, the `runs.outcome` JSON, the `Run` resource JSON).
 """
 
 from __future__ import annotations
@@ -46,14 +46,14 @@ __all__ = [
 ]
 
 RunMode = Literal["interactive", "background"]
-"""`tasks.mode` / the contract's `RunMode`."""
+"""`runs.mode` / the contract's `RunMode`."""
 
 ContractStatus = Literal["queued", "running", "interrupted", "succeeded", "failed", "cancelled"]
 """The contract's `RunStatus` (what clients see)."""
 
 
 def contract_status(internal: InternalStatus, *, has_open_interrupts: bool) -> ContractStatus:
-    """`tasks.status` → contract status (RUN_EVENTS.md § 1). `paused`
+    """`runs.status` → contract status (RUN_EVENTS.md § 1). `paused`
     is `interrupted` only while the run has open interrupts; a background
     parent paused on its sub-agent runs is still `running`."""
     if internal == "paused":
@@ -130,7 +130,7 @@ class PendingInterrupt:
     AG-UI `Interrupt`, field for field the request half of an
     `ApprovalEvent`. A harness returns these in `Interrupted`; the run
     driver writes one `approval` request entry per interrupt and stores
-    `to_agui()` in `tasks.outcome`."""
+    `to_agui()` in `runs.outcome`."""
 
     id: str
     """The interrupt id clients answer by (today: the gated tool call's id)."""
@@ -251,11 +251,11 @@ class Cancelled:
 
 
 RunOutcome = Succeeded | Interrupted | Failed | Cancelled
-"""How a run ended. `tasks.outcome` stores it (`outcome_to_json`)."""
+"""How a run ended. `runs.outcome` stores it (`outcome_to_json`)."""
 
 
 def outcome_to_json(outcome: RunOutcome) -> dict[str, object]:
-    """The `tasks.outcome` jsonb (migration 0041): shaped like AG-UI's
+    """The `runs.outcome` jsonb (migration 0041): shaped like AG-UI's
     closing event. Usage is not stored here — it lives on the log's
     `result` entry."""
     if isinstance(outcome, Succeeded):
@@ -284,7 +284,7 @@ def outcome_from_json(raw: object) -> tuple[str, dict[str, object]] | None:
 
 @dataclass(frozen=True)
 class RunRecord:
-    """One run as the repository reads it: a `tasks` row (or an anonymous
+    """One run as the repository reads it: a `runs` row (or an anonymous
     run in memory). `open_interrupts`, `result` and `error` are already in
     their contract JSON shapes."""
 
@@ -301,9 +301,9 @@ class RunRecord:
     previous_run_id: str | None = None
     goal: str | None = None
     max_steps: int | None = None
-    """The step budget (`tasks.max_steps`)."""
+    """The step budget (`runs.max_steps`)."""
     step: int | None = None
-    """Steps taken so far (`tasks.step`) — background-run progress."""
+    """Steps taken so far (`runs.step`) — background-run progress."""
     open_interrupts: tuple[dict[str, object], ...] = ()
     result: dict[str, object] | None = None
     error: dict[str, object] | None = None
@@ -312,13 +312,13 @@ class RunRecord:
     # Wave 6-A fills these cheaply in the repositories (no checkpoint read,
     # no per-row query); until then they keep these defaults.
     root_run_id: str | None = None
-    """The task's root run (`tasks.root_run_id`); None reads as `id`."""
+    """The task's root run (`runs.root_run_id`); None reads as `id`."""
     current_run_id: str | None = None
     """None when this run is its task's current run
     (`public.task_run_is_current`); else the task's current run
     (`public.task_current_run_id`)."""
     research: bool = False
-    """`tasks.research` (Q46)."""
+    """`runs.research` (Q46)."""
     delivered: bool = False
     """The task's root has `result_delivered_at` (Q77)."""
     children_asking: int = 0

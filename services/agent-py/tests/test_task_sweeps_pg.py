@@ -191,7 +191,7 @@ async def world(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[World]:
 
 
 async def fresh(world: World, scenario: Scenario) -> str:
-    await world.sql("DELETE FROM public.tasks WHERE user_id = $1", uuid.UUID(world.user))
+    await world.sql("DELETE FROM public.runs WHERE user_id = $1", uuid.UUID(world.user))
     world.effects.clear()
     world.model.calls.clear()
     world.model.problems.clear()
@@ -203,7 +203,7 @@ async def fresh(world: World, scenario: Scenario) -> str:
 
 async def rows_of(world: World) -> list[dict[str, Any]]:
     ids = await world.sql(
-        "SELECT id FROM public.tasks WHERE user_id = $1 ORDER BY created_at, id",
+        "SELECT id FROM public.runs WHERE user_id = $1 ORDER BY created_at, id",
         uuid.UUID(world.user),
     )
     return [await world.task(str(r["id"])) for r in ids]
@@ -230,7 +230,7 @@ async def worker(world: World, pool: Any) -> Any:
         # A released job (a failed flag lookup) waits out its backoff; here
         # time passes at once.
         await world.sql(
-            "UPDATE public.task_jobs SET scheduled_at = now() "
+            "UPDATE public.run_jobs SET scheduled_at = now() "
             "WHERE user_id = $1 AND status = 'queued'",
             uuid.UUID(world.user),
         )
@@ -256,7 +256,7 @@ async def drive(world: World, scenario: Scenario, pool: Any) -> None:
         path = scenario.answer
         if path == "mix":
             path = ("resume", "respond")[answered % 2]
-        if row["parent_task_id"] is not None or path == "respond":
+        if row["parent_run_id"] is not None or path == "respond":
             await world.respond(str(row["id"]), question["id"], **payload)
         else:
             response, _ = await world.resume(str(row["id"]), {question["id"]: payload})
@@ -269,10 +269,10 @@ async def check_common(world: World, scenario: Scenario, at: str) -> list[dict[s
     assert world.model.problems == [], at
     sent = Counter((name, args.get("n")) for name, args in world.effects if name != READ)
     assert all(n <= 1 for n in sent.values()), (at, sent)
-    children = [r for r in rows if r["parent_task_id"] is not None]
+    children = [r for r in rows if r["parent_run_id"] is not None]
     assert len(children) <= scenario.children, (at, "children spawned twice")
     for parent in rows:
-        own = [c for c in children if c["parent_task_id"] == parent["id"]]
+        own = [c for c in children if c["parent_run_id"] == parent["id"]]
         live = sum(c["status"] in ("queued", "running", "paused") for c in own)
         if parent["status"] == "paused":
             assert parent["pending_children"] == live, (at, "the barrier miscounts")
@@ -317,9 +317,9 @@ async def test_a_worker_death_at_the_awaits(
         while tail["id"] in successor:
             tail = successor[tail["id"]]
         assert tail["status"] == "done", (at, await world.error(str(tail["id"])))
-        assert sum(r["parent_task_id"] is not None for r in rows) == scenario.children, at
+        assert sum(r["parent_run_id"] is not None for r in rows) == scenario.children, at
         for row in rows:
-            if row["parent_task_id"] is not None:
+            if row["parent_run_id"] is not None:
                 assert row["status"] == "done", at
         for name, n in scenario.side_effects:
             ran = world.count(name, n=n)
@@ -358,9 +358,9 @@ async def test_a_database_error_at_the_awaits(
                 break
         rows = await check_common(world, scenario, at)
         jobs = {
-            r["task_id"]
+            r["run_id"]
             for r in await world.sql(
-                "SELECT task_id FROM public.task_jobs WHERE user_id = $1 "
+                "SELECT run_id FROM public.run_jobs WHERE user_id = $1 "
                 "AND status IN ('queued', 'running')",
                 uuid.UUID(world.user),
             )

@@ -150,7 +150,7 @@ async def seed_tasks(
             task = uuid.uuid4()
             outcome = OUTCOMES[shape]
             await conn.execute(
-                "INSERT INTO public.tasks (id, user_id, mode, thread_id, conversation_id, goal, "
+                "INSERT INTO public.runs (id, user_id, mode, thread_id, conversation_id, goal, "
                 "status, checkpoint, outcome, created_at, finished_at) VALUES ($1, $2, "
                 "'background', $3, $3, 'g', $4, $5::jsonb, $6::jsonb, "
                 "now() - make_interval(secs => $7), "
@@ -165,7 +165,7 @@ async def seed_tasks(
             )
             if events:
                 await conn.execute(
-                    "INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload) "
+                    "INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload) "
                     "SELECT $1, $2, g, 0, 'status', '{\"status\": \"running\"}'::jsonb "
                     "FROM generate_series(1, $3) g",
                     task,
@@ -180,7 +180,7 @@ def _list_select(counter: Counter) -> tuple[str, tuple[Any, ...]]:
     [found] = [
         (q, a)
         for q, a in counter.queries
-        if "FROM public.tasks t" in q and q.lstrip().upper().startswith("SELECT")
+        if "FROM public.runs t" in q and q.lstrip().upper().startswith("SELECT")
     ]
     return found
 
@@ -264,8 +264,8 @@ async def test_a_finished_or_waiting_run_is_read_without_its_log(env: Env) -> No
     short = await seed_tasks(env, short_user, short_thread, rows=6, checkpoint_bytes=200, events=1)
     # Planner statistics, as autovacuum keeps them in a deployment.
     async with env.pool.acquire() as conn:
-        await conn.execute("ANALYZE public.tasks")
-        await conn.execute("ANALYZE public.task_events")
+        await conn.execute("ANALYZE public.runs")
+        await conn.execute("ANALYZE public.run_events")
     for (task, user), (twin, twin_user) in zip(
         ((t, long_user) for t in long), ((t, short_user) for t in short), strict=True
     ):
@@ -274,9 +274,7 @@ async def test_a_finished_or_waiting_run_is_read_without_its_log(env: Env) -> No
         assert got.status_code == 200
         assert got.json()["lastSeq"] == 3000
         log_reads = [
-            q
-            for q, _ in env.counter.queries
-            if "task_events" in q and "FROM public.tasks t" not in q
+            q for q, _ in env.counter.queries if "run_events" in q and "FROM public.runs t" not in q
         ]
         assert log_reads == [], (got.json()["status"], log_reads)
         query, args = _list_select(env.counter)
@@ -301,7 +299,7 @@ async def test_an_idle_stream_polls_gently_and_still_closes_on_cancel(env: Env) 
     task = uuid.uuid4()
     async with env.pool.acquire() as conn:
         await conn.execute(
-            "INSERT INTO public.tasks (id, user_id, mode, thread_id, conversation_id, goal, "
+            "INSERT INTO public.runs (id, user_id, mode, thread_id, conversation_id, goal, "
             "status, checkpoint) VALUES ($1, $2, 'background', $3, $3, 'g', 'running', "
             '\'{"messages": [], "config": {}}\'::jsonb)',
             task,
@@ -309,7 +307,7 @@ async def test_an_idle_stream_polls_gently_and_still_closes_on_cancel(env: Env) 
             uuid.UUID(thread),
         )
         await conn.execute(
-            "INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload) "
+            "INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload) "
             "VALUES ($1, $2, 1, 0, 'status', '{\"status\": \"queued\"}'::jsonb)",
             task,
             uuid.UUID(user),
@@ -336,7 +334,7 @@ async def test_an_idle_stream_polls_gently_and_still_closes_on_cancel(env: Env) 
 
         async with env.pool.acquire() as conn:
             await conn.execute(
-                "UPDATE public.tasks SET status = 'cancelled', finished_at = now() WHERE id = $1",
+                "UPDATE public.runs SET status = 'cancelled', finished_at = now() WHERE id = $1",
                 task,
             )
         started = time.monotonic()

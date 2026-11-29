@@ -10,7 +10,7 @@ Every test runs twice:
   in-memory store + `MemoryRunEventLog`;
 * `postgres` — `AGENT_PY_TEST_DB_URL` (a disposable database with
   migrations 0001 to 0041) as `SUPABASE_DB_URL`: signed-in runs are
-  `tasks` rows with a `PgRunEventLog`, and the poller executes
+  `runs` rows with a `PgRunEventLog`, and the poller executes
   background runs (`WORKER_DRY_RUN=false`). Skipped without it.
 
 Every AG-UI event of every stream is validated against the pinned
@@ -964,7 +964,7 @@ def test_unknown_model_is_400_without_a_run(serve: Callable[..., Env]) -> None:
         async def count(conn: asyncpg.Connection) -> int:
             return int(
                 await conn.fetchval(
-                    "SELECT count(*) FROM public.tasks WHERE user_id = $1", uuid.UUID(env.user)
+                    "SELECT count(*) FROM public.runs WHERE user_id = $1", uuid.UUID(env.user)
                 )
             )
 
@@ -1141,8 +1141,8 @@ def test_background_run_is_executed_by_the_poller_and_streams(
 
     async def log(conn: asyncpg.Connection) -> list[tuple[int, str, str | None]]:
         rows = await conn.fetch(
-            "SELECT seq, kind, payload->>'status' AS status FROM public.task_events "
-            "WHERE task_id = $1 ORDER BY seq",
+            "SELECT seq, kind, payload->>'status' AS status FROM public.run_events "
+            "WHERE run_id = $1 ORDER BY seq",
             uuid.UUID(body["runId"]),
         )
         return [(r["seq"], r["kind"], r["status"]) for r in rows]

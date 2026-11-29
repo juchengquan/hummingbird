@@ -30,7 +30,7 @@ an anonymous run, its `X-Run-Token`:
 the Explain popover): interactive only and never a resume (`400
 invalid_request`); kept in the in-memory store and log even for a
 signed-in caller (`RunServices.stores_for` / `stores_of_run`), so never a
-`tasks` row and never listed, while the bearer still reads and cancels
+`runs` row and never listed, while the bearer still reads and cancels
 them and the signed-in start limit applies. The harness offers them no
 tools (`native_harness`).
 
@@ -559,7 +559,7 @@ async def _queue_background(services: RunServices, owner: RunOwner, run: RunReco
     """An idempotent retry of a still-queued run re-does what creating it
     did (`PgRunRepository.create`: the `status: queued` entry as seq 1
     and the `start` job) — both idempotent: the entry by seq, the job by
-    `enqueue_task_job` refusing a second `start` with 55000 — so a run
+    `enqueue_run_job` refusing a second `start` with 55000 — so a run
     created before that was one transaction is not left stranded."""
     assert services.pg_repo is not None
     try:

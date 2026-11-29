@@ -13,8 +13,8 @@ makes while a lease is bound:
      the write instead of parking it indefinitely;
   2. the lease is re-checked AFTER the acquire;
   3. when the lease carries its fencing token (`JobLease.attempts`, the
-     claim's `task_jobs.attempts`), the write runs in a transaction that
-     first calls `private.fence_task_job` (migration 0045): it takes the
+     claim's `run_jobs.attempts`), the write runs in a transaction that
+     first calls `private.fence_run_job` (migration 0045): it takes the
      task locks in their one order — conversation, user, task row — and
      then `FOR SHARE` on the job row, still `running` at our `attempts`.
      A reclaim (`UPDATE … attempts = attempts + 1`) blocks
@@ -38,7 +38,7 @@ from . import lease
 # Upper bound on waiting for a pooled connection.
 ACQUIRE_TIMEOUT_S = 10.0
 
-_FENCE_SQL = "SELECT private.fence_task_job($1, $2) AS held;"
+_FENCE_SQL = "SELECT private.fence_run_job($1, $2) AS held;"
 
 
 @asynccontextmanager

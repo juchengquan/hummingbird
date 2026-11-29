@@ -136,7 +136,7 @@ async def test_no_worker_write_revives_a_cancelled_row(world: World) -> None:
     await world.cancel(task)
 
     async def revive() -> None:
-        await world.sql("UPDATE public.tasks SET status = 'paused' WHERE id = $1", uuid.UUID(task))
+        await world.sql("UPDATE public.runs SET status = 'paused' WHERE id = $1", uuid.UUID(task))
 
     assert await sqlstate_of(revive()) == "55000"
     assert await world.status(task) == "cancelled"
@@ -206,12 +206,12 @@ async def end_child(world: World, child: str, how: str) -> None:
     elif how == "owner_update":
         async with world.as_user() as conn:
             await conn.execute(
-                "UPDATE public.tasks SET status = 'failed', finished_at = now() WHERE id = $1",
+                "UPDATE public.runs SET status = 'failed', finished_at = now() WHERE id = $1",
                 uuid.UUID(child),
             )
     else:
         async with world.as_user() as conn:
-            await conn.execute("DELETE FROM public.tasks WHERE id = $1", uuid.UUID(child))
+            await conn.execute("DELETE FROM public.runs WHERE id = $1", uuid.UUID(child))
 
 
 @pytest.mark.parametrize(
@@ -230,7 +230,7 @@ async def test_however_a_child_ends_the_parent_continues_once(world: World, how:
     assert (await world.task(task))["pending_children"] == 0
     assert len(await world.jobs(task, "continue")) == 1
     if how != "delete":
-        await world.sql("UPDATE public.tasks SET updated_at = now() WHERE id = $1", uuid.UUID(asks))
+        await world.sql("UPDATE public.runs SET updated_at = now() WHERE id = $1", uuid.UUID(asks))
         assert (await world.task(task))["pending_children"] == 0
     await world.work()
     assert await world.status(task) == "done"
@@ -247,7 +247,7 @@ async def test_a_reconciled_child_decrements(world: World) -> None:
     [child] = await world.children(task)
     async with world.as_user() as conn:  # `appendSyntheticResult`
         await conn.execute(
-            "UPDATE public.tasks SET status = 'failed', finished_at = now() "
+            "UPDATE public.runs SET status = 'failed', finished_at = now() "
             "WHERE id = $1 AND status IN ('queued', 'running')",
             uuid.UUID(child),
         )
@@ -300,12 +300,12 @@ async def test_cancel_racing_resume_leaves_nothing_live(world: World) -> None:
 
 
 async def fill_queue(world: World) -> None:
-    """20 queued jobs for the user (`enqueue_task_job`'s cap), on one task:
+    """20 queued jobs for the user (`enqueue_run_job`'s cap), on one task:
     starting 20 tasks would stop at the 5-active-task cap first (0047)."""
     task = await world.start()
     for _ in range(19):
         await world.sql(
-            "INSERT INTO public.task_jobs (task_id, user_id, action, payload, status) "
+            "INSERT INTO public.run_jobs (run_id, user_id, action, payload, status) "
             "VALUES ($1, $2, 'continue', '{}'::jsonb, 'queued')",
             uuid.UUID(task),
             uuid.UUID(world.user),
@@ -316,7 +316,7 @@ async def test_a_failed_enqueue_leaves_no_orphan(world: World) -> None:
     await fill_queue(world)
     response, run = await world.post_run({"mode": "background"})
     assert response.status_code == 409 and response.json()["code"] == "limit_reached"
-    assert await world.sql("SELECT 1 FROM public.tasks WHERE id = $1", uuid.UUID(run)) == []
+    assert await world.sql("SELECT 1 FROM public.runs WHERE id = $1", uuid.UUID(run)) == []
 
 
 async def test_a_failed_enqueue_does_not_hold_the_resume_slot(world: World) -> None:
@@ -326,9 +326,9 @@ async def test_a_failed_enqueue_does_not_hold_the_resume_slot(world: World) -> N
     await fill_queue(world)
     response, run = await world.resume(root, {"q": {"value": "x"}})
     assert response.status_code == 409 and response.json()["code"] == "limit_reached"
-    assert await world.sql("SELECT 1 FROM public.tasks WHERE id = $1", uuid.UUID(run)) == []
+    assert await world.sql("SELECT 1 FROM public.runs WHERE id = $1", uuid.UUID(run)) == []
     await world.sql(
-        "UPDATE public.task_jobs SET status = 'done' WHERE user_id = $1 AND status = 'queued'",
+        "UPDATE public.run_jobs SET status = 'done' WHERE user_id = $1 AND status = 'queued'",
         uuid.UUID(world.user),
     )
     response, _ = await world.resume(root, {"q": {"value": "x"}})

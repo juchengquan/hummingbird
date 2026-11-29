@@ -76,7 +76,7 @@ async def test_cancel_settle_respond_and_create_race_without_deadlock(world: Wor
     world.model.script("question", [ask("root-q")])
     watch = Watch(world.pool)
     for turn in range(30):
-        await world.sql("DELETE FROM public.tasks WHERE user_id = $1", uuid.UUID(world.user))
+        await world.sql("DELETE FROM public.runs WHERE user_id = $1", uuid.UUID(world.user))
         parent = await world.start()
         await world.work()
         asking = await world.start("question")
@@ -86,14 +86,14 @@ async def test_cancel_settle_respond_and_create_race_without_deadlock(world: Wor
         async def owner_update() -> None:
             async with world.as_user() as conn:
                 await conn.execute(
-                    "UPDATE public.tasks SET status = 'failed' WHERE id = $1 "
+                    "UPDATE public.runs SET status = 'failed' WHERE id = $1 "
                     "AND status IN ('queued', 'running', 'paused')",
                     uuid.UUID(second),
                 )
 
         async def owner_delete() -> None:
             async with world.as_user() as conn:
-                await conn.execute("DELETE FROM public.tasks WHERE id = $1", uuid.UUID(second))
+                await conn.execute("DELETE FROM public.runs WHERE id = $1", uuid.UUID(second))
 
         actions: list[Any] = [
             settle_task_terminal(watch, task_id=first, user_id=world.user, status="done"),
@@ -138,7 +138,7 @@ async def test_children_ending_together_wake_the_parent_once(world: World) -> No
     for name in names:
         world.model.script(name, [ask(f"q-{name}")])
     for _ in range(20):
-        await world.sql("DELETE FROM public.tasks WHERE user_id = $1", uuid.UUID(world.user))
+        await world.sql("DELETE FROM public.runs WHERE user_id = $1", uuid.UUID(world.user))
         parent = await world.start()
         await world.work()
         a, b, c, d, e = await world.children(parent)
@@ -157,7 +157,7 @@ async def test_cancel_racing_spawn_leaves_nothing_live(world: World) -> None:
     world.model.script("Do it", [spawn("s", "one", "two", "three")])
     watch = Watch(world.pool)
     for turn in range(40):
-        await world.sql("DELETE FROM public.tasks WHERE user_id = $1", uuid.UUID(world.user))
+        await world.sql("DELETE FROM public.runs WHERE user_id = $1", uuid.UUID(world.user))
         parent = await world.start()
 
         async def cancel() -> None:
@@ -259,7 +259,7 @@ async def test_a_second_user_has_no_effect(world: World, other: str) -> None:
     assert (
         await refused(world, other, "SELECT public.cancel_task($1)", uuid.UUID(parent)) == "P0002"
     )
-    respond = "SELECT public.enqueue_task_job($1, 'respond', '{\"requestId\": \"q\"}')"
+    respond = "SELECT public.enqueue_run_job($1, 'respond', '{\"requestId\": \"q\"}')"
     assert await refused(world, other, respond, task) == "P0002"
     resume = (
         "SELECT * FROM public.create_run($1, $2, 'background', 'g', $3, 5, "
@@ -268,9 +268,9 @@ async def test_a_second_user_has_no_effect(world: World, other: str) -> None:
     assert (
         await refused(world, other, resume, uuid.uuid4(), uuid.UUID(world.thread), task)
     ) == "P0002"
-    update = "UPDATE public.tasks SET status = 'cancelled' WHERE id = $1"
+    update = "UPDATE public.runs SET status = 'cancelled' WHERE id = $1"
     assert await refused(world, other, update, task) == "accepted"  # RLS: zero rows
-    assert await refused(world, other, "DELETE FROM public.tasks WHERE id = $1", task) == "accepted"
+    assert await refused(world, other, "DELETE FROM public.runs WHERE id = $1", task) == "accepted"
     response = await world.http.post(f"/v1/runs/{child}/cancel", headers=world.headers(other))
     assert response.status_code == 404
     assert [await world.task(parent), await world.task(child)] == before
@@ -305,9 +305,9 @@ async def test_a_trigger_never_crosses_users(world: World, other: str) -> None:
     [conversation] = await world.sql(
         "SELECT id FROM public.conversations WHERE user_id = $1", uuid.UUID(other)
     )
-    for task, column in zip(theirs, ("parent_task_id", "previous_run_id"), strict=True):
+    for task, column in zip(theirs, ("parent_run_id", "previous_run_id"), strict=True):
         await world.sql(
-            f"INSERT INTO public.tasks (id, user_id, conversation_id, goal, status, {column}) "
+            f"INSERT INTO public.runs (id, user_id, conversation_id, goal, status, {column}) "
             "VALUES ($1, $2, $3, 'x', 'running', $4)",
             task,
             uuid.UUID(other),
@@ -329,19 +329,19 @@ async def test_functions_are_hardened(world: World) -> None:
         [
             "cancel_task",
             "create_run",
-            "enqueue_task_job",
+            "enqueue_run_job",
             "lock_user_tasks",
             "lock_task_scope",
-            "fence_task_job",
+            "fence_run_job",
             "task_waits_on",
             "question_held_by_resume",
             "question_held_by_respond",
             "cancel_task_tree",
             "settle_barrier",
-            "tasks_lock_caller",
-            "tasks_terminal_is_final",
-            "tasks_ended",
-            "tasks_deleted",
+            "runs_lock_caller",
+            "runs_terminal_is_final",
+            "runs_ended",
+            "runs_deleted",
         ],
     )
     assert len(rows) == 15
@@ -363,14 +363,14 @@ async def test_the_worker_fence_uses_the_one_order(world: World) -> None:
         async with holder.transaction():
             await holder.execute("SELECT private.lock_user_tasks($1)", uuid.UUID(world.user))
             fenced = asyncio.create_task(
-                world.sql("SELECT private.fence_task_job($1, 0)", job["id"])
+                world.sql("SELECT private.fence_run_job($1, 0)", job["id"])
             )
             await asyncio.sleep(0.2)
             assert not fenced.done()
             # It holds no row yet: the lock holder can still take them.
             await holder.execute("SET LOCAL lock_timeout = '2s'")
             await holder.fetchval(
-                "SELECT id FROM public.tasks WHERE id = $1 FOR UPDATE", uuid.UUID(task)
+                "SELECT id FROM public.runs WHERE id = $1 FOR UPDATE", uuid.UUID(task)
             )
         await fenced
     finally:

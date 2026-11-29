@@ -9,7 +9,8 @@ served here, and every server setting below is this service's.
 `/v1/chat` (the AI SDK stream) is gone; chat is an interactive run.
 
 - **Phase 0**: FastAPI scaffolding + JWT auth + OpenAPI codegen.
-- **Phase 1**: read-only `task_jobs` poll loop in dry-run mode.
+- **Phase 1**: read-only `task_jobs` (now `run_jobs`) poll loop in
+  dry-run mode.
 - **Phase 2a (this build)**: live mode + per-user feature flag +
   executor that drives the agent loop end-to-end. Step fn is a stub
   emitting a canned event stream — proves the executor pattern;
@@ -31,7 +32,7 @@ full phased plan.
 - **`emitter.py`** — RunEmitter with monotonic `seq`, settle-once
   semantics. A late callback past the terminal event is silently
   dropped.
-- **`store.py`** — append_event (idempotent on `(task_id, seq)`),
+- **`store.py`** — append_event (idempotent on `(run_id, seq)`),
   update_run (status / step / finished_at patch), set_task_handler
   (`metadata.handler = 'python'` for postmortem audit),
   is_run_cancelled (cheap probe between steps).
@@ -112,7 +113,7 @@ With `SUPABASE_DB_URL` set, startup logs show the poller starting:
 lifespan.poller.started interval=5.0 dry_run=True
 ```
 
-Whenever a `task_jobs` row goes ready, the poller logs:
+Whenever a `run_jobs` row goes ready, the poller logs:
 
 ```
 poller.claimed       job_id=… task_id=… user_id=… action=continue attempts=1
@@ -218,6 +219,14 @@ uv run mypy src             # type check
 CI runs all four on every PR — see `.github/workflows/ci.yml` (job
 `agent-py`).
 
+From the repo root, `bun run test:db` runs the suite on a throwaway
+Postgres with every migration (job `agent-py-db`; needs Docker).
+`bun run test:db:upgrade` stops that database at 0051, seeds it, applies
+0052 and reads every row back through agent-py (the worker's claim, the
+runs API, a cancel);
+`TEST_DB_LAST_MIGRATION=<nnnn>` stops `scripts/test-db.sh` after any
+migration, listing the rest in `AGENT_PY_TEST_DB_PENDING`.
+
 ## Share links (`/v1/share`)
 
 `routers/share.py` (HTTP) + `shares.py` (SQL) — the Python side of
@@ -244,19 +253,21 @@ wiring seam: stores, event logs, encoder, harness, stream, driver).
 
 | Operation | Auth | What |
 |---|---|---|
-| `POST /v1/runs` | bearer or none | Body: AG-UI `RunAgentInput`, options in `forwardedProps`. Interactive (default) → `200` SSE, executed in this process by `runs/driver.py`; background → `202 {runId, status}`: `create_run` + `status: queued` (seq 1) + `enqueue_task_job('start')` in one transaction, then the poller runs it. Client-minted `runId`: the owner's repeat (same thread + mode) replays; any other use of a taken id → `409 run_id_conflict`. `resume[]` must answer exactly the open interrupts of `forwardedProps.previousRunId` (else `409 invalid_state`); one live resume per interrupted run (0042 — a second is `409 run_already_resumed` until the first fails or is cancelled). A chat resume stamps itself before its answers take effect (`RunInput.apply_answers` → `mark_answers_applied`, 0046); once a stamped one has failed, been cancelled or reaped, its interrupts are `409 run_answer_applied` for good (Q63) — one that ended before applying frees them. A background resume (Q41) answers a top-level background run: the new run's checkpoint is the paused run's plus the answers, which the executor applies in its first step (`resume_answers.py`); a question being answered through the old respond route is `409 run_already_answered` (per question, 0045); one whose answer an earlier resume applied stays `409 run_already_resumed` (Q57). A background resume may narrow `allowedMcpServerIds` (Q51). A failed enqueue creates no run. A background start keeps `workspaceId`, `requireApprovalFor`, research mode (35 steps by default; the research prompt, `task_prompt.py`) and `allowedMcpServerIds` in `config`, and refuses `attachments` (Q49, `400 invalid_request`). Anonymous: interactive only, `X-Run-Token` in the response. |
+| `POST /v1/runs` | bearer or none | Body: AG-UI `RunAgentInput`, options in `forwardedProps`. Interactive (default) → `200` SSE, executed in this process by `runs/driver.py`; background → `202 {runId, status}`: `create_run` + `status: queued` (seq 1) + `enqueue_run_job('start')` in one transaction, then the poller runs it. Client-minted `runId`: the owner's repeat (same thread + mode) replays; any other use of a taken id → `409 run_id_conflict`. `resume[]` must answer exactly the open interrupts of `forwardedProps.previousRunId` (else `409 invalid_state`); one live resume per interrupted run (0042 — a second is `409 run_already_resumed` until the first fails or is cancelled). A chat resume stamps itself before its answers take effect (`RunInput.apply_answers` → `mark_answers_applied`, 0046); once a stamped one has failed, been cancelled or reaped, its interrupts are `409 run_answer_applied` for good (Q63) — one that ended before applying frees them. A background resume (Q41) answers a top-level background run: the new run's checkpoint is the paused run's plus the answers, which the executor applies in its first step (`resume_answers.py`); a question being answered through the old respond route is `409 run_already_answered` (per question, 0045); one whose answer an earlier resume applied stays `409 run_already_resumed` (Q57). A background resume may narrow `allowedMcpServerIds` (Q51). A failed enqueue creates no run. A background start keeps `workspaceId`, `requireApprovalFor`, research mode (35 steps by default; the research prompt, `task_prompt.py`) and `allowedMcpServerIds` in `config`, and refuses `attachments` (Q49, `400 invalid_request`). Anonymous: interactive only, `X-Run-Token` in the response. |
 | `GET /v1/runs` | bearer | The caller's runs, newest first, `threadId` / repeated `status` / `parentRunId` / `mode` filters, keyset token paging. |
 | `GET /v1/runs/{id}` | bearer or `X-Run-Token` | The `Run` resource. Missing / foreign / wrong token → the same 404. |
 | `GET /v1/runs/{id}/events` | bearer or `X-Run-Token` | Replay after `after` / `Last-Event-ID`, then live, then the closing event (from the row). Malformed or out-of-range cursor → 400. |
 | `POST /v1/runs/{id}/cancel` | bearer or `X-Run-Token` | Idempotent; returns the run as it now stands. |
 
-**Where runs live.** Signed-in runs are `tasks` rows (migration 0041,
-`runs/repository_pg.py`: owner-scoped calls run as the user under RLS,
-system writes as the DSN role). Anonymous runs — and signed-in runs when
+**Where runs live.** Signed-in runs are `runs` rows (migration 0041,
+renamed from `tasks` in 0052; `runs/repository_pg.py`: owner-scoped
+calls run as the user under RLS, system writes as the DSN role). Anonymous runs — and signed-in runs when
 `SUPABASE_DB_URL` is unset — live in memory (`runs/repository_memory.py`)
 until `RUNS_MEMORY_TTL_SECONDS` after they end, then 404. Without a
 database, background runs answer `503 unavailable` ("Supabase is not
 configured."), like the schedules routes; interactive runs still work.
+Migration 0052 and this service move together (Q162): stop agent-py,
+apply it, start an agent-py built from the same commit.
 
 **Interactive execution (Q28).** The driver runs the harness detached
 from the request (a dropped connection does not stop the run; the
@@ -283,7 +294,7 @@ refuses anonymous starts with `401 auth_required`. Per-IP limits:
 `forwardedProps.ephemeral: true` — the Explain-selection popover's runs,
 on a temporary thread no conversation owns. Kept in the in-memory store
 and log like an anonymous run, even signed in with a database (so never a
-`tasks` row, never in `GET /v1/runs`, dropped `RUNS_MEMORY_TTL_SECONDS`
+`runs` row, never in `GET /v1/runs`, dropped `RUNS_MEMORY_TTL_SECONDS`
 after it ends), while staying the user's: their bearer reads, rejoins and
 cancels it (`RunServices.stores_of_run`) and `RUNS_RATE_PER_MINUTE`
 counts it. The native harness offers it **no tools** — it ignores the
@@ -293,7 +304,7 @@ runs a tool or pauses. With `mode: background`, `previousRunId` or
 `resume[]` it is `400 invalid_request`.
 
 **What runs wire to** (`runs/wiring.py`, one instance of each per
-process). Event logs: `runs/event_log_pg.py` over `task_events` for
+process). Event logs: `runs/event_log_pg.py` over `run_events` for
 signed-in runs with a database, `runs/event_log_memory.py` (TTL'd,
 capped — a run past a cap fails `limit_reached`) otherwise. Streams:
 `runs/stream.py` with the AG-UI encoder of `runs/agui_encoder.py`; a
@@ -304,7 +315,7 @@ harness is `runs/native_harness.py` — today's chat loop
 (`chat_loop.py`) as an adapter, AG-UI history → model input by
 `runs/history.py` — or the model-free stub under `RUNS_STUB_HARNESS`.
 An interrupted run stores its harness checkpoint with its outcome
-(`tasks.checkpoint` / memory); the run that resumes it reads it as its
+(`runs.checkpoint` / memory); the run that resumes it reads it as its
 own owner and continues the turn with the full tool results. Unknown
 `forwardedProps.model` → `400 unknown_model` before any row exists.
 `forwardedProps` are parsed by `runs/options.py` (`RunOptions`; the
@@ -531,7 +542,7 @@ for the thinking in ghost text).
 | `WORKER_DRY_RUN` | No | Default `true` (claim + log + release only). Set `false` in every deployment that should run tasks — agent-py is the only executor. |
 | `POLL_INTERVAL_SECONDS` | No | Default `5.0`. |
 | `WORKER_STUB_MODEL` | No | **Tests only.** Default off. `true` executes background tasks on a model-free stub that answers canned text. Strict (`true` / `false` / empty; anything else fails boot). Off, a task without a key, model or messages fails — nothing falls back to the stub. |
-| `JOB_LEASE_SECONDS` | No | Default `120`. Lease a claim holds on a `task_jobs` row (`lease_expires_at`, migration 0032). A job whose worker died is reclaimed once it lapses (or reaped as failed, with its task, once `max_attempts` is spent). |
+| `JOB_LEASE_SECONDS` | No | Default `120`. Lease a claim holds on a `run_jobs` row (`lease_expires_at`, migration 0032). A job whose worker died is reclaimed once it lapses (or reaped as failed, with its task, once `max_attempts` is spent). |
 | `JOB_HEARTBEAT_SECONDS` | No | Default `30` (clamped to a third of the lease). How often an executing job extends its lease. |
 | `SHUTDOWN_GRACE_SECONDS` | No | Default `8`. On shutdown the in-flight job may finish within this window; after it, the job is cancelled and handed back (lease expired on the spot) for the next worker. Keep it under the container stop timeout (Docker's default is 10 s). The stop starts on SIGTERM itself (the server's signal handler is chained), not after uvicorn has drained open SSE streams; the image also runs uvicorn with `--timeout-graceful-shutdown 8` so the lifespan (which closes the DB pool) isn't held past the stop timeout by a chat stream. `/readyz` reports `poller_alive` / `poller_last_tick_age_seconds` and turns `status: degraded` if the loop died. |
 | `SCHEDULER_ENABLED` | No | Unset: follows the worker (Q130) — on where the worker runs tasks (`WORKER_DRY_RUN=false`) with `SUPABASE_DB_URL` set, off otherwise. An explicit `true` / `false` wins (`false` keeps it off beside a live worker); empty counts as unset. Runs the schedule dispatcher loop (`scheduler.py`) in this process: the only thing that fires due `task_schedules` rows since wave 13 deleted the Vercel Cron. Needs `SUPABASE_DB_URL`. Safe on several replicas — see [Scheduled tasks](#scheduled-tasks). `/readyz` reports `scheduler_alive` / `scheduler_last_tick_age_seconds` and turns `status: degraded` if the loop died. |
@@ -653,7 +664,7 @@ After Phase 1 deploys:
    pool opened and the loop is running.
 2. With light task traffic, observe `poller.claimed` / `poller.released`
    pairs. Each claim is followed within ~milliseconds by a release.
-3. Check `task_jobs` in Postgres — no rows stuck in `running` after
+3. Check `run_jobs` in Postgres — no rows stuck in `running` after
    the release (the release sets `status='queued'`, clears
    `started_at`).
 4. (Historical: Phase 1 raced a TS worker, since removed — `attempts`

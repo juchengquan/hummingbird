@@ -25,7 +25,7 @@ async def old_row(
     world: World, task: str, status: str, checkpoint: dict[str, Any], pending: int = 0
 ) -> None:
     await world.sql(
-        "UPDATE public.tasks SET status = $2, checkpoint = $3::jsonb, outcome = NULL, "
+        "UPDATE public.runs SET status = $2, checkpoint = $3::jsonb, outcome = NULL, "
         "finished_at = NULL, pending_children = $4 WHERE id = $1",
         uuid.UUID(task),
         status,
@@ -79,7 +79,7 @@ async def test_an_old_half_answered_turn_is_completed(world: World) -> None:
     }
     await old_row(world, task, "running", checkpoint)
     await world.sql(
-        "UPDATE public.task_jobs SET action = 'continue' WHERE task_id = $1", uuid.UUID(task)
+        "UPDATE public.run_jobs SET action = 'continue' WHERE run_id = $1", uuid.UUID(task)
     )
     await world.work()
     assert await world.status(task) == "done"

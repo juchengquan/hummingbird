@@ -24,7 +24,7 @@ hook), and writes its hook in its own module:
 | D | MCP Apps | set `ToolInvocationResult.mcp_app` in the MCP tool; the loop emits it | `mcp_tools.py` |
 
 Background runs do not go through this harness: they run in
-`executor.py` from `tasks.checkpoint` (5b-A gave the executor the same
+`executor.py` from `runs.checkpoint` (5b-A gave the executor the same
 skills filter, reasoning effort and `allowedMcpServerIds` rules, and
 the research prompt, `task_prompt.py`).
 """

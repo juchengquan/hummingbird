@@ -138,6 +138,13 @@ jobs:
       - name: Test against Postgres
         run: bash scripts/test-db.sh -rs
 
+      # 0052 renames the run tables (wave 15, Q163): a database stopped at
+      # 0051 and seeded as 0051's writers left it, migrated, then read
+      # back through agent-py. Skipped (not failed) under the step above.
+      - name: Upgrade a populated 0051 database
+        # = `bun run test:db:upgrade` (this job has no Bun)
+        run: TEST_DB_LAST_MIGRATION=0051 bash scripts/test-db.sh tests/test_migration_0052_upgrade_pg.py -rs
+
   # Drift gate for the TS types generated from the agent service's
   # OpenAPI doc. Regenerates against the live FastAPI schema and fails
   # if the checked-in `apps/web/lib/shared/agent-py-types.generated.ts` is out

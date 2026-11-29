@@ -347,7 +347,7 @@ async def test_yielded_chunk_saves_checkpoint_and_enqueues_continue() -> None:
     assert commit.await_args.kwargs["user_id"] == payload.user_id
     save_checkpoint.assert_not_called()
     enqueue.assert_not_called()
-    # The `tasks` row is NOT marked `done` on yield (the run isn't
+    # The `runs` row is NOT marked `done` on yield (the run isn't
     # over yet; it's just chunking).
     update_run.assert_not_called()
 

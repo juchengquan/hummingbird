@@ -142,7 +142,7 @@ async def test_a_schedule_without_a_model_fails_with_no_model(world: World) -> N
     )
     assert fired == 1
     await world.work()
-    [row] = await world.sql("SELECT id FROM public.tasks WHERE user_id = $1", uuid.UUID(world.user))
+    [row] = await world.sql("SELECT id FROM public.runs WHERE user_id = $1", uuid.UUID(world.user))
     task = str(row["id"])
     assert await world.status(task) == "failed"
     assert "no model" in await world.error(task)
@@ -153,7 +153,7 @@ async def test_a_schedule_without_a_model_fails_with_no_model(world: World) -> N
 async def test_runs_refuse_a_model_the_worker_cannot_run(world: World, model: str) -> None:
     response, run = await world.post_run({"mode": "background", "model": model})
     assert response.status_code == 400 and response.json()["code"] == "unknown_model"
-    assert await world.sql("SELECT 1 FROM public.tasks WHERE id = $1", uuid.UUID(run)) == []
+    assert await world.sql("SELECT 1 FROM public.runs WHERE id = $1", uuid.UUID(run)) == []
 
 
 async def test_a_resume_refuses_a_saved_model_the_worker_cannot_run(world: World) -> None:
@@ -161,13 +161,13 @@ async def test_a_resume_refuses_a_saved_model_the_worker_cannot_run(world: World
     task = await world.start()
     await world.work()
     await world.sql(
-        "UPDATE public.tasks SET checkpoint = jsonb_set(checkpoint, '{config,model}', "
+        "UPDATE public.runs SET checkpoint = jsonb_set(checkpoint, '{config,model}', "
         "'\"deepseek/deepseek-v9\"') WHERE id = $1",
         uuid.UUID(task),
     )
     response, run = await world.resume(task, {"q": {"value": "x"}})
     assert response.status_code == 400 and response.json()["code"] == "unknown_model"
-    assert await world.sql("SELECT 1 FROM public.tasks WHERE id = $1", uuid.UUID(run)) == []
+    assert await world.sql("SELECT 1 FROM public.runs WHERE id = $1", uuid.UUID(run)) == []
 
 
 async def test_document_parts_reach_the_model(world: World) -> None:

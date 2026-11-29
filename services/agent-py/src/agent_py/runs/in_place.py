@@ -4,7 +4,7 @@ the executor.
 
 `POST /v1/runs/{runId}/answers` takes AG-UI `ResumeEntry`s; the answer
 reaches the worker as a `respond` job, the job the legacy
-`/api/tasks/:id/respond` route queues (`enqueue_task_job`, migration
+`/api/tasks/:id/respond` route queues (`enqueue_run_job`, migration
 0045, which also enforces "answered once" per question). This module
 fixes the job payload one entry becomes, so the router (wave 6-A) and
 the executor (wave 6-B) code against one shape:

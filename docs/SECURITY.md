@@ -78,7 +78,9 @@ Why each non-obvious source is there:
   images in model output, favicons, YouTube and tweet thumbnails, and
   editor media nodes. Pinning that list would break real content.
 - **`connect-src`.** Same origin, plus Supabase (https for REST/Storage,
-  wss for Realtime `task_events`), plus the `NEXT_PUBLIC_API_BASE_URL` /
+  wss for Realtime — still allowed, though nothing subscribes since 0052
+  took `task_events` out of the publication), plus the
+  `NEXT_PUBLIC_API_BASE_URL` /
   `NEXT_PUBLIC_AGENT_PY_URL` origins when set, plus react-tweet's API. `data:` / `blob:` cover the editor's
   export (`fetch(canvas.toDataURL())`) and viewers that re-read object
   URLs they created. MCP servers are reached through agent-py's

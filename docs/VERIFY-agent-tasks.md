@@ -18,8 +18,8 @@ Tick boxes as you go; notes inline where the expected result is subtle.
 - [ ] **`AI_GATEWAY_API_KEY` set** (or a `minimax/*` override) — without
   a model provider, launching a task surfaces an auth error in the panel
   instead of running.
-- [ ] **Supabase reachable** — `tasks` + `task_events` tables exist
-  (migration `0012`). Without Supabase the route returns 503.
+- [ ] **Supabase reachable** — `runs` + `run_events` tables exist
+  (migration `0012`, renamed in `0052`). Without Supabase the route returns 503.
 - [ ] **Execution headroom** — on Vercel Hobby the 60 s function cap will
   truncate longer runs; use a local `bun dev`, a Pro/Enterprise target,
   or keep test prompts short.
@@ -63,7 +63,7 @@ Tick boxes as you go; notes inline where the expected result is subtle.
 
 - [ ] Start a task, then click **Cancel** in the panel mid-run.
 - [ ] The run stops; no further tool/step activity.
-- [ ] Re-check the DB (or reload): the `tasks` row is **`cancelled`**,
+- [ ] Re-check the DB (or reload): the `runs` row is **`cancelled`**,
   not left `running`.
 - [ ] *(Known rough edge — confirm severity)* the panel strip may briefly
   show a stale "running" status after Cancel before settling.
@@ -154,7 +154,7 @@ real gated tool.
 - [ ] **Reject** → no side effect; the model receives a synthetic
   *"User declined to run this action…"* result and adapts (usually by
   suggesting an alternative or asking what to do next).
-- [ ] **DB row.** Spot-check the `tasks` row mid-pause:
+- [ ] **DB row.** Spot-check the `runs` row mid-pause:
   `status = 'paused'` and `checkpoint IS NOT NULL`. After answering,
   `status` returns to `running`.
 
@@ -174,7 +174,7 @@ the wait, and a *fresh* invocation continues.
 
 ## 12. HITL — interaction edges
 
-- [ ] **Cancel a paused run.** Click Cancel while paused → `tasks.status`
+- [ ] **Cancel a paused run.** Click Cancel while paused → `runs.status`
   flips to `cancelled` (not stuck `paused`); the orphan reconciler
   leaves it alone (it only touches `running`/`queued`).
 - [ ] **Sequential approvals / asks.** Prompt something that needs two
@@ -202,7 +202,7 @@ the wait, and a *fresh* invocation continues.
 ## 14. Security / RLS
 
 - [ ] As a **second user**, you cannot read or cancel another user's run
-  (`/api/tasks/:id/*` 404s; `task_events` rows aren't visible).
+  (`/api/tasks/:id/*` 404s; `run_events` rows aren't visible).
 
 ## Known limitations (expected — not bugs)
 
@@ -236,8 +236,8 @@ suspects by symptom:
 - **Approval never fires** → `requireApprovalFor` not set on the body,
   or the tool name doesn't match the registered `mcp__<server>__<tool>`
   exactly.
-- **Paused but card empty** → check `tasks.checkpoint` is non-null and
-  the latest `task_events` row is `kind:'approval', phase:'request'`.
+- **Paused but card empty** → check `runs.checkpoint` is non-null and
+  the latest `run_events` row is `kind:'approval', phase:'request'`.
 - **Continuation 409s** (`invalid_state`) → the run's status isn't
   `paused`, or its `checkpoint` is missing (likely a stale UI; reload).
 - **Double assistant message** after resume → would indicate the

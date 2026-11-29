@@ -38,7 +38,7 @@ async def test_transition_decrement_and_reenqueue_at_zero(world: World) -> None:
     result = await settle_task_terminal(
         world.pool, task_id=child, user_id=world.user, status="done"
     )
-    assert result.transitioned and result.parent_task_id == parent
+    assert result.transitioned and result.parent_run_id == parent
     assert (await world.task(parent))["pending_children"] == 0
     assert len(await world.jobs(parent, "continue")) == 1
 
@@ -61,7 +61,7 @@ async def test_already_terminal_decrements_nothing_more(world: World) -> None:
 
 async def test_zero_counter_but_parent_cancelled_does_not_reenqueue(world: World) -> None:
     parent, [child] = await fanned_out(world, 1)
-    await world.sql("UPDATE public.tasks SET status = 'cancelled' WHERE id = $1", uuid.UUID(parent))
+    await world.sql("UPDATE public.runs SET status = 'cancelled' WHERE id = $1", uuid.UUID(parent))
     result = await settle_task_terminal(
         world.pool, task_id=child, user_id=world.user, status="done"
     )

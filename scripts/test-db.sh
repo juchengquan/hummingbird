@@ -6,6 +6,10 @@
 #   bun run test:db tests/test_runs_pg.py -k cancel  # pytest args
 #   bun run test:db -- --exec <cmd> [args…]          # any command, with
 #                                                    # AGENT_PY_TEST_DB_URL set
+#   TEST_DB_LAST_MIGRATION=0051 bash scripts/test-db.sh …
+#       stop after that migration; the rest are listed (absolute paths) in
+#       AGENT_PY_TEST_DB_PENDING for an upgrade test to apply itself
+#       (`bun run test:db:upgrade`)
 #
 # Starts its own container on a random loopback port (safe to run several
 # at once), applies every migration, failing on the first that doesn't,
@@ -81,7 +85,13 @@ create or replace function auth.role() returns text language sql stable as $$
 $$;
 SQL
 
+PENDING=()
 for file in "$ROOT"/supabase/migrations/[0-9]*.sql; do
+  name="$(basename "$file")"
+  if [ -n "${TEST_DB_LAST_MIGRATION:-}" ] && [[ "${name%%_*}" > "$TEST_DB_LAST_MIGRATION" ]]; then
+    PENDING+=("$file")
+    continue
+  fi
   if ! output="$(sql postgres < "$file" 2>&1)"; then
     echo "test-db: migration failed: $(basename "$file")" >&2
     echo "$output" >&2
@@ -92,6 +102,7 @@ done
 PORT="$(docker port "$CID" 5432/tcp | head -1 | sed 's/.*://')"
 export AGENT_PY_TEST_DB_URL="postgresql://postgres:${PASSWORD}@127.0.0.1:${PORT}/postgres"
 export SUPABASE_DB_URL=
+export AGENT_PY_TEST_DB_PENDING="${PENDING[*]:-}"
 
 [ "${1:-}" = "--" ] && shift
 if [ "${1:-}" = "--exec" ]; then

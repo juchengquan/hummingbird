@@ -1,6 +1,6 @@
 """RunRepository — runs as rows (Q27), the store the runs API is built on.
 
-Over migration 0041's `tasks` columns for signed-in runs; in memory for
+Over migration 0041's `runs` columns for signed-in runs; in memory for
 anonymous runs. Wave 3b-B implements the Postgres version and builds the
 runs API on this interface; `InMemoryRunRepository` below is the
 reference fake (and accepts anonymous owners, so it can also back the
@@ -19,7 +19,7 @@ Two kinds of method:
     DSN role, like the workers today (0034: users cannot write these
     columns).
 
-Status transitions (`tasks.status`; the contract status is derived, see
+Status transitions (`runs.status`; the contract status is derived, see
 `model.contract_status`) — anything else is refused:
 
     create:       → queued (background) | running (interactive)
@@ -122,7 +122,7 @@ class PreviousRunNotWaiting(Exception):
 
 class PreviousRunAlreadyResumed(Exception):
     """Another run already answers `previous_run_id`: one that has not
-    failed or been cancelled (0042's `tasks_one_live_resume`), or — a
+    failed or been cancelled (0042's `runs_one_live_resume`), or — a
     background run — one that applied the answer before it failed (Q57,
     0045) — so an approved tool cannot run twice
     (API: 409 `run_already_resumed`)."""
@@ -215,7 +215,7 @@ class RunFilter:
     """True: runs that are their task's current run
     (`public.task_run_is_current`); False: the others."""
     root_run_id: str | None = None
-    """Only the runs of this task (`tasks.root_run_id`)."""
+    """Only the runs of this task (`runs.root_run_id`)."""
     delivered: bool | None = None
     """True / False: the task's root has / hasn't `result_delivered_at`."""
 
@@ -259,7 +259,7 @@ class RunRepository(Protocol):
         conversations (`ThreadNotFound`); `max_steps` and `checkpoint` are
         required (`ValueError`). Created `queued`; the caller then appends
         `status: queued` as seq 1 and enqueues the `start` job
-        (`enqueue_task_job`) — Postgres does both in the create's own
+        (`enqueue_run_job`) — Postgres does both in the create's own
         transaction. Interactive: created `running` with a lease;
         an anonymous owner may only create interactive runs (`ValueError`).
         `previous_run_id`, when set, must be the owner's run on the same
@@ -311,7 +311,7 @@ class RunRepository(Protocol):
         `run_id` in place (Q59, `answerRun`, RUN_EVENTS.md § 4.4): one
         AG-UI `ResumeEntry` (JSON) per open interrupt, each queued as a
         `respond` job whose payload is `in_place.respond_job_payload(entry)`
-        through `enqueue_task_job` as the user (0045: the run still waits
+        through `enqueue_run_job` as the user (0045: the run still waits
         on that question, answered once, 20 queued jobs per user). Returns
         the run as it now stands (`answer_pending` True); None when it is
         not the owner's. Raises `RunNotAnswerable`, `QuestionAlreadyAnswered`,
@@ -328,7 +328,7 @@ class RunRepository(Protocol):
 
     async def load_checkpoint(self, owner: RunOwner, run_id: str) -> dict[str, object] | None:
         """The harness state stored on `owner`'s run `run_id`
-        (`tasks.checkpoint`): what an `Interrupted` settle stored, for the
+        (`runs.checkpoint`): what an `Interrupted` settle stored, for the
         run that answers it (Q24, Q31). None when the run is not the
         owner's, or holds none."""
         ...
@@ -340,7 +340,7 @@ class RunRepository(Protocol):
 
     async def mark_answers_applied(self, run_id: str) -> bool:
         """A live interactive resume commits to its answers, durably,
-        before any of them takes effect (Q63, `tasks.answers_applied_at`):
+        before any of them takes effect (Q63, `runs.answers_applied_at`):
         from then on the question it answers can't be answered again,
         however the run ends. Idempotent. False when the run is no longer
         live (cancelled or reaped first): apply nothing."""
@@ -357,7 +357,7 @@ class RunRepository(Protocol):
         `Cancelled` → `cancelled`, `Interrupted` → `paused`; stores
         `outcome_to_json(outcome)` in `outcome`, sets `finished_at`, clears
         the lease. `checkpoint`, when given, replaces the stored harness
-        state (`tasks.checkpoint`) in the same write — the state an
+        state (`runs.checkpoint`) in the same write — the state an
         `Interrupted` run's answer continues from; None leaves it as it
         is. Only from `queued` / `running` — returns False and
         changes nothing otherwise (a concurrent `cancel` or reap won: the
@@ -474,7 +474,7 @@ class InMemoryRunRepository:
             prev = prev_row = self._owned(owner, spec.previous_run_id)
             if prev is None or prev.record.thread_id != spec.thread_id:
                 raise PreviousRunNotFound()
-            # 0042's `tasks_one_live_resume`; no await between this check
+            # 0042's `runs_one_live_resume`; no await between this check
             # and the insert below, so it is atomic in one event loop.
             if any(
                 row.record.previous_run_id == spec.previous_run_id

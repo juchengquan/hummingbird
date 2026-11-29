@@ -6,7 +6,7 @@
   interrupts of `forwardedProps.previousRunId`, each payload shaped as
   its interrupt's `responseSchema` (RUN_EVENTS.md § 4).
 * `background_checkpoint` — the `{messages, config}` start state the
-  background executor reads from `tasks.checkpoint` (the same shape the
+  background executor reads from `runs.checkpoint` (the same shape the
   Next task route writes). AG-UI → model input is `runs.history`'s, the
   same conversion the native harness applies to an interactive run.
 * `resume_checkpoint` — Q41: a background resume's start state, the
@@ -188,7 +188,7 @@ def background_checkpoint(
     `reasoningEffort` and `localFilesOnly` (Q71).
 
     Built from `messages` and `forwardedProps` only — never `state`, so
-    local MCP credentials (Q45) cannot reach `tasks.checkpoint`."""
+    local MCP credentials (Q45) cannot reach `runs.checkpoint`."""
     agui = [_dump(m) for m in body.messages]
     messages: list[dict[str, Any]] = normalize(to_anthropic(agui))
     fp = forwarded_props(body)

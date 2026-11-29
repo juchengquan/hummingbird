@@ -1,10 +1,10 @@
-"""`RunEventLog` over Postgres `task_events` — signed-in runs (Q17, Q27, Q29).
+"""`RunEventLog` over Postgres `run_events` — signed-in runs (Q17, Q27, Q29).
 
-One row per entry, `(task_id, seq)` unique (migration 0012), written and
+One row per entry, `(run_id, seq)` unique (migration 0012), written and
 read as the DSN role like the workers do today (`store.append_event`):
-users cannot write `task_events` rows for runs, and every caller of this
+users cannot write `run_events` rows for runs, and every caller of this
 class has already authorised the run. `user_id` is taken from the run's
-`tasks` row, so an append for a run that does not exist fails.
+`runs` row, so an append for a run that does not exist fails.
 
 **Subscribe (Q29).** Readers in the writing process are woken the moment
 an `append` here commits — no poll wait; readers in other processes
@@ -55,46 +55,46 @@ _log = structlog.get_logger(__name__)
 
 
 class RunNotFound(LookupError):
-    """`append` / `compact` for a run with no `tasks` row."""
+    """`append` / `compact` for a run with no `runs` row."""
 
 
 _APPEND_SQL = """
-INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload)
+INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload)
 SELECT t.id, t.user_id, $2, $3, $4, $5::jsonb
-  FROM public.tasks t
+  FROM public.runs t
  WHERE t.id = $1
-ON CONFLICT (task_id, seq) DO NOTHING
+ON CONFLICT (run_id, seq) DO NOTHING
 RETURNING seq;
 """
 
 _ENTRY_EXISTS_SQL = """
-SELECT EXISTS (SELECT 1 FROM public.task_events WHERE task_id = $1 AND seq = $2);
+SELECT EXISTS (SELECT 1 FROM public.run_events WHERE run_id = $1 AND seq = $2);
 """
 
 _READ_SQL = """
 SELECT seq, step, kind, payload::text AS payload, created_at
-  FROM public.task_events
- WHERE task_id = $1 AND seq > $2
+  FROM public.run_events
+ WHERE run_id = $1 AND seq > $2
  ORDER BY seq
  LIMIT $3;
 """
 
 _LAST_SEQ_SQL = """
-SELECT COALESCE(MAX(seq), 0) FROM public.task_events WHERE task_id = $1;
+SELECT COALESCE(MAX(seq), 0) FROM public.run_events WHERE run_id = $1;
 """
 
 _COMPACT_LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7041));"
 
 _COMPACT_STATE_SQL = """
 SELECT
-  (SELECT kind FROM public.task_events WHERE task_id = $1 AND seq = $2) AS kind_at,
-  EXISTS (SELECT 1 FROM public.task_events
-           WHERE task_id = $1 AND seq > $2 AND kind = 'messages_snapshot') AS snapshot_above;
+  (SELECT kind FROM public.run_events WHERE run_id = $1 AND seq = $2) AS kind_at,
+  EXISTS (SELECT 1 FROM public.run_events
+           WHERE run_id = $1 AND seq > $2 AND kind = 'messages_snapshot') AS snapshot_above;
 """
 
-_COMPACT_DELETE_SQL = "DELETE FROM public.task_events WHERE task_id = $1 AND seq <= $2;"
+_COMPACT_DELETE_SQL = "DELETE FROM public.run_events WHERE run_id = $1 AND seq <= $2;"
 
-_PURGE_SQL = "DELETE FROM public.task_events WHERE task_id = $1;"
+_PURGE_SQL = "DELETE FROM public.run_events WHERE run_id = $1;"
 
 # Rows per `read` round trip when the caller asks for everything.
 _READ_PAGE = 1000
@@ -128,7 +128,7 @@ def _row_to_event(run_id: str, row: asyncpg.Record) -> TaskEvent | None:
 
 
 class PgRunEventLog:
-    """`RunEventLog` over `task_events`. One instance per process (it holds
+    """`RunEventLog` over `run_events`. One instance per process (it holds
     the in-process subscriber registry); share it between the run driver
     and the streams."""
 

@@ -14,7 +14,7 @@ driver** (3b-B / 3b-C) owns the run's lifecycle and writes everything
 terminal from the returned outcome — the adapter never emits a `result`,
 a terminal or `paused` `status`, or an `approval` request:
 
-| outcome        | driver appends to the log                         | `tasks` row (via `RunRepository.settle`) |
+| outcome        | driver appends to the log                         | `runs` row (via `RunRepository.settle`) |
 |----------------|---------------------------------------------------|------------------------------------------|
 | `Succeeded`    | `result { status: done, final_text, memory_tainted, usage }` | `done`, outcome `success`      |
 | `Interrupted`  | one `approval` request per interrupt, `status: paused` | `paused`, outcome `interrupt`       |
@@ -30,7 +30,7 @@ handing the loop an emitter whose sink captures `result` /
 
 **Harness state (Q31)** stays opaque: the adapter gets the run's stored
 `checkpoint` (if any) in `RunInput` and may return a new one; the driver
-stores it in `tasks.checkpoint` without looking inside. A harness with
+stores it in `runs.checkpoint` without looking inside. A harness with
 its own persistence (a LangGraph checkpointer) keys it by run / thread
 in its own tables and may ignore both.
 """
@@ -105,12 +105,12 @@ class RunInput:
     previous_run_id: str | None = None
     parent_run_id: str | None = None
     checkpoint: dict[str, object] | None = None
-    """The harness state stored for this run (`tasks.checkpoint`): set
+    """The harness state stored for this run (`runs.checkpoint`): set
     for a background run's continuation, None for a fresh run."""
     previous_checkpoint: dict[str, object] | None = None
     """On a resume run (`resume` non-empty, Q24): the harness state the
     interrupted run `previous_run_id` returned with its `Interrupted`
-    outcome (its `tasks.checkpoint`, or the anonymous store's copy) — what
+    outcome (its `runs.checkpoint`, or the anonymous store's copy) — what
     the answers continue from (Q31). None when that run stored none; an
     adapter then rebuilds what it can from `messages`."""
     client_key: str | None = None
@@ -167,7 +167,7 @@ HarnessOutcome = RunOutcome | Yielded
 class HarnessResult:
     outcome: HarnessOutcome
     checkpoint: dict[str, object] | None = None
-    """Harness state to store (`tasks.checkpoint`), opaque to the driver.
+    """Harness state to store (`runs.checkpoint`), opaque to the driver.
     Required with `Yielded` and with `Interrupted` on a background run
     (the answer continues from it); None means "leave it as it is"."""
 
@@ -189,7 +189,7 @@ class HarnessAdapter(Protocol):
     """
 
     name: str
-    """Recorded on the run (`tasks.metadata.handler`), e.g. `loop-v1`."""
+    """Recorded on the run (`runs.metadata.handler`), e.g. `loop-v1`."""
 
     async def run(
         self, run_input: RunInput, emitter: RunEmitter, cancel: CancelSignal

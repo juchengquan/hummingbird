@@ -1,6 +1,6 @@
 """Job-lease guard — stop a run cooperatively once its claim is gone.
 
-The poller holds a lease on every job it executes (`task_jobs.
+The poller holds a lease on every job it executes (`run_jobs.
 lease_expires_at`, migration 0032) and heartbeats it forward. When the
 heartbeat finds the claim gone — the fenced `extend_lease` matched no
 row because another worker reclaimed the job, or the lease ran out
@@ -71,7 +71,7 @@ class JobLease:
         claim was sent: the DB stamped `now() + lease` no earlier than
         that, so `acquired_at + lease` never overestimates the deadline."""
         self.job_id = job_id
-        # The claim's fencing token (`task_jobs.attempts` at claim time).
+        # The claim's fencing token (`run_jobs.attempts` at claim time).
         # `fence.fenced_connection` checks it DB-side on every write.
         self.attempts = attempts
         self._lease_seconds = float(lease_seconds)

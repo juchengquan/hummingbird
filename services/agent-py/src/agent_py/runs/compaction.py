@@ -4,7 +4,7 @@ The run event log is a replay buffer, not the transcript. Once a run has
 ended and the delta retention (~24 h) has passed, its output is folded
 into one `messages_snapshot` entry (`compact_run`); after a further
 retention window an interactive run's log is deleted, with its stored
-harness checkpoint, the `tasks` row staying (`purge_expired`). A rejoin then answers `hummingbird.gap`
+harness checkpoint, the `runs` row staying (`purge_expired`). A rejoin then answers `hummingbird.gap`
 (`compacted` / `purged`) + `MESSAGES_SNAPSHOT` (`stream.py`).
 
 **Background runs are left alone until Phase 5**: the old task routes
@@ -198,15 +198,15 @@ async def compact_run(log: RunEventLog, run_id: str, *, mode: RunMode) -> bool:
 # to fold: no snapshot yet, and an entry that is not a closing one.
 _DUE_FOR_COMPACTION_SQL = """
 SELECT t.id::text AS id
-  FROM public.tasks t
+  FROM public.runs t
  WHERE t.mode = 'interactive'
    AND t.status IN ('done', 'failed', 'cancelled', 'paused')
    AND t.finished_at IS NOT NULL
    AND t.finished_at < $1
-   AND NOT EXISTS (SELECT 1 FROM public.task_events e
-                    WHERE e.task_id = t.id AND e.kind = 'messages_snapshot')
-   AND EXISTS (SELECT 1 FROM public.task_events e
-                WHERE e.task_id = t.id
+   AND NOT EXISTS (SELECT 1 FROM public.run_events e
+                    WHERE e.run_id = t.id AND e.kind = 'messages_snapshot')
+   AND EXISTS (SELECT 1 FROM public.run_events e
+                WHERE e.run_id = t.id
                   AND e.kind <> 'result'
                   AND NOT (e.kind = 'status'
                            AND e.payload->>'status' IN ('done', 'failed', 'cancelled', 'paused')))
@@ -216,12 +216,12 @@ SELECT t.id::text AS id
 
 _DUE_FOR_PURGE_SQL = """
 SELECT t.id::text AS id
-  FROM public.tasks t
+  FROM public.runs t
  WHERE t.mode = 'interactive'
    AND t.status IN ('done', 'failed', 'cancelled', 'paused')
    AND t.finished_at IS NOT NULL
    AND t.finished_at < $1
-   AND (EXISTS (SELECT 1 FROM public.task_events e WHERE e.task_id = t.id)
+   AND (EXISTS (SELECT 1 FROM public.run_events e WHERE e.run_id = t.id)
         OR t.checkpoint IS NOT NULL)
  ORDER BY t.finished_at
  LIMIT $2;
@@ -231,7 +231,7 @@ SELECT t.id::text AS id
 # the turn with full tool outputs, i.e. conversation content (Q30): it
 # goes with the log. Background runs keep theirs (the executor's state).
 _CLEAR_CHECKPOINT_SQL = """
-UPDATE public.tasks SET checkpoint = NULL
+UPDATE public.runs SET checkpoint = NULL
  WHERE id = $1 AND mode = 'interactive' AND checkpoint IS NOT NULL;
 """
 
@@ -275,7 +275,7 @@ async def purge_expired(
     """Delete the logs of up to `limit` interactive runs that ended more
     than `retention` ago (Q30), and their stored harness checkpoint (an
     interrupted run's turn, full tool outputs included — conversation
-    content like the log). The `tasks` rows stay; a rejoin answers
+    content like the log). The `runs` rows stay; a rejoin answers
     `gap { reason: "purged" }`, and a late resume falls back to the
     client's history. Background runs keep their logs and checkpoints as
     long as the row exists (Q17). Returns how many runs were purged."""

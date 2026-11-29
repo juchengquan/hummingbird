@@ -50,15 +50,15 @@ def _executed(conn: MagicMock) -> list[str]:
 
 @pytest.mark.asyncio
 async def test_transition_writes_the_event_and_leaves_the_counter_to_the_database() -> None:
-    pool, conn = _fake_pool([{"parent_task_id": uuid.UUID(PARENT_ID)}])
+    pool, conn = _fake_pool([{"parent_run_id": uuid.UUID(PARENT_ID)}])
     result = await settle_task_terminal(
         pool, task_id=TASK_ID, user_id=USER_ID, status="done", event=EVENT
     )
-    assert result == SettleResult(transitioned=True, parent_task_id=PARENT_ID)
+    assert result == SettleResult(transitioned=True, parent_run_id=PARENT_ID)
     assert conn.fetchrow.await_count == 1
     lock, event = _executed(conn)
     assert "private.lock_task_scope" in lock
-    assert "INSERT INTO public.task_events" in event
+    assert "INSERT INTO public.run_events" in event
     assert "pending_children" not in "".join([lock, event, conn.fetchrow.await_args.args[0]])
     conn.transaction.assert_called_once()
 
@@ -69,16 +69,16 @@ async def test_already_terminal_is_noop() -> None:
     result = await settle_task_terminal(
         pool, task_id=TASK_ID, user_id=USER_ID, status="done", event=EVENT
     )
-    assert result == SettleResult(transitioned=False, parent_task_id=None)
+    assert result == SettleResult(transitioned=False, parent_run_id=None)
     assert conn.fetchrow.await_count == 1  # only the transition probe
-    assert not any("task_events" in sql for sql in _executed(conn))
+    assert not any("run_events" in sql for sql in _executed(conn))
 
 
 @pytest.mark.asyncio
 async def test_no_parent_transitions_only() -> None:
-    pool, conn = _fake_pool([{"parent_task_id": None}])
+    pool, conn = _fake_pool([{"parent_run_id": None}])
     result = await settle_task_terminal(pool, task_id=TASK_ID, user_id=USER_ID, status="done")
-    assert result == SettleResult(transitioned=True, parent_task_id=None)
+    assert result == SettleResult(transitioned=True, parent_run_id=None)
     assert conn.fetchrow.await_count == 1
     assert len(_executed(conn)) == 1  # the lock
 

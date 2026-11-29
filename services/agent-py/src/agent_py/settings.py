@@ -131,7 +131,7 @@ class Settings(BaseSettings):
     enough that the dry-run replica isn't fighting the TS worker."""
 
     JOB_LEASE_SECONDS: float = 120.0
-    """Lease a claim holds on a `task_jobs` row (`lease_expires_at`,
+    """Lease a claim holds on a `run_jobs` row (`lease_expires_at`,
     migration 0032). While the job runs the poller heartbeats it forward;
     if the worker dies the lease lapses and another worker reclaims the
     job (or reaps it as failed once `max_attempts` is spent). Must
@@ -386,7 +386,7 @@ class Settings(BaseSettings):
     harness's docstring)."""
 
     RUNS_LEASE_SECONDS: float = 60.0
-    """Lease an interactive run holds on its row (`tasks.lease_expires_at`
+    """Lease an interactive run holds on its row (`runs.lease_expires_at`
     / the in-memory equivalent) while this process executes it. A run
     whose lease lapses belongs to a dead process and is failed
     `worker_lost` by the reaper (Q28 — never handed over)."""

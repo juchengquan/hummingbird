@@ -10,7 +10,7 @@ record headers.
 `split_state` takes them out of `state` before anything else sees the
 input, so they exist only in `RunInput.local_mcp_credentials` — a
 `repr=False` field — and in memory for the run's lifetime. They never
-reach `tasks` (row, `checkpoint`), the event log, a log line, an error
+reach `runs` (row, `checkpoint`), the event log, a log line, an error
 message or a stream; a resume (a new run) carries them again.
 `tests/test_run_credentials.py` pins this.
 """

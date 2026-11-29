@@ -153,7 +153,7 @@ async def test_claim_sets_lease_and_reclaims_expired_running_rows() -> None:
 async def test_claim_maps_reclaimed_flag() -> None:
     row = {
         "id": uuid.UUID(JOB_ID),
-        "task_id": uuid.UUID(RUN_ID),
+        "run_id": uuid.UUID(RUN_ID),
         "user_id": uuid.UUID(USER_ID),
         "action": "continue",
         "payload": {},
@@ -227,7 +227,7 @@ async def test_reap_fails_expired_jobs_at_the_attempt_limit() -> None:
     rows = [
         {
             "id": uuid.UUID(JOB_ID),
-            "task_id": uuid.UUID(RUN_ID),
+            "run_id": uuid.UUID(RUN_ID),
             "user_id": uuid.UUID(USER_ID),
             "action": "start",
             "attempts": 3,
