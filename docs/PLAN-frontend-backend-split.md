@@ -220,6 +220,9 @@ three times. The goals:
 | Q156 | `e2e-live`'s four `STORE_VERSION` imports re-point at `../apps/web/lib/...` — a whole-stack suite may reach into the app; no shim |
 | Q157 | A web deploy setup (a Dockerfile on Next's `standalone` output, a `web` compose service) is out of scope — a follow-up for goal 2 |
 | Q158 | One sequential build, no parallel workstreams (a move conflicts everywhere): moves-only commit → path fixes until every gate passes → the `.env` split → docs. Gates as before plus the root-`.env` refusal and `cd apps/web && bun dev` on its own |
+| **Wave 15 (2026-11-29)** | |
+| Q159 | (narrows Q27) The reshape is the renames only: `tasks` → `runs`, `task_events` → `run_events`, `task_jobs` → `run_jobs`. The background-only columns (`goal`, `step`, `max_steps`, `checkpoint`, the child counts, `answered_question_ids`, `research`) stay plain columns, kept per mode by the row-shape check — agent-py is their only reader and reads them as columns; a jsonb `input` or a side table buys nothing. `task_schedules` keeps its name (it schedules tasks, the user's word), and so does `conversation_id` (background rows' FK to their conversation, for the cascade) |
+| Q160 | The same migration drops what nothing uses: `profiles.chat_backend` (Q138, Q145; generated types updated) and `task_events` from the `supabase_realtime` publication (no subscriber since the tasks panel reads `/v1/runs`) |
 
 ## Run contract (v1)
 
