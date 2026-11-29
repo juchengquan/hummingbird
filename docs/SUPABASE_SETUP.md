@@ -137,20 +137,21 @@ errors:
       live rows. Idempotent.
 12. `supabase/migrations/0012_tasks.sql`
     - Creates `tasks` + `task_events` — the long-running agent task
-      runner's durable run header + append-only event log.
+      runner's durable run header + append-only event log (`runs` +
+      `run_events` since 0052).
 13. `supabase/migrations/0013_task_checkpoint.sql`
     - Adds the HITL checkpoint column for suspend/resume on agent tasks.
 14. `supabase/migrations/0014_task_jobs.sql`
     - Creates the `task_jobs` queue table backing durable background
-      execution (agent task queue, Phase 6).
+      execution (agent task queue, Phase 6; `run_jobs` since 0052).
 15. `supabase/migrations/0015_workspace_canvas.sql`
     - Adds `canvas_state jsonb` to `workspaces` for the spatial
       canvas view.
 16. `supabase/migrations/0016_project_mode.sql`
     - Adds `is_project` / `goal` / `milestones` to `workspaces` and
       creates the `project_tasks` Kanban-card table (links optionally to
-      a `tasks` run + an `artifacts` deliverable). Backs project mode
-      (`docs/PLAN-project-mode.md`). Idempotent.
+      a `tasks` run + an `artifacts` deliverable; `runs` since 0052).
+      Backs project mode (`docs/PLAN-project-mode.md`). Idempotent.
 17. `supabase/migrations/0017_prompts_workspace.sql`
     - Adds `workspace_id` to `prompts` (0011 created them user-scoped);
       prompts are now workspace-scoped like conversations and
@@ -170,7 +171,9 @@ errors:
 
 Later migrations (`0018_*` onward) apply the same way, in filename
 order. Every migration has a unique numeric prefix (CI enforces this via
-`bun run check:migrations`). Of note for the Python agent service:
+`bun run check:migrations`). Of note for the Python agent service (each
+entry names tables, columns and constraints as they were when it ran;
+0052 renames the task tables to `runs` / `run_events` / `run_jobs`):
 
 - `supabase/migrations/0030_task_metadata.sql`
   - Adds `tasks.metadata jsonb not null default '{}'` — the audit
@@ -197,10 +200,10 @@ order. Every migration has a unique numeric prefix (CI enforces this via
     settle a live run as `cancelled` / `failed`. Adds two SECURITY
     DEFINER RPCs: `create_task_run` (queued run + initial checkpoint,
     conversation ownership, `max_steps` 1..50) and `enqueue_task_job`
-    (pins status / attempts / `max_attempts`, clamps `scheduled_at`,
-    validates action + payload, checks ownership, task state and a
-    20-queued-jobs-per-user cap; the service role may enqueue for any
-    task). Workers connect as the DSN role and are unaffected.
+    (`enqueue_run_job` since 0052; pins status / attempts /
+    `max_attempts`, clamps `scheduled_at`, validates action + payload,
+    checks ownership, task state and a 20-queued-jobs-per-user cap; the
+    service role may enqueue for any task). Workers connect as the DSN role and are unaffected.
     Idempotent.
 - `supabase/migrations/0035_task_schedule_limits.sql`
   - `task_schedules` column grants (`last_run_at` / `last_run_task_id`
@@ -244,8 +247,9 @@ order. Every migration has a unique numeric prefix (CI enforces this via
   - At most one live resume per interrupted run: a unique partial
     index on `tasks(previous_run_id)` over rows that are not `failed` /
     `cancelled`, and `create_run` raising 23505 'run already resumed'
-    (constraint `tasks_one_live_resume`) for a second one — agent-py
-    answers `409 run_already_resumed`. Idempotent.
+    (constraint `tasks_one_live_resume`, `runs_one_live_resume` since
+    0052) for a second one — agent-py answers `409 run_already_resumed`.
+    Idempotent.
 - `supabase/migrations/0043_answer_once.sql`
   - A paused background task is answered one way only (Q41):
     `enqueue_task_job` refuses a `respond` job (55000 → the Next route's
@@ -279,10 +283,10 @@ order. Every migration has a unique numeric prefix (CI enforces this via
     interactive resume's `answers_applied_at` before its answers take
     effect, and `create_run` refuses a later resume of the same paused
     run once that resume has ended (23505, constraint
-    `tasks_answer_applied` → agent-py's `409 run_answer_applied`). A
-    resume that ended before applying still frees the question. Deleting
-    an applied interactive resume fails the run it answered. Background
-    runs are untouched. Same `create_run` signature. Idempotent.
+    `tasks_answer_applied`, `runs_answer_applied` since 0052 → agent-py's
+    `409 run_answer_applied`). A resume that ended before applying still
+    frees the question. Deleting an applied interactive resume fails the
+    run it answered. Background runs are untouched. Same `create_run` signature. Idempotent.
   - **Deploy order:** stop every agent-py → apply 0046 → start the new
     agent-py → deploy Next. An older agent-py against it maps the refusal
     to `409 run_id_conflict` and doesn't stamp its own resumes, so don't
@@ -361,13 +365,47 @@ order. Every migration has a unique numeric prefix (CI enforces this via
     `ts`, `python`, `ts-service` or `python-runs`; NULL = never chosen (the
     deploy's default). **Unused since wave 13** (Q145): the chat-backend
     switch is gone — agent-py is the only backend — and the browser
-    neither reads nor writes the column. It stays until wave 15 drops it
-    with the table reshape. Own-row RLS as the rest of `profiles`.
+    neither reads nor writes the column. 0052 drops it (Q160). Own-row
+    RLS as the rest of `profiles`.
   - **Deploy order:** migrate first; an older Next ignores the column, a
     newer one without it logs nothing and keeps the choice in the browser.
   - **Existing rows:** NULL — everyone follows the deploy's default until
     they pick.
   - **Rollback:** `alter table profiles drop column chat_backend;`
+- `supabase/migrations/0052_runs_rename.sql`
+  - Runs are called runs (wave 15, Q159–Q163): a run is one row
+    (interactive chat turn or background), a task is a background chain
+    (root run + resumes + sub-agents). `tasks` → `runs`, `task_events` →
+    `run_events`, `task_jobs` → `run_jobs`; `run_events.task_id` and
+    `run_jobs.task_id` → `run_id`, `runs.parent_task_id` →
+    `parent_run_id`. Every index, constraint, policy, trigger and trigger
+    function named after an old table follows (`tasks_one_live_resume` →
+    `runs_one_live_resume`, the raised `tasks_answer_applied` →
+    `runs_answer_applied`; the API's 409 codes don't change). Row-level
+    functions take the run name (`enqueue_run_job`,
+    `private.fence_run_job`); task-level ones keep theirs (`cancel_task`,
+    `mark_task_delivered`, `create_task_run`, `create_run`,
+    `task_current_run_id`, `task_run_is_current`,
+    `private.lock_user_tasks`, `create_scheduled_task`, …), as do
+    `task_schedules` (with `last_run_task_id`) and
+    `project_tasks.task_id`. Every function that names an old table is
+    replaced with the same body under the new names. No columns move.
+    Also drops `profiles.chat_backend` and `task_events` from the
+    `supabase_realtime` publication (nothing subscribes; the tasks panel
+    reads `/v1/runs`).
+  - **Deploy order:** stop agent-py → apply 0052 → start an agent-py
+    built from the same commit. No compatibility views: nothing but
+    agent-py reads these tables, so no older agent-py may run against it,
+    nor the new one before it.
+  - **Existing rows:** carried over untouched. `bun run test:db:upgrade`
+    proves it: it stops a throwaway database at 0051, seeds it, applies
+    0052 and reads the rows back through agent-py.
+  - **Rollback:** the reverse renames (every table, column, sequence,
+    index, constraint, policy, trigger and function back to its 0051
+    name), plus each replaced function's body restored from its 0051
+    definition (a rename doesn't rewrite function code). Re-adding
+    `profiles.chat_backend` and the realtime entry is optional — nothing
+    reads them.
 
 ### Migration 0018 collision (renamed to `0033_message_generated_files.sql`)
 
@@ -402,8 +440,8 @@ twenty-one tables should be listed (`profiles`, `workspaces`,
 `conversations`, `messages`, `files`, `resources`, `conversation_files`,
 `artifacts`, `notes`, `prompts`, `shares`, `mcp_servers`,
 `mcp_resources`, `mcp_resource_bindings`, `conversation_mcp_resources`,
-`url_bookmarks`, `conversation_url_bookmarks`, `tasks`, `task_events`,
-`task_jobs`, `project_tasks`), each showing
+`url_bookmarks`, `conversation_url_bookmarks`, `runs`, `run_events`,
+`run_jobs`, `project_tasks`), each showing
 the RLS shield icon indicating policies are active. The **Storage**
 sidebar should show a `user-files` private bucket with the four
 policies attached.

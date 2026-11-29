@@ -21,7 +21,7 @@ harness adapter ──emits──▶ internal events ──append──▶ run e
   `TaskEvent` union (`services/agent-py/src/agent_py/events.py`). Every
   harness adapter emits them; nothing outside the backend sees them.
 - **The run event log** stores them, one entry per event, `seq` 1, 2, …
-  per run (`task_events`, or memory for anonymous and ephemeral runs, § 8).
+  per run (`run_events`, or memory for anonymous and ephemeral runs, § 8).
 - **The encoder** is stateful per stream and deterministic: the same
   log always encodes to the same AG-UI events, ids included. It is the
   only place AG-UI shapes are built, so a later AG-UI version, or
@@ -37,7 +37,7 @@ it is always spelled out (`hummingbird.gap`).
 
 One status per run, derived from the run row; three vocabularies:
 
-| `tasks.status` (DB, internal `RunStatus`) | condition | contract `RunStatus` | closing AG-UI event |
+| `runs.status` (DB, internal `RunStatus`) | condition | contract `RunStatus` | closing AG-UI event |
 |---|---|---|---|
 | `queued` | | `queued` | — |
 | `running` | | `running` | — |
@@ -47,7 +47,7 @@ One status per run, derived from the run row; three vocabularies:
 | `failed` | | `failed` | `RUN_ERROR { message, code, usage? }` |
 | `cancelled` | | `cancelled` | `RUN_FINISHED { outcome: { type: "cancelled" } }` |
 
-- **Open interrupts** of a run: `tasks.outcome.interrupts` when
+- **Open interrupts** of a run: `runs.outcome.interrupts` when
   `outcome.type = "interrupt"` (written by the backend when the run is
   interrupted, migration 0041 — by the background worker since 0045, in
   the same transaction as the pause). For a background row paused
@@ -126,7 +126,7 @@ The parent message id is reset to none by every `step_start`.
 | `tool_output` | `TOOL_CALL_RESULT { messageId: "R:s", toolCallId, role: "tool", content, metadata: { "hummingbird": { "toolName", "isError"? } } }` | `content` = `JSON({ "summary": summary, "results": results })`, `results` omitted when absent — the exact string chat's `tool-output-available.output` carries today. `isError: true` only when the tool failed (then `summary` is the error text) |
 | `step_error` | `CUSTOM hb.step_error { message, willRetry }` | non-fatal |
 | `handoff` `enter` | `SUBAGENT_STARTED { subagentRunId, name: agent, metadata?: { hummingbird: { subgoal } } }` | the pinned schema's `SUBAGENT_STARTED` has no `description`, so the subgoal rides in the event's `metadata` (only when set). Today every sub-agent is a separate background run (`parentRunId`), so nothing is attributed to it inline. A background spawn writes its `enter`s with the spawn call's `tool_output` (`TOOL_CALL_RESULT`, "Started N sub-agents: …") once the sub-agent runs exist; the model's own result for the call is their fan-in, which the parent's log does not repeat |
-| `handoff` `exit` | `SUBAGENT_FINISHED { subagentRunId }` | `subagentRunId`: by `child_task_id`; without one, the most recent unmatched `enter` of the same `agent`. An `exit` matching no `enter` encodes to nothing. On a background parent the `exit` is written when the sub-agent run **ends** — whatever ends it (the worker, its own cancel, the reconciler; migration 0049's `tasks_ended` trigger) — while the parent waits on it, so `SUBAGENT_FINISHED` reaches the parent's stream as it happens, not only at its closing events |
+| `handoff` `exit` | `SUBAGENT_FINISHED { subagentRunId }` | `subagentRunId`: by `child_task_id`; without one, the most recent unmatched `enter` of the same `agent`. An `exit` matching no `enter` encodes to nothing. On a background parent the `exit` is written when the sub-agent run **ends** — whatever ends it (the worker, its own cancel, the reconciler; the `runs_ended` trigger, migration 0049) — while the parent waits on it, so `SUBAGENT_FINISHED` reaches the parent's stream as it happens, not only at its closing events |
 | `approval` `request` | `CUSTOM hb.interrupt_pending` | the question as it is raised: the value is the AG-UI `Interrupt` built from the entry (§ 4.1), the same object the closing `RUN_FINISHED` (and `Run.openInterrupts`) carries. The closing event stays the authority on what is open (§ 4) |
 | `approval` `response` | `CUSTOM hb.interrupt_resolved { interruptId: approvalId, payload }` | `payload` as in § 4.2. Only legacy in-place resumes write these into the same run's log; a Q24 resume run's answers are its request's `resume[]`, and what they produced shows as its `TOOL_CALL_RESULT`s (§ 4.2) |
 | `compact` | `CUSTOM hb.context_compacted { summary? }` | model-context compaction, not log compaction |
@@ -193,7 +193,7 @@ compaction for free.
 
 When a run is interrupted, each open approval request becomes one
 AG-UI `Interrupt` (in the closing `RUN_FINISHED` outcome, in
-`Run.openInterrupts`, and in `tasks.outcome.interrupts` — the same
+`Run.openInterrupts`, and in `runs.outcome.interrupts` — the same
 objects):
 
 | `Interrupt` field | From the `approval` request entry |
@@ -246,7 +246,7 @@ resume run that refer to another run's ids.
 interrupted or succeeded, a new resume is `409 run_already_resumed` —
 two answers would both continue the same turn, and an approved tool
 would run twice. The rule is enforced where runs are stored
-(`tasks_one_live_resume`, migration 0042; the memory store applies the
+(`runs_one_live_resume`, migration 0042; the memory store applies the
 same rule), so two concurrent requests to different processes cannot
 both start; the same write re-checks that the interrupted run still
 waits (a cancel that came first is `409 invalid_state`).
@@ -255,7 +255,7 @@ waits (a cancel that came first is `409 invalid_state`).
 frees the slot only if it never applied the answers. Applying is
 recorded before any side effect — before an approved tool runs or the
 model sees an answer, after every check that can refuse the answers
-(`tasks.answers_applied_at`: migration 0045 for background runs, 0046
+(`runs.answers_applied_at`: migration 0045 for background runs, 0046
 for interactive ones; the memory store keeps the same stamp) — and a
 doubtful crash counts as applied. So:
 
@@ -306,7 +306,7 @@ The questions don't reopen. A sub-agent run is cancelled alone; its
 parent continues, and is told it was skipped.
 
 **What the model continues from (Q31).** The interrupted run stores its
-harness state with its outcome (`tasks.checkpoint`, or the memory
+harness state with its outcome (`runs.checkpoint`, or the memory
 store's copy for a run without a database); the resume run reads it
 as its own owner and continues the turn from it — the tool results the
 model saw, in full, not the summaries the client holds. Without one
@@ -371,7 +371,7 @@ in § 4.2):
 A **task** is a top-level background run (its root), every run that
 answered it (`previousRunId`, a chain) and every sub-agent run any of
 them spawned. Each run's `Run.rootRunId` names its task's root (stored:
-`tasks.root_run_id`, migration 0047 — it survives deleting a run of the
+`runs.root_run_id`, migration 0047 — it survives deleting a run of the
 chain). Interactive runs get the same fields for a chat turn and its
 answers.
 
@@ -391,8 +391,8 @@ chain names it in `currentRunId`:
 
 A sub-agent run is answered in place (§ 4.4), so it is always its own
 current run. `listRuns?mode=background&topLevel=true&current=true` is
-one row per task. SQL: `public.task_run_is_current(tasks)` and
-`public.task_current_run_id(tasks)` (0047).
+one row per task. SQL: `public.task_run_is_current(runs)` and
+`public.task_current_run_id(runs)` (0047).
 
 **Progress is per run.** `step` and `maxSteps` restart in every run of a
 chain (a resume starts at step 0); a task's text, plan and tool calls
@@ -418,10 +418,10 @@ log for rows without `outcome` (pre-0041 rows, and background runs
 settled before wave 6 — since then every background settle writes
 `outcome` with the transition, from its terminal `result` entry):
 
-- `RUN_FINISHED.result` (succeeded) = `tasks.outcome.result` (a
+- `RUN_FINISHED.result` (succeeded) = `runs.outcome.result` (a
   `RunResult`), else built from the `result` entry: `{ text: finalText,
   memoryTainted: true }` (keys only when set).
-- `RUN_ERROR` (failed) = `tasks.outcome { code, message }`, else the
+- `RUN_ERROR` (failed) = `runs.outcome { code, message }`, else the
   `result` entry's `{ errorCode ?? "unknown", error ?? "Run failed." }`;
   a failed run with neither (orphaned, failed by a reaper) uses the
   reaper's code: `worker_lost` for an interactive run (its process
@@ -444,7 +444,7 @@ settled before wave 6 — since then every background settle writes
   answer.
 - **`result.verification` (Q78).** A research run's citation check over
   that whole text rides on its result: the `result` entry's
-  `verification`, `tasks.outcome.result.verification` and
+  `verification`, `runs.outcome.result.verification` and
   `Run.result.verification` — the same object as the
   `hummingbird.verification` activity's content (`{ checks, summary }`),
   next to `text` and `stoppedAt`. A client never has to re-read the
@@ -454,7 +454,7 @@ settled before wave 6 — since then every background settle writes
   out of steps settles `succeeded` with what it has: its text ends with
   a visible note ("_Stopped at the step limit (N steps), so this answer
   may be incomplete._", a `token` entry after the last step) and its
-  `result` entry, `tasks.outcome.result` and `Run.result` carry
+  `result` entry, `runs.outcome.result` and `Run.result` carry
   `stoppedAt: "max_steps"`. A step that stops at the model's output
   limit is never an answer: the next step continues it. A run resumed
   with results it waited for — its sub-agents' fan-in, or an in-place
@@ -464,7 +464,7 @@ settled before wave 6 — since then every background settle writes
   images its answer carries: every `tool_image` image of the task's
   line (the same runs as its text), then the images of its sub-agents'
   results, each once — so a parent carries what its sub-agents drew.
-  On the `result` entry, `tasks.outcome.result` and `Run.result`, in the
+  On the `result` entry, `runs.outcome.result` and `Run.result`, in the
   `tool_image` image shape. An empty list when there are none; absent
   only on a result written before 0.5.1 (or when the worker couldn't
   read them), and only then does a client read them from the stream.
@@ -622,7 +622,7 @@ one. Once they are gone, background runs are compacted the same way
 and keep the compacted log as long as the run row exists. Interactive
 runs' compacted logs are deleted after a further retention window
 (**purged**), the run row staying (Q30); the purge also clears the run's
-`tasks.checkpoint` (an interrupted run's harness state holds full tool
+`runs.checkpoint` (an interrupted run's harness state holds full tool
 outputs — conversation content like the log). Background runs keep
 theirs.
 

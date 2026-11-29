@@ -5,7 +5,7 @@ Python 3.12 · FastAPI · uv · asyncpg · the Anthropic SDK), which the app
 requires (wave 13 of `docs/PLAN-frontend-backend-split.md`, Q121). The
 browser reaches it at `NEXT_PUBLIC_AGENT_PY_URL` (`/` behind the
 same-origin proxy) for every API surface: chat (interactive runs on
-`/v1/runs`), tasks (background runs, the `task_jobs` worker, the
+`/v1/runs`), tasks (background runs, the `run_jobs` worker, the
 schedule dispatcher, the no-worker reconciler), the editor AI, the
 signed-out calls and everything account-bound.
 
@@ -27,7 +27,7 @@ setting, and would start fresh against the contract's conformance suite
 
 ## Background tasks — who executes them
 
-**agent-py** executes `task_jobs` (`start` / `continue` / `respond`) for
+**agent-py** executes `run_jobs` (`start` / `continue` / `respond`) for
 every user unless an admin opts the user out
 (`auth.users.raw_app_meta_data->>'agent_backend'` set to anything but
 `'python'` — see `services/agent-py/README.md` § "Who executes tasks").
@@ -135,7 +135,7 @@ Where it's enforced:
   `AGENT_DEFAULT_MODEL`, present → must be a catalog id.
 - **Follow-up suggestions** — always `AGENT_DEFAULT_MODEL`, on its own
   provider's client.
-- **Task executor** — `tasks.checkpoint.config.model` is re-checked
+- **Task executor** — `runs.checkpoint.config.model` is re-checked
   before the run calls its provider. The checkpoint row is owner-writable
   under RLS, so a tampered id fails the run (`result: failed`, task
   `failed`) instead of reaching a model.
