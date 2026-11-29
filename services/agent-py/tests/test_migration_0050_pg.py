@@ -3,7 +3,7 @@
 * Q88: the two 54000 refusals a task write can meet carry a hint, so a
   caller tells them apart without reading the message: `task_cap` (5
   active tasks: `create_run`, `create_task_run`) and `job_queue` (20
-  queued jobs: `enqueue_task_job`).
+  queued jobs: `enqueue_run_job`).
 * Q90: `private.task_waits_on` and the worker's per-job read of a task
   (`jobs._JOB_TASK_STATE_SQL`) read 0048's `awaiting_children` column,
   not the checkpoint: their cost doesn't grow with it.
@@ -78,12 +78,12 @@ async def test_a_full_job_queue_is_hinted_job_queue(db: Db) -> None:
     task = await db.task("queued")
     for _ in range(20):
         await db.conn.execute(
-            "INSERT INTO public.task_jobs (task_id, user_id, action, payload, status) "
+            "INSERT INTO public.run_jobs (run_id, user_id, action, payload, status) "
             "VALUES ($1, $2, 'continue', '{}'::jsonb, 'queued')",
             uuid.UUID(task),
             uuid.UUID(db.user),
         )
-    refused = await _refusal(db, "SELECT public.enqueue_task_job($1, 'start')", uuid.UUID(task))
+    refused = await _refusal(db, "SELECT public.enqueue_run_job($1, 'start')", uuid.UUID(task))
     assert refused == ("54000", "job_queue")
 
 
@@ -108,7 +108,7 @@ async def _buffers(db: Db, query: str, *args: Any) -> int:
 async def _paused(db: Db, checkpoint: dict[str, Any]) -> str:
     task = await db.task("paused", checkpoint=checkpoint)
     await db.conn.execute(
-        "UPDATE public.tasks SET outcome = $2::jsonb WHERE id = $1",
+        "UPDATE public.runs SET outcome = $2::jsonb WHERE id = $1",
         uuid.UUID(task),
         json.dumps(INTERRUPT),
     )

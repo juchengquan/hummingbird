@@ -1,4 +1,4 @@
-"""Postgres `RunRepository` over migration 0041 (Q27: a run is a `tasks` row).
+"""Postgres `RunRepository` over migration 0041 (Q27: a run is a `runs` row).
 
 Two kinds of access, as `repository.RunRepository` describes:
 
@@ -38,7 +38,7 @@ row read or list page — `_RUN_COLUMNS` carries the task fields (0047's current
 the root's delivery mark,
 the children asking, a pending `respond` job) and the log's last `seq`,
 each an index lookup; "waiting on sub-agents" is 0048's
-`tasks.awaiting_children`, never `checkpoint ? …`, and "current" is
+`runs.awaiting_children`, never `checkpoint ? …`, and "current" is
 0048's `task_run_is_current_by` / `task_current_run_id_by` over columns,
 never 0047's row-typed functions: either would fetch the whole TOASTed
 checkpoint.
@@ -110,12 +110,12 @@ TASK_CAP_MESSAGE = "5 tasks are already active. Finish or cancel one, then start
 JOB_QUEUE_FULL_MESSAGE = (
     "Too many queued jobs (20 per user). Wait for some to start, then try again."
 )
-"""`409 limit_reached` when `enqueue_task_job` refuses a job past 20
+"""`409 limit_reached` when `enqueue_run_job` refuses a job past 20
 queued for the user (54000, 0034)."""
 
 
 class RunWriteError(Exception):
-    """A deliberate refusal from an owner-scoped write (`enqueue_task_job`,
+    """A deliberate refusal from an owner-scoped write (`enqueue_run_job`,
     0034): carries the SQLSTATE and the API `(status, code)` it maps to,
     as `lib/server/agent/task-writes.ts`'s `SQLSTATE_RESPONSES` does."""
 
@@ -141,7 +141,7 @@ _SQLSTATE_RESPONSES: dict[str, tuple[int, str]] = {
 _CHILD_ASKS_SQL = (
     "c.status = 'paused' AND (COALESCE(c.outcome->>'type' = 'interrupt', false) "
     "OR (c.outcome IS NULL AND NOT c.awaiting_children)) "
-    "AND NOT EXISTS (SELECT 1 FROM public.task_jobs cj WHERE cj.task_id = c.id "
+    "AND NOT EXISTS (SELECT 1 FROM public.run_jobs cj WHERE cj.run_id = c.id "
     "AND cj.action = 'respond' AND cj.status IN ('queued', 'running'))"
 )
 
@@ -152,12 +152,12 @@ _IS_CURRENT_SQL = (
     "t.answers_applied_at)"
 )
 _CURRENT_RUN_ID_SQL = (
-    "public.task_current_run_id_by(t.id, t.user_id, t.parent_task_id, t.root_run_id)"
+    "public.task_current_run_id_by(t.id, t.user_id, t.parent_run_id, t.root_run_id)"
 )
 
 # The task's root carries the delivery mark (0047, Q77).
 _DELIVERED_SQL = (
-    "EXISTS (SELECT 1 FROM public.tasks r WHERE r.id = COALESCE(t.root_run_id, t.id) "
+    "EXISTS (SELECT 1 FROM public.runs r WHERE r.id = COALESCE(t.root_run_id, t.id) "
     "AND r.user_id = t.user_id AND r.result_delivered_at IS NOT NULL)"
 )
 
@@ -167,22 +167,22 @@ _DELIVERED_SQL = (
 # a correlated `MAX` by reading every entry of the task.
 _RUN_COLUMNS = f"""
   t.id, t.user_id, t.thread_id, t.mode, t.status, t.created_at, t.updated_at,
-  t.started_at, t.finished_at, t.parent_task_id, t.previous_run_id, t.goal,
+  t.started_at, t.finished_at, t.parent_run_id, t.previous_run_id, t.goal,
   t.max_steps, t.step,
   t.outcome::text AS outcome, t.lease_expires_at,
   t.awaiting_children,
   t.root_run_id, t.research,
   CASE WHEN {_IS_CURRENT_SQL} THEN NULL ELSE {_CURRENT_RUN_ID_SQL} END AS current_run_id,
   {_DELIVERED_SQL} AS delivered,
-  (SELECT count(*) FROM public.tasks c
-    WHERE c.parent_task_id = t.id AND c.user_id = t.user_id
+  (SELECT count(*) FROM public.runs c
+    WHERE c.parent_run_id = t.id AND c.user_id = t.user_id
       AND {_CHILD_ASKS_SQL})::integer AS children_asking,
   (t.status = 'paused' AND EXISTS (
-    SELECT 1 FROM public.task_jobs j
-     WHERE j.task_id = t.id AND j.action = 'respond'
+    SELECT 1 FROM public.run_jobs j
+     WHERE j.run_id = t.id AND j.action = 'respond'
        AND j.status IN ('queued', 'running'))) AS answer_pending,
-  COALESCE((SELECT e.seq FROM public.task_events e
-             WHERE e.task_id = t.id ORDER BY e.seq DESC LIMIT 1), 0) AS last_seq
+  COALESCE((SELECT e.seq FROM public.run_events e
+             WHERE e.run_id = t.id ORDER BY e.seq DESC LIMIT 1), 0) AS last_seq
 """
 
 # A list row's outcome without `result.images` / `files` / `codeResults`
@@ -199,7 +199,7 @@ _LIVE = ("queued", "running")
 
 # 0045's `question_held_by_respond`, for any of these questions.
 _RESPOND_HELD_SQL = (
-    "SELECT EXISTS (SELECT 1 FROM public.task_jobs j WHERE j.task_id = $1 "
+    "SELECT EXISTS (SELECT 1 FROM public.run_jobs j WHERE j.run_id = $1 "
     "AND j.action = 'respond' AND j.status IN ('queued', 'running') "
     "AND j.payload->>'requestId' = ANY($2::text[]))"
 )
@@ -209,10 +209,10 @@ def _question_ids(resume: Sequence[Mapping[str, object]]) -> list[str]:
     return [str(e.get("interruptId")) for e in resume if isinstance(e.get("interruptId"), str)]
 
 
-_ONE_LIVE_RESUME = "tasks_one_live_resume"
+_ONE_LIVE_RESUME = "runs_one_live_resume"
 """0042's unique index: one live resume per interrupted run."""
 
-_ANSWER_APPLIED = "tasks_answer_applied"
+_ANSWER_APPLIED = "runs_answer_applied"
 """0046's `create_run` refusal (Q63): an interactive resume of this run
 applied its answers and then ended."""
 
@@ -303,7 +303,7 @@ class _LogFallback:
 
 
 class PgRunRepository:
-    """`RunRepository` over the `tasks` table (0041). Signed-in owners
+    """`RunRepository` over the `runs` table (0041). Signed-in owners
     only: an anonymous owner owns nothing here."""
 
     def __init__(self, pool: asyncpg.Pool) -> None:
@@ -344,10 +344,10 @@ class PgRunRepository:
         fallbacks: dict[str, _LogFallback] = {}
         if needs_log:
             log_rows = await conn.fetch(
-                "SELECT e.task_id, e.seq, e.step, e.kind, e.payload::text AS payload, "
-                "e.created_at FROM public.task_events e "
-                "WHERE e.task_id = ANY($1::uuid[]) AND e.kind IN ('result', 'approval') "
-                "ORDER BY e.task_id, e.seq",
+                "SELECT e.run_id, e.seq, e.step, e.kind, e.payload::text AS payload, "
+                "e.created_at FROM public.run_events e "
+                "WHERE e.run_id = ANY($1::uuid[]) AND e.kind IN ('result', 'approval') "
+                "ORDER BY e.run_id, e.seq",
                 needs_log,
             )
             for lr in log_rows:
@@ -363,12 +363,12 @@ class PgRunRepository:
                     payload=payload,
                 )
                 if ev is not None:
-                    fallbacks.setdefault(str(lr["task_id"]), _LogFallback()).add(ev)
+                    fallbacks.setdefault(str(lr["run_id"]), _LogFallback()).add(ev)
         return [_record(r, fallbacks.get(str(r["id"]))) for r in rows]
 
     async def _load(self, conn: asyncpg.Connection, run_id: str, user_id: str) -> RunRecord | None:
         row = await conn.fetchrow(
-            f"SELECT {_RUN_COLUMNS} FROM public.tasks t WHERE t.id = $1 AND t.user_id = $2",
+            f"SELECT {_RUN_COLUMNS} FROM public.runs t WHERE t.id = $1 AND t.user_id = $2",
             _uuid(run_id),
             _uuid(user_id),
         )
@@ -436,14 +436,14 @@ class PgRunRepository:
         like the route; the worker continues at seq 2), then the `start`
         job. A refusal (`RunWriteError`) rolls the run back with it."""
         await conn.execute(
-            "INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload) "
+            "INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload) "
             "VALUES ($1, $2, 1, 0, 'status', '{\"status\": \"queued\"}'::jsonb)",
             _uuid(run_id),
             _uuid(user_id),
         )
         try:
             await conn.fetchval(
-                "SELECT public.enqueue_task_job($1, 'start', '{}'::jsonb)", _uuid(run_id)
+                "SELECT public.enqueue_run_job($1, 'start', '{}'::jsonb)", _uuid(run_id)
             )
         except asyncpg.PostgresError as exc:
             _raise_write_error(exc, limit_message=JOB_QUEUE_FULL_MESSAGE)
@@ -484,14 +484,14 @@ class PgRunRepository:
         if filt.thread_id is not None:
             where.append(f"t.thread_id = {param(_uuid(filt.thread_id))}")
         if filt.parent_run_id is not None:
-            where.append(f"t.parent_task_id = {param(_uuid(filt.parent_run_id))}")
+            where.append(f"t.parent_run_id = {param(_uuid(filt.parent_run_id))}")
         if filt.mode is not None:
             where.append(f"t.mode = {param(filt.mode)}")
         if filt.statuses:
             where.append("(" + " OR ".join(_STATUS_SQL[s] for s in sorted(filt.statuses)) + ")")
         # Task filters (0.5.0): None filters nothing, False the other set.
         if filt.top_level is not None:
-            where.append(f"t.parent_task_id IS {'' if filt.top_level else 'NOT '}NULL")
+            where.append(f"t.parent_run_id IS {'' if filt.top_level else 'NOT '}NULL")
         if filt.current is not None:
             where.append(f"{'' if filt.current else 'NOT '}{_IS_CURRENT_SQL}")
         if filt.root_run_id is not None:
@@ -504,7 +504,7 @@ class PgRunRepository:
             where.append(f"(t.created_at, t.id) < ({created_p}::timestamptz, {id_p}::uuid)")
         limit_p = param(page_size + 1)
         sql = (
-            f"SELECT {_LIST_RUN_COLUMNS} FROM public.tasks t WHERE {' AND '.join(where)} "
+            f"SELECT {_LIST_RUN_COLUMNS} FROM public.runs t WHERE {' AND '.join(where)} "
             f"ORDER BY t.created_at DESC, t.id DESC LIMIT {limit_p}"
         )
         async with self._as_user(owner.user_id) as conn:
@@ -534,7 +534,7 @@ class PgRunRepository:
         """One transaction as the user: read the run, check it is a
         sub-agent run waiting on exactly these questions with answers that
         fit (`in_place.answer_problem`), then one `respond` job per entry
-        through `enqueue_task_job` (0045: under the user's task lock it
+        through `enqueue_run_job` (0045: under the user's task lock it
         re-checks that the run waits on the question and that no answer
         holds it, and the 20-queued-jobs cap) — all or none. Its 55000s
         map to `QuestionAlreadyAnswered` (an answer holds the question)
@@ -562,7 +562,7 @@ class PgRunRepository:
                     raise AnswerInvalid(problem)
                 for entry in resume:
                     await conn.fetchval(
-                        "SELECT public.enqueue_task_job($1, 'respond', $2::jsonb)",
+                        "SELECT public.enqueue_run_job($1, 'respond', $2::jsonb)",
                         _uuid(run_id),
                         json.dumps(respond_job_payload(entry)),
                     )
@@ -606,7 +606,7 @@ class PgRunRepository:
 
     async def enqueue_start(self, owner: RunOwner, run_id: str) -> None:
         """Enqueue a background run's `start` job as the user
-        (`enqueue_task_job`, 0034) — what the Next task route does after
+        (`enqueue_run_job`, 0034) — what the Next task route does after
         appending `status: queued`. Raises `RunWriteError` for the RPC's
         deliberate refusals (55000 when the run is not `queued` or already
         has its `start` job; 54000 past 20 queued jobs)."""
@@ -615,7 +615,7 @@ class PgRunRepository:
         try:
             async with self._as_user(owner.user_id) as conn:
                 await conn.fetchval(
-                    "SELECT public.enqueue_task_job($1, 'start', '{}'::jsonb)", _uuid(run_id)
+                    "SELECT public.enqueue_run_job($1, 'start', '{}'::jsonb)", _uuid(run_id)
                 )
         except asyncpg.PostgresError as exc:
             _raise_write_error(exc, limit_message=JOB_QUEUE_FULL_MESSAGE)
@@ -625,13 +625,13 @@ class PgRunRepository:
     async def exists(self, run_id: str) -> bool:
         """Whether any row has this id (anyone's) — run ids are global."""
         async with self._as_system() as conn:
-            found = await conn.fetchval("SELECT 1 FROM public.tasks WHERE id = $1", _uuid(run_id))
+            found = await conn.fetchval("SELECT 1 FROM public.runs WHERE id = $1", _uuid(run_id))
         return found is not None
 
     async def mark_running(self, run_id: str) -> bool:
         async with self._as_system() as conn:
             row = await conn.fetchrow(
-                "UPDATE public.tasks SET status = 'running', updated_at = now() "
+                "UPDATE public.runs SET status = 'running', updated_at = now() "
                 "WHERE id = $1 AND status = 'queued' RETURNING id",
                 _uuid(run_id),
             )
@@ -645,13 +645,13 @@ class PgRunRepository:
         between that check and its insert."""
         async with self._as_system() as conn, conn.transaction():
             user_id = await conn.fetchval(
-                "SELECT user_id FROM public.tasks WHERE id = $1", _uuid(run_id)
+                "SELECT user_id FROM public.runs WHERE id = $1", _uuid(run_id)
             )
             if user_id is None:
                 return False
             await conn.execute("SELECT private.lock_user_tasks($1)", user_id)
             row = await conn.fetchrow(
-                "UPDATE public.tasks "
+                "UPDATE public.runs "
                 "SET answers_applied_at = COALESCE(answers_applied_at, now()), updated_at = now() "
                 "WHERE id = $1 AND mode = 'interactive' AND status IN ('queued', 'running') "
                 "RETURNING id",
@@ -668,7 +668,7 @@ class PgRunRepository:
     ) -> bool:
         async with self._as_system() as conn:
             row = await conn.fetchrow(
-                "UPDATE public.tasks SET status = $2, outcome = $3::jsonb, "
+                "UPDATE public.runs SET status = $2, outcome = $3::jsonb, "
                 "checkpoint = COALESCE($4::jsonb, checkpoint), "
                 "finished_at = now(), updated_at = now(), lease_expires_at = NULL "
                 "WHERE id = $1 AND status IN ('queued', 'running') RETURNING id",
@@ -685,7 +685,7 @@ class PgRunRepository:
             return None
         async with self._as_user(owner.user_id) as conn:
             raw = await conn.fetchval(
-                "SELECT t.checkpoint::text FROM public.tasks t WHERE t.id = $1 AND t.user_id = $2",
+                "SELECT t.checkpoint::text FROM public.runs t WHERE t.id = $1 AND t.user_id = $2",
                 _uuid(run_id),
                 _uuid(owner.user_id),
             )
@@ -694,7 +694,7 @@ class PgRunRepository:
     async def heartbeat(self, run_id: str, *, lease_seconds: float = DEFAULT_LEASE_SECONDS) -> bool:
         async with self._as_system() as conn:
             row = await conn.fetchrow(
-                "UPDATE public.tasks SET lease_expires_at = now() + make_interval(secs => $2) "
+                "UPDATE public.runs SET lease_expires_at = now() + make_interval(secs => $2) "
                 "WHERE id = $1 AND mode = 'interactive' AND status IN ('queued', 'running') "
                 "RETURNING id",
                 _uuid(run_id),
@@ -707,11 +707,11 @@ class PgRunRepository:
         async with self._as_system() as conn, conn.transaction():
             rows = await conn.fetch(
                 f"""
-                UPDATE public.tasks t
+                UPDATE public.runs t
                    SET status = 'failed', outcome = $2::jsonb, finished_at = now(),
                        updated_at = now(), lease_expires_at = NULL
                  WHERE t.id IN (
-                   SELECT x.id FROM public.tasks x
+                   SELECT x.id FROM public.runs x
                     WHERE x.mode = 'interactive' AND x.status IN ('queued', 'running')
                       AND x.lease_expires_at < now()
                     ORDER BY x.lease_expires_at
@@ -772,7 +772,7 @@ def _record(row: asyncpg.Record, fallback: _LogFallback | None) -> RunRecord:
     elif status == "paused" and not row["awaiting_children"] and fallback is not None:
         open_interrupts = fallback.open_interrupts()
 
-    parent = row["parent_task_id"]
+    parent = row["parent_run_id"]
     previous = row["previous_run_id"]
     root = row["root_run_id"]
     return RunRecord(

@@ -8,7 +8,7 @@ implements in parallel:
 | `event_log.RunEventLog`           | 3b-A           | numbered event log: append / read / subscribe / compact  |
 | `encoder.AgUiEncoder`             | 3b-A           | internal events → AG-UI 1.0 events, per stream           |
 | `harness.HarnessAdapter`          | 3b-C           | runs the agent, emits progress, returns the outcome      |
-| `repository.RunRepository`        | 3b-B           | runs as `tasks` rows (0041): create / get / list / cancel / settle |
+| `repository.RunRepository`        | 3b-B           | runs as `runs` rows (0041): create / get / list / cancel / settle |
 
 `model` holds the shared value types (owners, statuses, outcomes,
 interrupts, the replay cursor, the `Run` resource JSON). The normative

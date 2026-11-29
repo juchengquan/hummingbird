@@ -7,7 +7,7 @@ folds it once the run has ended; retention purges it. See
 `packages/contract/RUN_EVENTS.md` §§ 6 to 8 for the rules the readers apply.
 
 Implementations (wave 3b-A):
-  * Postgres over `task_events` (signed-in runs), with the in-process
+  * Postgres over `run_events` (signed-in runs), with the in-process
     fast path for `subscribe` and a ~250 ms poll fallback (Q29);
   * memory for anonymous runs, dropped ~15 min after the run ends (Q16).
 `InMemoryRunEventLog` below is the reference fake: single process, no

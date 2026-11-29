@@ -8,7 +8,7 @@ Covers what the fakes can't: `PgRunRepository` over `create_run` and the
 0034 / 0041 grants, triggers and RLS (owner-scoped calls really run as
 `authenticated`), the pre-0041 log fallback, the reaper's SQL, and the
 `/v1/runs` routes with a database (background runs queued through
-`enqueue_task_job`).
+`enqueue_run_job`).
 """
 
 from __future__ import annotations
@@ -127,7 +127,7 @@ async def _row(pool: asyncpg.Pool, run_id: str) -> asyncpg.Record:
     async with pool.acquire() as conn:
         return await conn.fetchrow(
             "SELECT status, outcome::text AS outcome, lease_expires_at, checkpoint::text AS "
-            "checkpoint, conversation_id, mode FROM public.tasks WHERE id = $1",
+            "checkpoint, conversation_id, mode FROM public.runs WHERE id = $1",
             uuid.UUID(run_id),
         )
 
@@ -191,7 +191,7 @@ async def test_create_background_needs_an_owned_conversation(
     # The create queued it, in its own transaction (0045, B18).
     async with pool.acquire() as conn:
         jobs = await conn.fetch(
-            "SELECT action, status FROM public.task_jobs WHERE task_id = $1",
+            "SELECT action, status FROM public.run_jobs WHERE run_id = $1",
             uuid.UUID(created.run.id),
         )
     assert [(j["action"], j["status"]) for j in jobs] == [("start", "queued")]
@@ -347,7 +347,7 @@ async def test_cancel_cascades_to_background_children(
     child = _id()
     async with pool.acquire() as conn:
         await conn.execute(
-            "INSERT INTO public.tasks (id, user_id, conversation_id, goal, status, parent_task_id) "
+            "INSERT INTO public.runs (id, user_id, conversation_id, goal, status, parent_run_id) "
             "VALUES ($1, $2, $3, 'child', 'queued', $4)",
             uuid.UUID(child),
             uuid.UUID(alice),
@@ -373,7 +373,7 @@ async def test_reaper_fails_interactive_runs_with_a_lapsed_lease(
     background = (await repo.create(me, _background(conv))).run
     async with pool.acquire() as conn:
         await conn.execute(
-            "UPDATE public.tasks SET lease_expires_at = now() - interval '1 minute' "
+            "UPDATE public.runs SET lease_expires_at = now() - interval '1 minute' "
             "WHERE id = ANY($1::uuid[])",
             [uuid.UUID(stale.id), uuid.UUID(background.id)],
         )
@@ -454,7 +454,7 @@ async def test_pre_0041_rows_fall_back_to_their_logs(
             (paused, "paused"),
         ):
             await conn.execute(
-                "INSERT INTO public.tasks (id, user_id, conversation_id, goal, status) "
+                "INSERT INTO public.runs (id, user_id, conversation_id, goal, status) "
                 "VALUES ($1, $2, $3, 'legacy', $4)",
                 uuid.UUID(run_id),
                 uuid.UUID(alice),
@@ -497,7 +497,7 @@ async def test_pre_0041_rows_fall_back_to_their_logs(
         ]
         for ev in events:
             await conn.execute(
-                "INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload) "
+                "INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload) "
                 "VALUES ($1, $2, $3, $4, $5, $6::jsonb)",
                 uuid.UUID(ev.run_id),
                 uuid.UUID(alice),
@@ -608,7 +608,7 @@ def test_routes_with_a_database(
             async def jobs() -> list[str]:
                 async with pool.acquire() as conn:
                     rows = await conn.fetch(
-                        "SELECT action FROM public.task_jobs WHERE task_id = $1",
+                        "SELECT action FROM public.run_jobs WHERE run_id = $1",
                         uuid.UUID(bg["runId"]),
                     )
                 return [row["action"] for row in rows]
@@ -626,7 +626,7 @@ def test_local_mcp_credentials_never_reach_postgres(
     monkeypatch: pytest.MonkeyPatch, seeded_sync: tuple[str, str]
 ) -> None:
     """Q45: a signed-in interactive run with local MCP credentials in
-    `state`: no `tasks` / `task_events` / `task_jobs` column holds them; a
+    `state`: no `runs` / `run_events` / `run_jobs` column holds them; a
     background start carrying them is refused (Q42) before any row exists
     (`test_run_credentials.py` covers the in-memory stores and the logs)."""
     user, conv = seeded_sync
@@ -665,18 +665,18 @@ def test_local_mcp_credentials_never_reach_postgres(
                 async with pool.acquire() as conn:
                     rows = [
                         *await conn.fetch(
-                            "SELECT to_jsonb(t)::text AS j FROM public.tasks t "
+                            "SELECT to_jsonb(t)::text AS j FROM public.runs t "
                             "WHERE id = ANY($1::uuid[])",
                             ids,
                         ),
                         *await conn.fetch(
-                            "SELECT to_jsonb(e)::text AS j FROM public.task_events e "
-                            "WHERE task_id = ANY($1::uuid[])",
+                            "SELECT to_jsonb(e)::text AS j FROM public.run_events e "
+                            "WHERE run_id = ANY($1::uuid[])",
                             ids,
                         ),
                         *await conn.fetch(
-                            "SELECT to_jsonb(j)::text AS j FROM public.task_jobs j "
-                            "WHERE task_id = ANY($1::uuid[])",
+                            "SELECT to_jsonb(j)::text AS j FROM public.run_jobs j "
+                            "WHERE run_id = ANY($1::uuid[])",
                             ids,
                         ),
                     ]

@@ -42,7 +42,7 @@ from .fence import fenced_connection
 
 @dataclass(frozen=True)
 class ClaimedJob:
-    """One claimed `task_jobs` row.
+    """One claimed `run_jobs` row.
 
     Field shapes match the former TS worker's interface so logs are
     directly comparable.
@@ -95,7 +95,7 @@ DEFAULT_LEASE_SECONDS = 120.0
 _CLAIM_SQL = """
 WITH next_job AS (
     SELECT id, status AS prev_status
-    FROM public.task_jobs
+    FROM public.run_jobs
     WHERE attempts < max_attempts
       AND (
             (status = 'queued' AND scheduled_at <= now())
@@ -105,7 +105,7 @@ WITH next_job AS (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-UPDATE public.task_jobs t
+UPDATE public.run_jobs t
 SET status = 'running',
     started_at = now(),
     attempts = t.attempts + 1,
@@ -114,7 +114,7 @@ SET status = 'running',
 FROM next_job
 WHERE t.id = next_job.id
 RETURNING t.id,
-          t.task_id,
+          t.run_id,
           t.user_id,
           t.action,
           t.payload,
@@ -138,7 +138,7 @@ RETURNING t.id,
 # than 5 min once a worker that can take it appears (e.g. the user's
 # flag is flipped). Other ready jobs sort ahead of it meanwhile.
 _RELEASE_SQL = """
-UPDATE public.task_jobs
+UPDATE public.run_jobs
 SET status = 'queued',
     started_at = NULL,
     lease_expires_at = NULL,
@@ -169,7 +169,7 @@ async def claim_next_job(
     takes over (only to release) a dead worker's job.
 
     Caller must connect with a role that can bypass RLS on
-    `task_jobs` (Supabase service-role, or a worker-owned role).
+    `run_jobs` (Supabase service-role, or a worker-owned role).
     """
     async with pool.acquire() as conn:
         row = await conn.fetchrow(_CLAIM_SQL, float(lease_seconds), reclaim_expired)
@@ -194,7 +194,7 @@ async def release_job_to_queue(pool: asyncpg.Pool, job_id: str) -> bool:
 # newer worker took over after the lease expired.
 
 _MARK_DONE_SQL = """
-UPDATE public.task_jobs
+UPDATE public.run_jobs
 SET status = 'done',
     finished_at = now(),
     lease_expires_at = NULL,
@@ -221,7 +221,7 @@ async def mark_job_done(
 
 
 _MARK_FAILED_SQL = """
-UPDATE public.task_jobs
+UPDATE public.run_jobs
 SET status = 'failed',
     finished_at = now(),
     lease_expires_at = NULL,
@@ -251,7 +251,7 @@ async def mark_job_failed(
 # --- Lease ------------------------------------------------------------------
 
 _EXTEND_LEASE_SQL = """
-UPDATE public.task_jobs
+UPDATE public.run_jobs
 SET lease_expires_at = now() + $3::double precision * interval '1 second',
     updated_at = now()
 WHERE id = $1
@@ -286,7 +286,7 @@ async def extend_lease(
 # lose the "was mid-run" signal). The attempt is refunded: an operator
 # restart is not the job's fault.
 _HAND_BACK_SQL = """
-UPDATE public.task_jobs
+UPDATE public.run_jobs
 SET lease_expires_at = now() - interval '1 second',
     attempts = GREATEST(attempts - 1, 0),
     updated_at = now()
@@ -321,7 +321,7 @@ class ReapedJob:
 _REAP_EXPIRED_SQL = """
 WITH expired AS (
     SELECT id
-    FROM public.task_jobs
+    FROM public.run_jobs
     WHERE status = 'running'
       AND lease_expires_at < now()
       AND attempts >= max_attempts
@@ -329,7 +329,7 @@ WITH expired AS (
     LIMIT $1
     FOR UPDATE SKIP LOCKED
 )
-UPDATE public.task_jobs t
+UPDATE public.run_jobs t
 SET status = 'failed',
     finished_at = now(),
     lease_expires_at = NULL,
@@ -340,7 +340,7 @@ SET status = 'failed',
     updated_at = now()
 FROM expired
 WHERE t.id = expired.id
-RETURNING t.id, t.task_id, t.user_id, t.action, t.attempts;
+RETURNING t.id, t.run_id, t.user_id, t.action, t.attempts;
 """
 
 
@@ -353,7 +353,7 @@ async def reap_expired_jobs(pool: asyncpg.Pool, *, limit: int = 10) -> list[Reap
     return [
         ReapedJob(
             id=str(row["id"]),
-            task_id=str(row["task_id"]),
+            task_id=str(row["run_id"]),
             user_id=str(row["user_id"]),
             action=str(row["action"]),
             attempts=int(row["attempts"]),
@@ -370,7 +370,7 @@ class JobTaskState:
     task_status: str
     step: int
     pending_children: int
-    # `tasks.checkpoint` carries `awaiting_children` — the run is a
+    # `runs.checkpoint` carries `awaiting_children` — the run is a
     # parent paused on its subagents (fan-in pending). Read from 0048's
     # generated column, so the checkpoint itself isn't fetched.
     awaiting_children: bool
@@ -389,8 +389,8 @@ SELECT t.status,
        t.pending_children,
        t.awaiting_children,  -- 0048's column: the checkpoint isn't read (Q90)
        EXISTS (
-           SELECT 1 FROM public.task_jobs j
-           WHERE j.task_id = t.id
+           SELECT 1 FROM public.run_jobs j
+           WHERE j.run_id = t.id
              AND j.id IS DISTINCT FROM $3::uuid
              AND (
                     (j.status = 'queued' AND j.attempts < j.max_attempts)
@@ -399,14 +399,14 @@ SELECT t.status,
        ) AS has_other_live_job,
        EXISTS (
            SELECT 1
-           FROM public.task_jobs this_job
-           JOIN public.task_jobs later
-             ON later.task_id = this_job.task_id
+           FROM public.run_jobs this_job
+           JOIN public.run_jobs later
+             ON later.run_id = this_job.run_id
             AND later.id <> this_job.id
             AND later.created_at > this_job.created_at
            WHERE this_job.id = $3::uuid
        ) AS superseded
-FROM public.tasks t
+FROM public.runs t
 WHERE t.id = $1 AND t.user_id = $2;
 """
 
@@ -441,7 +441,7 @@ async def load_job_task_state(
 
 
 ENQUEUE_CONTINUE_SQL = """
-INSERT INTO public.task_jobs (task_id, user_id, action, payload, status, scheduled_at)
+INSERT INTO public.run_jobs (run_id, user_id, action, payload, status, scheduled_at)
 VALUES ($1, $2, $3, $4::jsonb, 'queued', now());
 """
 
@@ -455,7 +455,7 @@ async def enqueue_continue_job(
     """Insert a `continue` job. Phase 3a calls this on the chunk-break
     path — the executor saved a checkpoint, now the worker (Python OR
     TS, whichever wins the next claim) picks up from there. Payload is
-    empty: `continue` reads everything from `tasks.checkpoint`."""
+    empty: `continue` reads everything from `runs.checkpoint`."""
     async with fenced_connection(pool) as conn:
         await conn.execute(
             ENQUEUE_CONTINUE_SQL,
@@ -473,7 +473,7 @@ async def enqueue_start_job(
     user_id: str,
 ) -> None:
     """Insert a `start` job for a (child) task. Payload empty — `start`
-    reads everything from `tasks.checkpoint`."""
+    reads everything from `runs.checkpoint`."""
     async with fenced_connection(pool) as conn:
         await conn.execute(
             ENQUEUE_CONTINUE_SQL,
@@ -493,7 +493,7 @@ def _row_to_claimed(row: asyncpg.Record) -> ClaimedJob:
         payload = json.loads(payload)
     return ClaimedJob(
         id=str(row["id"]),
-        task_id=str(row["task_id"]),
+        task_id=str(row["run_id"]),
         user_id=str(row["user_id"]),
         action=row["action"],
         payload=payload if isinstance(payload, dict) else {},

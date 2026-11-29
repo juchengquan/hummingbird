@@ -2,7 +2,7 @@
 
 Mirror of `makeTokenCoalescer` in `lib/server/agent/runner.ts`. A model
 stream produces a token every few characters; emitting each as its own
-`task_events` row would mean one DB insert per token, with the Realtime
+`run_events` row would mean one DB insert per token, with the Realtime
 publication fanning out hundreds of rows per second. The coalescer
 buffers tokens by channel (text / reasoning) and flushes when:
 

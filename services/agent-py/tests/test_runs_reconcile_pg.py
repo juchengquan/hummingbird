@@ -42,7 +42,7 @@ async def world(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[World]:
 
 async def backdate(world: World, task: str, seconds: float = 3600) -> None:
     await world.sql(
-        "UPDATE public.tasks SET created_at = now() - make_interval(secs => $2), "
+        "UPDATE public.runs SET created_at = now() - make_interval(secs => $2), "
         "started_at = now() - make_interval(secs => $2) WHERE id = $1",
         uuid.UUID(task),
         float(seconds),
@@ -53,11 +53,11 @@ async def quiet(world: World) -> None:
     """No worker activity inside the window: every job that ever ran ended
     more than the window ago."""
     await world.sql(
-        "UPDATE public.task_jobs SET updated_at = now() - interval '1 hour' "
+        "UPDATE public.run_jobs SET updated_at = now() - interval '1 hour' "
         "WHERE status IN ('done', 'failed') AND updated_at > now() - interval '1 hour'"
     )
     await world.sql(
-        "UPDATE public.task_jobs SET lease_expires_at = now() - interval '1 hour' "
+        "UPDATE public.run_jobs SET lease_expires_at = now() - interval '1 hour' "
         "WHERE status = 'running'"
     )
 
@@ -106,18 +106,18 @@ async def test_a_busy_workers_backlog_waits(world: World) -> None:
     await quiet(world)
     # A worker holds another task's job right now (and has started it).
     await world.sql(
-        "UPDATE public.task_jobs SET status = 'running', started_at = now(), "
-        "lease_expires_at = now() + interval '1 minute' WHERE task_id = $1",
+        "UPDATE public.run_jobs SET status = 'running', started_at = now(), "
+        "lease_expires_at = now() + interval '1 minute' WHERE run_id = $1",
         uuid.UUID(busy),
     )
-    await world.sql("UPDATE public.tasks SET status = 'running' WHERE id = $1", uuid.UUID(busy))
+    await world.sql("UPDATE public.runs SET status = 'running' WHERE id = $1", uuid.UUID(busy))
     assert await reconcile(world) == []
     assert await world.status(waiting) == "queued"
 
     # Or finished one inside the window.
     await world.sql(
-        "UPDATE public.task_jobs SET status = 'done', lease_expires_at = NULL, "
-        "updated_at = now() WHERE task_id = $1",
+        "UPDATE public.run_jobs SET status = 'done', lease_expires_at = NULL, "
+        "updated_at = now() WHERE run_id = $1",
         uuid.UUID(busy),
     )
     assert await reconcile(world) == []
@@ -137,13 +137,13 @@ async def test_a_task_a_worker_holds_or_started_is_left_alone(world: World) -> N
     await quiet(world)
     # Its own job is leased: a worker is on it (a dry-run claim included).
     await world.sql(
-        "UPDATE public.task_jobs SET status = 'running', "
-        "lease_expires_at = now() + interval '1 minute' WHERE task_id = $1",
+        "UPDATE public.run_jobs SET status = 'running', "
+        "lease_expires_at = now() + interval '1 minute' WHERE run_id = $1",
         uuid.UUID(held),
     )
     # A worker wrote past the queued entry: not a no-worker case.
     await world.sql(
-        "INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload) "
+        "INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload) "
         "VALUES ($1, $2, 2, 0, 'status', '{\"status\": \"running\"}'::jsonb)",
         uuid.UUID(started),
         uuid.UUID(world.user),
@@ -151,15 +151,15 @@ async def test_a_task_a_worker_holds_or_started_is_left_alone(world: World) -> N
     # Interactive runs have no worker.
     chat = str(uuid.uuid4())
     await world.sql(
-        "INSERT INTO public.tasks (id, user_id, mode, thread_id, status, goal, created_at) "
+        "INSERT INTO public.runs (id, user_id, mode, thread_id, status, goal, created_at) "
         "VALUES ($1, $2, 'interactive', $3, 'queued', 'c', now() - interval '1 hour')",
         uuid.UUID(chat),
         uuid.UUID(world.user),
         uuid.UUID(world.thread),
     )
     await world.sql(
-        "UPDATE public.task_jobs SET lease_expires_at = now() + interval '1 minute' "
-        "WHERE task_id = $1",
+        "UPDATE public.run_jobs SET lease_expires_at = now() + interval '1 minute' "
+        "WHERE run_id = $1",
         uuid.UUID(held),
     )
     assert await reconcile(world) == []
@@ -190,7 +190,7 @@ def test_the_lifespan_runs_it_behind_its_setting(monkeypatch: pytest.MonkeyPatch
             user, _, thread = await seed_user(conn)
             task = uuid.uuid4()
             await conn.execute(
-                "INSERT INTO public.tasks (id, user_id, mode, thread_id, conversation_id, goal, "
+                "INSERT INTO public.runs (id, user_id, mode, thread_id, conversation_id, goal, "
                 "status, checkpoint, created_at) VALUES ($1, $2, 'background', $3, $3, 'g', "
                 "'queued', '{\"messages\": [], \"config\": {}}'::jsonb, "
                 "now() - interval '1 hour')",
@@ -199,11 +199,11 @@ def test_the_lifespan_runs_it_behind_its_setting(monkeypatch: pytest.MonkeyPatch
                 uuid.UUID(thread),
             )
             await conn.execute(
-                "UPDATE public.task_jobs SET updated_at = now() - interval '1 hour' "
+                "UPDATE public.run_jobs SET updated_at = now() - interval '1 hour' "
                 "WHERE status IN ('done', 'failed') AND updated_at > now() - interval '1 hour'"
             )
             await conn.execute(
-                "UPDATE public.task_jobs SET lease_expires_at = now() - interval '1 hour' "
+                "UPDATE public.run_jobs SET lease_expires_at = now() - interval '1 hour' "
                 "WHERE status = 'running'"
             )
             return user, str(task)
@@ -214,9 +214,7 @@ def test_the_lifespan_runs_it_behind_its_setting(monkeypatch: pytest.MonkeyPatch
         conn = await asyncpg.connect(DB_URL)
         try:
             return str(
-                await conn.fetchval(
-                    "SELECT status FROM public.tasks WHERE id = $1", uuid.UUID(task)
-                )
+                await conn.fetchval("SELECT status FROM public.runs WHERE id = $1", uuid.UUID(task))
             )
         finally:
             await conn.close()

@@ -76,7 +76,7 @@ _INPUT_SCHEMA: dict[str, Any] = {
 
 
 SPAWN_ARGS_ERROR = (
-    "spawnSubagent needs `tasks`: a non-empty list of {personaSlug, subgoal}, "
+    "spawnSubagent needs `runs`: a non-empty list of {personaSlug, subgoal}, "
     "both non-empty strings. No subagent was started."
 )
 

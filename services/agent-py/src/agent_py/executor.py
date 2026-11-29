@@ -3,12 +3,12 @@
 Phase 2a-2b of PLAN-agent-api. The poller hands a claimed `start` job
 here; this module:
 
-  1. Stamps `tasks.metadata.handler = 'python'` for postmortem audit.
+  1. Stamps `runs.metadata.handler = 'python'` for postmortem audit.
   2. Loads the run's checkpoint (model / system / messages) and
      builds the step fn — Anthropic streaming.
-  3. Builds a `RunEmitter` whose sink persists into `task_events`.
+  3. Builds a `RunEmitter` whose sink persists into `run_events`.
   4. Calls `run_agent_loop` with the step fn.
-  5. Updates the `tasks` row to terminal status when the loop settles.
+  5. Updates the `runs` row to terminal status when the loop settles.
 
 Phase 2a shipped the executor pattern with a stub step fn that emits
 two canned tokens. Phase 2b-1 (this PR) wires `make_anthropic_step_fn`
@@ -124,7 +124,7 @@ logger = structlog.get_logger(__name__)
 
 
 # Step-fn factory signature: the executor loads the run's checkpoint
-# (model + system + messages from `tasks.checkpoint`) and hands both
+# (model + system + messages from `runs.checkpoint`) and hands both
 # the payload and the loaded checkpoint to the factory. Tests pass a
 # fake that ignores the args and returns a canned `RunStepFn`.
 MakeStepFn = Callable[
@@ -142,7 +142,7 @@ MakeStepFn = Callable[
 class StartActionPayload:
     """Minimum the executor needs to run a `start` action. The real
     run state — model, system prompt, message history, max_steps —
-    lives on `tasks.checkpoint` and is read by the executor before
+    lives on `runs.checkpoint` and is read by the executor before
     building the step fn (Phase 2b)."""
 
     run_id: str
@@ -793,12 +793,12 @@ async def _run_chunk_inner(
 
     The contract the poller depends on:
       - On settle (`done`) → returns `ExecutorOutcome(settled=True)`.
-        The `tasks` row is `status='done'`, `finished_at` set.
+        The `runs` row is `status='done'`, `finished_at` set.
       - The run ended under the worker (cancel) → same outcome (the
         cancel landed cleanly, no need to mark the job failed), nothing
         written over it.
       - On yield (time budget exhausted) → returns
-        `ExecutorOutcome(settled=True)` too, BUT the `tasks` row is
+        `ExecutorOutcome(settled=True)` too, BUT the `runs` row is
         left `running`; the executor has already saved the
         checkpoint and enqueued a `continue` job that picks up.
       - On setup / model / tool / DB error → raises; `_run_chunk` settles
@@ -931,7 +931,7 @@ async def _run_chunk_inner(
         named = awaiting.get("children")
         child_results = await store.load_child_results(
             pool,
-            parent_task_id=payload.run_id,
+            parent_run_id=payload.run_id,
             user_id=payload.user_id,
             children=[c for c in named if isinstance(c, dict)] if isinstance(named, list) else None,
         )
@@ -1134,7 +1134,7 @@ async def _drive(
         if result.kind == "cancelled":
             raise _RunOver
 
-        # Reflect terminal status into the `tasks` row, with the terminal
+        # Reflect terminal status into the `runs` row, with the terminal
         # event, through the join barrier so a child settling wakes its
         # parent. Persist the final step count before the terminal settle
         # (settle_task_terminal does not write `step`).
@@ -1158,11 +1158,11 @@ def _settle_hooks(run: _Run) -> tuple[FinalizeFn, FinalTextFn, FinalOutputsFn]:
     sources in that same order, so the `[N]` the model cites across the
     runs — it saw every earlier run's tool results — are numbered once
     and verified against the whole text. The result is this run's
-    `result.finalText` (`tasks.outcome.result.text`, `Run.result.text`,
+    `result.finalText` (`runs.outcome.result.text`, `Run.result.text`,
     a parent's fan-in).
 
     A resumed run (`continue`, respond) re-aggregates its own text +
-    sources from the full `task_events` log: the per-chunk in-memory
+    sources from the full `run_events` log: the per-chunk in-memory
     accumulators only hold THIS chunk's slice. The DB is the source of
     truth for a multi-chunk run; one read of it per settle, shared.
 
@@ -1466,9 +1466,9 @@ async def _spawn(run: _Run, call: ToolCall) -> bool:
             "content": SPAWN_STEP_LIMIT_ERROR,
             "is_error": True,
         }
-    elif await store.load_parent_task_id(pool, run_id=run_id, user_id=user_id) is not None:
+    elif await store.load_parent_run_id(pool, run_id=run_id, user_id=user_id) is not None:
         # Depth cap: only top-level tasks may spawn children. A child task
-        # (parent_task_id non-null) receives a rejection tool_result so
+        # (parent_run_id non-null) receives a rejection tool_result so
         # the model can continue without subagents.
         refusal = _spawn_rejection_tool_result(call.id)
     else:
@@ -1527,7 +1527,7 @@ async def _spawn(run: _Run, call: ToolCall) -> bool:
     try:
         committed = await store.commit_spawn(
             pool,
-            parent_task_id=run_id,
+            parent_run_id=run_id,
             user_id=user_id,
             conversation_id=conversation_id,
             children=children,
@@ -1558,7 +1558,7 @@ async def _seed_seq(
     reclaimed: bool = False,
 ) -> int:
     """Seq to seed the emitter at: the larger of the checkpoint's saved
-    `seq` and the highest seq already in `task_events` for this run.
+    `seq` and the highest seq already in `run_events` for this run.
 
     A failed probe falls back to the checkpoint value on a normal run
     (only the route's / this worker's own events can follow it). On a
@@ -1584,7 +1584,7 @@ async def _seed_seq(
 
 
 async def _stamp_handler(pool: asyncpg.Pool, *, run_id: str, user_id: str) -> None:
-    """Best-effort `tasks.metadata.handler = 'python'` audit stamp. Never
+    """Best-effort `runs.metadata.handler = 'python'` audit stamp. Never
     fails the run — it's for postmortems, not run state (and a DB
     without migration 0030 would otherwise fail every run)."""
     try:
@@ -1683,7 +1683,7 @@ def _default_make_step_fn(
     catalog_model = _str_or_none(cfg.get("model"))
     if not catalog_model:
         raise RunSetupError("invalid_request", NO_MODEL_ERROR)
-    # Allowlist re-check: `tasks.checkpoint` is owner-writable under
+    # Allowlist re-check: `runs.checkpoint` is owner-writable under
     # RLS. Catalog id → Anthropic API id; unknown → UnknownModelError,
     # which fails the run (both call sites are inside the run guard).
     target = resolve_target(catalog_model)
@@ -2182,7 +2182,7 @@ async def _apply_answer(run: _Run, call: ToolCall, answer: resume_answers.Stored
 
 
 async def _record_progress(pool: asyncpg.Pool, event: TaskEvent, *, user_id: str) -> None:
-    """Keep `tasks.step` current (the runs API's `Run.step`): written at
+    """Keep `runs.step` current (the runs API's `Run.step`): written at
     each step's end. Best-effort — progress, not run state."""
     if not isinstance(event, StepEndEvent):
         return
@@ -2647,7 +2647,7 @@ def _build_checkpoint(
     messages: list[dict[str, Any]],
     emitter: RunEmitter,
 ) -> dict[str, object]:
-    """Build the jsonb body for `tasks.checkpoint` on a yield save.
+    """Build the jsonb body for `runs.checkpoint` on a yield save.
 
     Shape matches `RunCheckpoint` on the TS side:
     `{messages, step, seq, config}`. `config` is the original loaded

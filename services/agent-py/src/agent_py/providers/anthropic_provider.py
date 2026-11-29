@@ -194,7 +194,7 @@ def make_anthropic_step_fn(config: AnthropicStepConfig) -> RunStepFn:
         finally:
             # Always flush whatever's buffered, even if the stream
             # raised mid-flight — partial output is better than dropped
-            # text in `task_events`. The exception still propagates;
+            # text in `run_events`. The exception still propagates;
             # the runner wraps it as `result: failed`.
             await coalescer.flush_all()
 

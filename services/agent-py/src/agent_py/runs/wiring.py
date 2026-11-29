@@ -5,7 +5,7 @@ lifespan (`main.py`) builds it once the DB pool exists and runs its
 maintenance loop. Swapping an implementation means changing this file
 only. What is wired:
 
-* event logs — `PgRunEventLog` over `task_events` (signed-in runs, when
+* event logs — `PgRunEventLog` over `run_events` (signed-in runs, when
   a pool exists) and the TTL'd `MemoryRunEventLog` (anonymous runs, and
   signed-in runs without a database); one instance of each per process,
   shared by the driver and every stream;
@@ -24,13 +24,13 @@ only. What is wired:
 
 | caller                           | runs live in            | event log        |
 |----------------------------------|-------------------------|------------------|
-| signed in, `SUPABASE_DB_URL` set | Postgres (`tasks`, 0041) | Postgres log     |
+| signed in, `SUPABASE_DB_URL` set | Postgres (`runs`, 0041) | Postgres log     |
 | signed in, an ephemeral run      | memory (TTL)            | memory log       |
 | signed in, no database           | memory (TTL)            | memory log       |
 | anonymous                        | memory (TTL)            | memory log       |
 
 An **ephemeral** run (`forwardedProps.ephemeral`, Q136 — the Explain
-popover, whose temporary thread no conversation owns, so a `tasks` row of
+popover, whose temporary thread no conversation owns, so a `runs` row of
 it would never be deleted) is kept in memory like an anonymous run while
 still being the signed-in user's: their bearer reads and cancels it
 (`stores_of_run` finds it there), their start limits apply, it is never

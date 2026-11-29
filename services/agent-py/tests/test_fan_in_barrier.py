@@ -53,7 +53,7 @@ async def test_commit_spawn_is_one_transaction_parent_first() -> None:
     checkpoint = {"seq": 9, "awaiting_children": {"tool_call_id": "c"}}
     ok = await store.commit_spawn(
         _pool(conn),
-        parent_task_id=RUN_ID,
+        parent_run_id=RUN_ID,
         user_id=USER_ID,
         conversation_id=CONV_ID,
         children=children,
@@ -74,9 +74,9 @@ async def test_commit_spawn_is_one_transaction_parent_first() -> None:
     executes = [args for k, args in conn.calls if k == "execute"][1:]
     assert len(executes) == 4  # child row + start job, per child
     assert all(args[-1] is True for args in executes), "write outside the transaction"
-    assert "INSERT INTO public.tasks" in executes[0][0]
+    assert "INSERT INTO public.runs" in executes[0][0]
     assert executes[0][1] == uuid.UUID(children[0].id)
-    assert "INSERT INTO public.task_jobs" in executes[1][0]
+    assert "INSERT INTO public.run_jobs" in executes[1][0]
     assert "'start'" in executes[1][0]
     assert executes[1][1] == uuid.UUID(children[0].id)
 
@@ -86,7 +86,7 @@ async def test_commit_spawn_on_a_settled_parent_creates_nothing() -> None:
     conn = _RecordingConn(fetchrow=[None])
     ok = await store.commit_spawn(
         _pool(conn),
-        parent_task_id=RUN_ID,
+        parent_run_id=RUN_ID,
         user_id=USER_ID,
         conversation_id=CONV_ID,
         children=_children(2),

@@ -11,7 +11,7 @@ agent loop (events + state). Tests focus on:
   4. handler stamped: `set_task_handler` called with 'python'.
   5. Fan-out (spawned): create children, set barrier, checkpoint with
      awaiting_children, enqueue start jobs, no terminal settle.
-  6. Depth cap: nested child (parent_task_id set) → reject + continue.
+  6. Depth cap: nested child (parent_run_id set) → reject + continue.
   7. Breadth clamp: >MAX_CHILDREN specs → clamped to MAX_CHILDREN.
   8. Fan-in (continue + awaiting_children): child results aggregated +
      injected as tool_result; marker cleared before loop.
@@ -304,7 +304,7 @@ async def test_fanout_happy_path(payload: StartActionPayload) -> None:
         patch.object(store, "append_event", new=AsyncMock(side_effect=record_event)),
         patch.object(store, "is_run_cancelled", new=AsyncMock(return_value=False)),
         patch.object(store, "load_checkpoint", new=AsyncMock(return_value=checkpoint)),
-        patch.object(store, "load_parent_task_id", new=AsyncMock(return_value=None)),
+        patch.object(store, "load_parent_run_id", new=AsyncMock(return_value=None)),
         patch.object(store, "load_conversation_id", new=AsyncMock(return_value=CONV_ID)),
         patch.object(store, "commit_spawn", new=AsyncMock(return_value=True)) as commit,
         patch.object(store, "create_child_task", new=AsyncMock()) as create_child,
@@ -320,7 +320,7 @@ async def test_fanout_happy_path(payload: StartActionPayload) -> None:
 
     commit.assert_awaited_once()
     kw = commit.await_args.kwargs
-    assert kw["parent_task_id"] == RUN_ID
+    assert kw["parent_run_id"] == RUN_ID
     assert kw["user_id"] == USER_ID
     assert kw["conversation_id"] == CONV_ID
     children = kw["children"]
@@ -361,7 +361,7 @@ async def test_fanout_on_a_settled_parent_creates_nothing(payload: StartActionPa
         patch.object(store, "append_event", new=AsyncMock()),
         patch.object(store, "is_run_cancelled", new=AsyncMock(return_value=False)),
         patch.object(store, "load_checkpoint", new=AsyncMock(return_value=checkpoint)),
-        patch.object(store, "load_parent_task_id", new=AsyncMock(return_value=None)),
+        patch.object(store, "load_parent_run_id", new=AsyncMock(return_value=None)),
         patch.object(store, "load_conversation_id", new=AsyncMock(return_value=CONV_ID)),
         patch.object(store, "commit_spawn", new=AsyncMock(return_value=False)),
         patch("agent_py.executor.settle_task_terminal", new=AsyncMock()) as settle,
@@ -373,7 +373,7 @@ async def test_fanout_on_a_settled_parent_creates_nothing(payload: StartActionPa
 
 @pytest.mark.asyncio
 async def test_fanout_depth_cap(payload: StartActionPayload) -> None:
-    """When this task is itself a child (load_parent_task_id returns a
+    """When this task is itself a child (load_parent_run_id returns a
     non-null uuid), spawning is rejected: no children, the call gets its
     error result (saved, with the rest of the turn) and the loop carries
     on in the same chunk — no job, no model step on an unpaired history."""
@@ -406,7 +406,7 @@ async def test_fanout_depth_cap(payload: StartActionPayload) -> None:
         patch.object(store, "append_event", new=AsyncMock()),
         patch.object(store, "is_run_cancelled", new=AsyncMock(return_value=False)),
         patch.object(store, "load_checkpoint", new=AsyncMock(return_value=checkpoint)),
-        patch.object(store, "load_parent_task_id", new=AsyncMock(return_value=PARENT_ID)),
+        patch.object(store, "load_parent_run_id", new=AsyncMock(return_value=PARENT_ID)),
         patch.object(store, "save_checkpoint", new=AsyncMock()) as save_cp,
         patch.object(store, "update_run", new=AsyncMock()),
         patch.object(store, "commit_spawn", new=AsyncMock()) as commit,
@@ -449,7 +449,7 @@ async def test_fanout_breadth_clamp(payload: StartActionPayload) -> None:
         patch.object(store, "append_event", new=AsyncMock()),
         patch.object(store, "is_run_cancelled", new=AsyncMock(return_value=False)),
         patch.object(store, "load_checkpoint", new=AsyncMock(return_value=checkpoint)),
-        patch.object(store, "load_parent_task_id", new=AsyncMock(return_value=None)),
+        patch.object(store, "load_parent_run_id", new=AsyncMock(return_value=None)),
         patch.object(store, "load_conversation_id", new=AsyncMock(return_value=CONV_ID)),
         patch.object(store, "commit_spawn", new=AsyncMock(return_value=True)) as commit,
     ):
@@ -550,7 +550,7 @@ async def test_fan_in_injects_aggregated_tool_result_on_continue(
     # load_child_results was called for this parent run.
     load_child_results_mock.assert_awaited_once_with(
         pool,
-        parent_task_id=RUN_ID,
+        parent_run_id=RUN_ID,
         user_id=USER_ID,
         # Only this round's children (wave 5c, B23).
         children=[{"id": "c1", "personaSlug": "r", "subgoal": "g"}],

@@ -41,7 +41,7 @@ step's other calls still run, then the run ends `Interrupted` with one
 **Resume (Q24).** A resume run gets `resume[]` + `previous_run_id`, and
 the history the browser holds. What it continues from is the harness
 state the interrupted run returned (`HarnessResult.checkpoint`, which the
-driver stores in that run's `tasks.checkpoint` and hands to the resume
+driver stores in that run's `runs.checkpoint` and hands to the resume
 run as `RunInput.previous_checkpoint` — Q31: opaque, keyed by run):
 
     {"harness": "loop-v1", "version": 1,

@@ -100,7 +100,7 @@ async def seeded(pool: asyncpg.Pool) -> AsyncIterator[tuple[uuid.UUID, uuid.UUID
 
 async def _counts(conn: asyncpg.Connection, user: uuid.UUID) -> dict[str, int]:
     out = {}
-    for table in ("conversations", "tasks", "task_events", "task_jobs"):
+    for table in ("conversations", "runs", "run_events", "run_jobs"):
         out[table] = await conn.fetchval(
             f"SELECT count(*) FROM public.{table} WHERE user_id = $1", user
         )
@@ -119,15 +119,15 @@ async def test_dispatch_writes_what_fire_schedule_writes(
     async with pool.acquire() as conn:
         assert await _counts(conn, user) == {
             "conversations": 1,
-            "tasks": 1,
-            "task_events": 1,
-            "task_jobs": 1,
+            "runs": 1,
+            "run_events": 1,
+            "run_jobs": 1,
         }
         sched = await conn.fetchrow("SELECT * FROM public.task_schedules WHERE id = $1", sid)
-        task = await conn.fetchrow("SELECT * FROM public.tasks WHERE user_id = $1", user)
+        task = await conn.fetchrow("SELECT * FROM public.runs WHERE user_id = $1", user)
         conv = await conn.fetchrow("SELECT * FROM public.conversations WHERE user_id = $1", user)
-        event = await conn.fetchrow("SELECT * FROM public.task_events WHERE user_id = $1", user)
-        job = await conn.fetchrow("SELECT * FROM public.task_jobs WHERE user_id = $1", user)
+        event = await conn.fetchrow("SELECT * FROM public.run_events WHERE user_id = $1", user)
+        job = await conn.fetchrow("SELECT * FROM public.run_jobs WHERE user_id = $1", user)
 
     assert sched["last_run_task_id"] == task["id"]
     assert sched["last_run_at"] is not None
@@ -156,14 +156,14 @@ async def test_dispatch_writes_what_fire_schedule_writes(
             "maxSteps": 7,
         },
     }
-    assert (event["task_id"], event["seq"], event["step"], event["kind"]) == (
+    assert (event["run_id"], event["seq"], event["step"], event["kind"]) == (
         task["id"],
         1,
         0,
         "status",
     )
     assert json.loads(event["payload"]) == {"status": "queued", "maxSteps": 7}
-    assert (job["task_id"], job["action"], job["status"], job["attempts"]) == (
+    assert (job["run_id"], job["action"], job["status"], job["attempts"]) == (
         task["id"],
         "start",
         "queued",
@@ -183,8 +183,8 @@ async def test_concurrent_dispatchers_fire_once(
     )
     assert sum(results) >= 1
     async with pool.acquire() as conn:
-        assert (await _counts(conn, user))["tasks"] == 1
-        assert (await _counts(conn, user))["task_jobs"] == 1
+        assert (await _counts(conn, user))["runs"] == 1
+        assert (await _counts(conn, user))["run_jobs"] == 1
 
 
 #: The Vercel Cron's claim (`dispatchDueSchedules` in
@@ -230,7 +230,7 @@ async def test_the_vercel_cron_and_agent_py_fire_an_occurrence_once(
 
     await dispatch_due_schedules(CronFirst(pool))
     async with pool.acquire() as conn:
-        assert (await _counts(conn, user))["tasks"] == 0
+        assert (await _counts(conn, user))["runs"] == 0
 
     # agent-py claims first: the cron's claim, on the value it read, misses.
     async with pool.acquire() as conn:
@@ -242,7 +242,7 @@ async def test_the_vercel_cron_and_agent_py_fire_an_occurrence_once(
     assert await dispatch_due_schedules(PgScheduleStore(pool)) >= 1
     async with pool.acquire() as conn:
         assert not await _ts_claim(conn, sid, user, read)
-        assert (await _counts(conn, user))["tasks"] == 1
+        assert (await _counts(conn, user))["runs"] == 1
 
 
 async def test_min_gap_defers_a_recent_fire(
@@ -254,7 +254,7 @@ async def test_min_gap_defers_a_recent_fire(
         sid = await _seed_schedule(conn, user, ws, cron="*/5 * * * *", last_run_at=last)
     await dispatch_due_schedules(PgScheduleStore(pool))
     async with pool.acquire() as conn:
-        assert (await _counts(conn, user))["tasks"] == 0
+        assert (await _counts(conn, user))["runs"] == 0
         nxt = await conn.fetchval("SELECT next_run_at FROM public.task_schedules WHERE id=$1", sid)
     assert abs((nxt - (last + timedelta(minutes=4))).total_seconds()) < 0.002
 

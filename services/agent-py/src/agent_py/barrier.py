@@ -9,7 +9,7 @@ transition, at most once (`WHERE status NOT IN (terminal)`), with the
 run's terminal event in the same transaction: a settle that loses to a
 cancel writes neither.
 
-The transition also writes `tasks.outcome` (wave 6, survey bug 7) in the
+The transition also writes `runs.outcome` (wave 6, survey bug 7) in the
 shape the interactive driver writes (`runs.model.outcome_to_json`), from
 the terminal event: `success` with the `RunResult` (`text`,
 `memoryTainted`, `stoppedAt`, `verification`), `error` with the event's code and message,
@@ -32,30 +32,30 @@ from agent_py.fence import fenced_connection
 _TERMINAL = ("done", "failed", "cancelled")
 
 _TRANSITION_SQL = """
-UPDATE public.tasks
+UPDATE public.runs
 SET status = $2, outcome = $4::jsonb, finished_at = now(), updated_at = now()
 WHERE id = $1 AND user_id = $3 AND status NOT IN ('done', 'failed', 'cancelled')
-RETURNING parent_task_id;
+RETURNING parent_run_id;
 """
 
 # The event's own seq, or past the log's end when someone else took it
 # (the row lock just taken keeps other fenced appends out).
 _TERMINAL_EVENT_SQL = """
-INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload)
+INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload)
 VALUES (
     $1, $2,
     GREATEST(
         $3::integer,
-        (SELECT COALESCE(MAX(e.seq), 0) + 1 FROM public.task_events e WHERE e.task_id = $1)
+        (SELECT COALESCE(MAX(e.seq), 0) + 1 FROM public.run_events e WHERE e.run_id = $1)
     ),
     $4, $5, $6::jsonb
 )
-ON CONFLICT (task_id, seq) DO NOTHING;
+ON CONFLICT (run_id, seq) DO NOTHING;
 """
 
 
 def terminal_outcome(status: str, event: TaskEvent | None) -> dict[str, object]:
-    """The `tasks.outcome` a background settle writes (RUN_EVENTS.md § 5):
+    """The `runs.outcome` a background settle writes (RUN_EVENTS.md § 5):
     built from the terminal `result` entry, with the same defaults the
     log fallback uses (`unknown` / "Run failed.")."""
     result = event if isinstance(event, ResultEvent) else None
@@ -91,7 +91,7 @@ class SettleResult:
     was already terminal (idempotent no-op)."""
 
     transitioned: bool
-    parent_task_id: str | None
+    parent_run_id: str | None
 
 
 async def settle_task_terminal(
@@ -127,7 +127,7 @@ async def settle_task_terminal(
             json.dumps(terminal_outcome(status, event)),
         )
         if row is None:
-            return SettleResult(transitioned=False, parent_task_id=None)
+            return SettleResult(transitioned=False, parent_run_id=None)
         if event is not None:
             await conn.execute(
                 _TERMINAL_EVENT_SQL,
@@ -138,7 +138,7 @@ async def settle_task_terminal(
                 event.kind,
                 json.dumps(event_to_row_payload(event)),
             )
-        parent = row["parent_task_id"]
+        parent = row["parent_run_id"]
         return SettleResult(
-            transitioned=True, parent_task_id=None if parent is None else str(parent)
+            transitioned=True, parent_run_id=None if parent is None else str(parent)
         )

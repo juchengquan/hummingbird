@@ -1,14 +1,14 @@
 """Migration 0047 (wave 6): a task's identity, delivery mark and cap, on a
 real Postgres (`bun run test:db`).
 
-* Upgrade: rows of every shape the code before 0047 wrote — chains,
-  children, a broken chain, interactive runs, a second user's rows,
-  schedules — with 0047 undone inside a transaction (its header's
-  rollback plus its columns), then applied twice (it is idempotent).
 * The rules on a database already at 0047: the current run (Q75), the cap
   (Q72, Q79) under two concurrent connections and a second user, schedule
   fires at the cap, the delivery mark (Q77), a background answer that was
-  applied (`tasks_answer_applied`), the sub-agent count.
+  applied (`runs_answer_applied`), the sub-agent count.
+
+The upgrade test (0047 undone and applied again to rows of every
+earlier shape) went with 0052 (wave 15): 0047's file names the tables
+0052 renamed.
 
 Every test either rolls back its transaction or deletes the users it made.
 """
@@ -21,7 +21,6 @@ import json
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 import asyncpg
@@ -37,25 +36,6 @@ from .task_world import DB_URL, pg_only, seed_user
 
 pytestmark = [pg_only, pytest.mark.asyncio]
 
-M0047 = (
-    Path(__file__).resolve().parents[3]
-    / "supabase"
-    / "migrations"
-    / "0047_task_identity_and_caps.sql"
-)
-
-# The header's rollback, plus the columns (which it lets stay) — so the
-# database is what 0046 left.
-UNDO_0047 = """
-drop trigger if exists tasks_identity on public.tasks;
-drop function if exists public.create_scheduled_task(uuid, uuid, uuid, text, integer, jsonb);
-drop function if exists public.mark_task_delivered(uuid);
-drop index if exists public.tasks_user_root_idx;
-alter table public.tasks
-  drop column if exists root_run_id,
-  drop column if exists research,
-  drop column if exists result_delivered_at;
-"""
 
 TURN = [
     {"role": "user", "content": "Do it"},
@@ -107,8 +87,8 @@ class Db:
         asks = status == "paused" and parent is None and "awaiting_children" not in cp
         outcome = INTERRUPT if asks else None
         await self.conn.execute(
-            "INSERT INTO public.tasks (id, user_id, mode, thread_id, conversation_id, goal, "
-            "status, checkpoint, outcome, previous_run_id, parent_task_id, answers_applied_at, "
+            "INSERT INTO public.runs (id, user_id, mode, thread_id, conversation_id, goal, "
+            "status, checkpoint, outcome, previous_run_id, parent_run_id, answers_applied_at, "
             "answered_question_ids, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, 'g', $6, "
             "$7::jsonb, $8::jsonb, $9, $10, CASE WHEN $11 THEN now() END, $12, "
             "now() - make_interval(mins => $13), now() - make_interval(mins => $13))",
@@ -129,9 +109,7 @@ class Db:
         return str(task)
 
     async def row(self, task: str) -> dict[str, Any]:
-        found = await self.conn.fetchrow(
-            "SELECT * FROM public.tasks WHERE id = $1", uuid.UUID(task)
-        )
+        found = await self.conn.fetchrow("SELECT * FROM public.runs WHERE id = $1", uuid.UUID(task))
         assert found is not None
         return dict(found)
 
@@ -141,7 +119,7 @@ class Db:
     async def current(self, task: str) -> str:
         return str(
             await self.conn.fetchval(
-                "SELECT public.task_current_run_id(t) FROM public.tasks t WHERE t.id = $1",
+                "SELECT public.task_current_run_id(t) FROM public.runs t WHERE t.id = $1",
                 uuid.UUID(task),
             )
         )
@@ -149,7 +127,7 @@ class Db:
     async def is_current(self, task: str) -> bool:
         return bool(
             await self.conn.fetchval(
-                "SELECT public.task_run_is_current(t) FROM public.tasks t WHERE t.id = $1",
+                "SELECT public.task_run_is_current(t) FROM public.runs t WHERE t.id = $1",
                 uuid.UUID(task),
             )
         )
@@ -263,84 +241,6 @@ async def _enabled(db: Db, schedule: str) -> bool:
     )
 
 
-async def _snapshot(db: Db) -> list[tuple[Any, ...]]:
-    rows = await db.conn.fetch(
-        "SELECT id, status, outcome::text, checkpoint::text, updated_at, root_run_id, research, "
-        "result_delivered_at FROM public.tasks ORDER BY id"
-    )
-    return [tuple(r) for r in rows]
-
-
-async def test_upgrade_from_0046_fills_every_shape_and_is_idempotent(db: Db) -> None:
-    await db.conn.execute(UNDO_0047)
-    other_user, _, other_thread = await seed_user(db.conn)
-
-    research = await db.task("done", checkpoint=_cp(mode="research"))
-    p0 = await db.task("paused", minutes_ago=50)
-    r1 = await db.task("paused", previous=p0, applied=True, minutes_ago=40)
-    child = await db.task("done", parent=r1, minutes_ago=35)
-    grandchild = await db.task("done", parent=child, minutes_ago=34)
-    r2 = await db.task("done", previous=r1, applied=True, minutes_ago=30)
-    dead = await db.task("failed", previous=p0, minutes_ago=45)
-    # A chain whose middle run was deleted (previous_run_id → NULL).
-    x0 = await db.task("paused", minutes_ago=20)
-    x1 = await db.task("failed", previous=x0, minutes_ago=19)
-    x2 = await db.task("done", previous=x1, minutes_ago=18)
-    await db.conn.execute("DELETE FROM public.tasks WHERE id = $1", uuid.UUID(x1))
-    interactive = await db.task("paused", mode="interactive")
-    interactive_resume = await db.task("running", mode="interactive", previous=interactive)
-    # A link into another user's run is never followed.
-    theirs = await db.task("paused", user=other_user, thread=other_thread)
-    crossed = await db.task("failed", previous=theirs)
-
-    null_model = await _schedule(db, enabled=True, model=None)
-    with_model = await _schedule(db, enabled=True, model="anthropic/claude-haiku-4.5")
-    off = await _schedule(db, enabled=False, model=None)
-
-    updated_before = {t: (await db.row(t))["updated_at"] for t in (p0, r2, child)}
-    await db.conn.execute(M0047.read_text())
-
-    assert await db.root(research) == research
-    for row in (p0, r1, child, grandchild, r2, dead):
-        assert await db.root(row) == p0, row
-    assert await db.root(x0) == x0
-    assert await db.root(x2) == x2, "a broken chain roots at its earliest reachable row"
-    assert await db.root(interactive_resume) == interactive
-    assert await db.root(crossed) == crossed
-    assert await db.root(theirs) == theirs
-    assert (await db.row(research))["research"] is True
-    assert (await db.row(p0))["research"] is False
-    # Tasks that ended before 0047 count as delivered (their results were
-    # written by the old path), so the first browser after wave 6 writes
-    # nothing old. Only roots of background tasks whose current run ended.
-    for task in (research, p0, x2, crossed):
-        assert (await db.row(task))["result_delivered_at"] is not None, task
-    for task in (r1, r2, child, dead, x0, interactive, theirs):
-        assert (await db.row(task))["result_delivered_at"] is None, task
-    for task, updated in updated_before.items():
-        assert (await db.row(task))["updated_at"] == updated, "backfill leaves updated_at"
-
-    assert not await _enabled(db, null_model), "Q73: a schedule without a model is paused"
-    assert await _enabled(db, with_model)
-    assert not await _enabled(db, off)
-
-    # Idempotent; the pause runs once: a schedule its owner re-enabled stays on.
-    first = await _snapshot(db)
-    await db.conn.execute(
-        "UPDATE public.task_schedules SET enabled = true WHERE id = $1", uuid.UUID(null_model)
-    )
-    # A task that ends after 0047 is delivered by a browser, never by a re-run.
-    later = await db.task("done", minutes_ago=1)
-    await db.conn.execute(
-        "UPDATE public.tasks SET root_run_id = id WHERE id = $1", uuid.UUID(later)
-    )
-    first = await _snapshot(db)
-    await db.conn.execute(M0047.read_text())
-    assert await _snapshot(db) == first
-    assert await _enabled(db, null_model)
-    assert (await db.row(later))["result_delivered_at"] is None
-
-
 # --- Identity at insert ---------------------------------------------------------------
 
 
@@ -365,7 +265,7 @@ async def test_inserts_get_their_root_and_research(db: Db) -> None:
     )
     assert await db.root(old) == old and (await db.row(old))["research"] is False
     await db.conn.execute(
-        "UPDATE public.tasks SET status = 'paused', outcome = $2::jsonb WHERE id = $1",
+        "UPDATE public.runs SET status = 'paused', outcome = $2::jsonb WHERE id = $1",
         uuid.UUID(root),
         json.dumps(INTERRUPT),
     )
@@ -393,7 +293,7 @@ async def test_inserts_get_their_root_and_research(db: Db) -> None:
     # The worker's spawn insert (store._SPAWN_CHILD_SQL) names no root.
     child = uuid.uuid4()
     await db.conn.execute(
-        "INSERT INTO public.tasks (id, user_id, conversation_id, goal, status, parent_task_id, "
+        "INSERT INTO public.runs (id, user_id, conversation_id, goal, status, parent_run_id, "
         "checkpoint) VALUES ($1, $2, $3, 'sub', 'queued', $4, '{}'::jsonb)",
         child,
         uuid.UUID(db.user),
@@ -488,7 +388,7 @@ async def test_ending_a_task_frees_its_slot(db: Db) -> None:
     tasks = [await db.task("running") for _ in range(5)]
     assert await db.start() == LIMIT
     await db.conn.execute(
-        "UPDATE public.tasks SET status = 'done' WHERE id = $1", uuid.UUID(tasks[0])
+        "UPDATE public.runs SET status = 'done' WHERE id = $1", uuid.UUID(tasks[0])
     )
     assert (await db.start())[:2] == (None, None)
 
@@ -513,7 +413,7 @@ async def test_a_schedule_fire_at_the_cap_is_created_failed(db: Db) -> None:
     assert (row["status"], row["root_run_id"], row["max_steps"]) == ("queued", row["id"], 7)
     assert json.loads(row["checkpoint"])["config"]["maxSteps"] == 7
     jobs = await db.conn.fetch(
-        "SELECT action, status FROM public.task_jobs WHERE task_id = $1", uuid.UUID(queued)
+        "SELECT action, status FROM public.run_jobs WHERE run_id = $1", uuid.UUID(queued)
     )
     assert [tuple(j) for j in jobs] == [("start", "queued")]
 
@@ -524,11 +424,11 @@ async def test_a_schedule_fire_at_the_cap_is_created_failed(db: Db) -> None:
     assert row["status"] == "failed" and row["finished_at"] is not None
     assert outcome["type"] == "error" and outcome["code"] == "limit_reached"
     assert not await db.conn.fetch(
-        "SELECT 1 FROM public.task_jobs WHERE task_id = $1", uuid.UUID(skipped)
+        "SELECT 1 FROM public.run_jobs WHERE run_id = $1", uuid.UUID(skipped)
     )
     events = await db.conn.fetch(
-        "SELECT seq, kind, payload::text AS payload FROM public.task_events "
-        "WHERE task_id = $1 ORDER BY seq",
+        "SELECT seq, kind, payload::text AS payload FROM public.run_events "
+        "WHERE run_id = $1 ORDER BY seq",
         uuid.UUID(skipped),
     )
     assert [(e["seq"], e["kind"]) for e in events] == [(1, "status"), (2, "result")]
@@ -583,7 +483,7 @@ async def committed() -> AsyncIterator[tuple[str, str]]:
         user, _, thread = await seed_user(conn)
         for _ in range(4):
             await conn.execute(
-                "INSERT INTO public.tasks (id, user_id, conversation_id, goal, status) "
+                "INSERT INTO public.runs (id, user_id, conversation_id, goal, status) "
                 "VALUES ($1, $2, $3, 'g', 'running')",
                 uuid.uuid4(),
                 uuid.UUID(user),
@@ -645,7 +545,7 @@ async def test_only_an_ended_task_root_is_marked_delivered_once(db: Db) -> None:
     assert (await db.row(done))["result_delivered_at"] == marked
     # Idempotent: a second call answers the first mark, it doesn't move it.
     await db.conn.execute(
-        "UPDATE public.tasks SET result_delivered_at = now() - interval '1 hour' WHERE id = $1",
+        "UPDATE public.runs SET result_delivered_at = now() - interval '1 hour' WHERE id = $1",
         uuid.UUID(done),
     )
     earlier = (await db.row(done))["result_delivered_at"]
@@ -672,7 +572,7 @@ async def test_only_an_ended_task_root_is_marked_delivered_once(db: Db) -> None:
     # Users can't write the column themselves.
     assert (
         await db.as_user(
-            "UPDATE public.tasks SET result_delivered_at = now() WHERE id = $1", uuid.UUID(failed)
+            "UPDATE public.runs SET result_delivered_at = now() WHERE id = $1", uuid.UUID(failed)
         )
     )[0] == "42501"
 
@@ -682,10 +582,10 @@ async def test_only_an_ended_task_root_is_marked_delivered_once(db: Db) -> None:
 
 async def test_a_background_answer_applied_by_an_ended_resume_is_answer_applied(db: Db) -> None:
     for status, applied, expected in [
-        ("failed", True, ("23505", "tasks_answer_applied")),
-        ("cancelled", True, ("23505", "tasks_answer_applied")),
-        ("running", True, ("23505", "tasks_one_live_resume")),
-        ("done", False, ("23505", "tasks_one_live_resume")),
+        ("failed", True, ("23505", "runs_answer_applied")),
+        ("cancelled", True, ("23505", "runs_answer_applied")),
+        ("running", True, ("23505", "runs_one_live_resume")),
+        ("done", False, ("23505", "runs_one_live_resume")),
     ]:
         paused = await db.task("paused")
         await db.task(status, previous=paused, applied=applied, answered=["q"])

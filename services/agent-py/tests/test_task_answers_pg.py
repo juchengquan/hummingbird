@@ -69,7 +69,7 @@ async def test_a_doubtful_crash_counts_as_applied(world: World) -> None:
     with pytest.raises(Died):
         await world.tick()
     await world.sql(
-        "UPDATE public.task_jobs SET attempts = max_attempts WHERE task_id = $1",
+        "UPDATE public.run_jobs SET attempts = max_attempts WHERE run_id = $1",
         uuid.UUID(resume),
     )
     await world.expire_leases()
@@ -110,7 +110,7 @@ async def test_a_deleted_applied_resume_never_reopens_the_question(world: World)
     _, resume = await world.resume(task, {"q": {"approved": True}})
     await world.work()
     async with world.as_user() as conn:
-        await conn.execute("DELETE FROM public.tasks WHERE id = $1", uuid.UUID(resume))
+        await conn.execute("DELETE FROM public.runs WHERE id = $1", uuid.UUID(resume))
     again, _ = await world.resume(task, {"q": {"approved": True}})
     assert again.status_code == 409
     assert await sqlstate_of(world.respond(task, "q", approved=True)) == "55000"
@@ -200,7 +200,7 @@ async def test_a_respond_job_that_failed_before_applying_does_not_poison(world: 
     await world.work()
     await world.respond(task, "q", approved=True)
     await world.sql(
-        "UPDATE public.task_jobs SET status = 'failed' WHERE task_id = $1 AND action = 'respond'",
+        "UPDATE public.run_jobs SET status = 'failed' WHERE run_id = $1 AND action = 'respond'",
         uuid.UUID(task),
     )
     response, resume = await world.resume(task, {"q": {"approved": True}})
@@ -244,7 +244,7 @@ async def test_decline_always_works(world: World, change: str, path: str) -> Non
         world.gone.add(SEND)
     else:
         await world.sql(
-            "UPDATE public.tasks SET checkpoint = jsonb_set(checkpoint, "
+            "UPDATE public.runs SET checkpoint = jsonb_set(checkpoint, "
             "'{config,allowedMcpServerIds}', '[]') WHERE id = $1",
             uuid.UUID(task),
         )
@@ -317,11 +317,11 @@ async def test_open_interrupts_hold_only_live_questions_after_a_reclaim(world: W
         "args": {"prompt": "Which?"},
     }
     [top] = await world.sql(
-        "SELECT max(seq) AS seq FROM public.task_events WHERE task_id = $1", uuid.UUID(task)
+        "SELECT max(seq) AS seq FROM public.run_events WHERE run_id = $1", uuid.UUID(task)
     )
     checkpoint = (await world.task(task))["checkpoint"]
     await world.sql(
-        "INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload) VALUES "
+        "INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload) VALUES "
         "($1, $2, $3, 0, 'status', $4::jsonb), ($1, $2, $3 + 1, 1, 'approval', $5::jsonb)",
         uuid.UUID(task),
         uuid.UUID(world.user),
@@ -333,7 +333,7 @@ async def test_open_interrupts_hold_only_live_questions_after_a_reclaim(world: W
     for key in ("turn", "inflight_tools"):
         checkpoint.pop(key, None)
     await world.sql(
-        "UPDATE public.tasks SET outcome = NULL, checkpoint = $2::jsonb WHERE id = $1",
+        "UPDATE public.runs SET outcome = NULL, checkpoint = $2::jsonb WHERE id = $1",
         uuid.UUID(task),
         json.dumps(checkpoint),
     )
@@ -367,7 +367,7 @@ async def test_a_resume_cannot_reach_a_child(world: World, props: dict) -> None:
     [child] = await world.children(task)
     response, run = await world.resume(child, {"q": {"approved": True}}, props)
     assert response.status_code == 409 and response.json()["code"] == "invalid_state"
-    assert await world.sql("SELECT 1 FROM public.tasks WHERE id = $1", uuid.UUID(run)) == []
+    assert await world.sql("SELECT 1 FROM public.runs WHERE id = $1", uuid.UUID(run)) == []
 
 
 @pytest.mark.parametrize("props", [{}, {"mode": "interactive"}])
@@ -377,7 +377,7 @@ async def test_a_resume_cannot_cross_from_background(world: World, props: dict) 
     await world.work()
     response, run = await world.resume(task, {"q": {"value": "x"}}, props)
     assert response.status_code == 409 and response.json()["code"] == "invalid_state"
-    assert await world.sql("SELECT 1 FROM public.tasks WHERE id = $1", uuid.UUID(run)) == []
+    assert await world.sql("SELECT 1 FROM public.runs WHERE id = $1", uuid.UUID(run)) == []
 
 
 async def test_the_rpc_refuses_a_cross_mode_resume(world: World) -> None:
@@ -409,11 +409,11 @@ async def test_an_older_reclaimed_respond_never_drops_the_winners_answer(world: 
     await world.respond(task, "q2", approved=True)
     older, newer = await world.jobs(task, "respond")
     await world.sql(
-        "UPDATE public.tasks SET status = 'running', outcome = NULL WHERE id = $1",
+        "UPDATE public.runs SET status = 'running', outcome = NULL WHERE id = $1",
         uuid.UUID(task),
     )
     await world.sql(
-        "UPDATE public.task_jobs SET status = 'running', finished_at = NULL, attempts = 1, "
+        "UPDATE public.run_jobs SET status = 'running', finished_at = NULL, attempts = 1, "
         "lease_expires_at = now() - interval '1 second' WHERE id = ANY($1::uuid[])",
         [older["id"], newer["id"]],
     )

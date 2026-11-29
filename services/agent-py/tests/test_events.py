@@ -1,7 +1,7 @@
 """Tests for the TaskEvent IR + wire serialisation.
 
 The shape matters because rows from either producer (TS or Python)
-flow through the same `task_events` table and the same projection
+flow through the same `run_events` table and the same projection
 reducer in the frontend. Mistakes here surface as silent UI
 regressions; the tests pin the payload keys.
 """

@@ -3,7 +3,7 @@
 Each section pins one bug that shipped with the mocked-store test
 suite still green:
 
-  1. `set_task_handler` wrote a column (`tasks.metadata`) no migration
+  1. `set_task_handler` wrote a column (`runs.metadata`) no migration
      created → every run failed. Now migration 0030 adds it and the
      stamp is non-fatal.
   2. `release_job_to_queue` left `scheduled_at` unchanged → the poller
@@ -131,7 +131,7 @@ def _list_sink() -> tuple[list[TaskEvent], Any]:
 
 
 def test_a_migration_creates_tasks_metadata() -> None:
-    """`set_task_handler` writes `tasks.metadata`; some migration must
+    """`set_task_handler` writes `runs.metadata`; some migration must
     create it."""
     migrations = REPO_ROOT / "supabase" / "migrations"
     sql = "\n".join(p.read_text() for p in sorted(migrations.glob("*.sql"))).lower()
@@ -577,7 +577,7 @@ def test_open_turn_skips_answered_calls() -> None:
 @pytest.mark.asyncio
 async def test_settle_task_terminal_is_user_scoped() -> None:
     parent = uuid.uuid4()
-    conn = _RecordingConn(fetchrow=[{"parent_task_id": parent}])
+    conn = _RecordingConn(fetchrow=[{"parent_run_id": parent}])
     await barrier.settle_task_terminal(_pool(conn), task_id=RUN_ID, user_id=USER_ID, status="done")
     (_, (l_sql, *l_args)), (_, (t_sql, *t_args)) = conn.calls[1:3]
     assert "private.lock_task_scope($1, $2)" in l_sql
@@ -600,10 +600,10 @@ async def test_set_pending_children_is_user_scoped() -> None:
 @pytest.mark.asyncio
 async def test_load_child_results_is_user_scoped() -> None:
     conn = _RecordingConn(fetch=[])
-    await store.load_child_results(_pool(conn), parent_task_id=RUN_ID, user_id=USER_ID)
+    await store.load_child_results(_pool(conn), parent_run_id=RUN_ID, user_id=USER_ID)
     _, (sql, *args) = conn.calls[0]
     flat = _norm(sql)
-    assert "t.parent_task_id = $1 AND t.user_id = $2" in flat
+    assert "t.parent_run_id = $1 AND t.user_id = $2" in flat
     assert "e.user_id = t.user_id" in flat
     assert args[:2] == [uuid.UUID(RUN_ID), uuid.UUID(USER_ID)]
 

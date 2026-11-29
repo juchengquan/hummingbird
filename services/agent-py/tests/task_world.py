@@ -246,7 +246,7 @@ class World:
             return list(await conn.fetch(query, *args))
 
     async def task(self, task_id: str) -> dict[str, Any]:
-        [row] = await self.sql("SELECT * FROM public.tasks WHERE id = $1", uuid.UUID(task_id))
+        [row] = await self.sql("SELECT * FROM public.runs WHERE id = $1", uuid.UUID(task_id))
         out = dict(row)
         for key in ("checkpoint", "outcome"):
             if isinstance(out.get(key), str):
@@ -258,14 +258,14 @@ class World:
 
     async def children(self, task_id: str) -> list[str]:
         rows = await self.sql(
-            "SELECT id FROM public.tasks WHERE parent_task_id = $1 ORDER BY goal",
+            "SELECT id FROM public.runs WHERE parent_run_id = $1 ORDER BY goal",
             uuid.UUID(task_id),
         )
         return [str(r["id"]) for r in rows]
 
     async def jobs(self, task_id: str, action: str | None = None) -> list[dict[str, Any]]:
         rows = await self.sql(
-            "SELECT * FROM public.task_jobs WHERE task_id = $1 AND ($2::text IS NULL "
+            "SELECT * FROM public.run_jobs WHERE run_id = $1 AND ($2::text IS NULL "
             "OR action = $2) ORDER BY created_at",
             uuid.UUID(task_id),
             action,
@@ -274,8 +274,8 @@ class World:
 
     async def events(self, task_id: str, kind: str | None = None) -> list[dict[str, Any]]:
         rows = await self.sql(
-            "SELECT seq, kind, payload::text AS payload FROM public.task_events "
-            "WHERE task_id = $1 AND ($2::text IS NULL OR kind = $2) ORDER BY seq",
+            "SELECT seq, kind, payload::text AS payload FROM public.run_events "
+            "WHERE run_id = $1 AND ($2::text IS NULL OR kind = $2) ORDER BY seq",
             uuid.UUID(task_id),
             kind,
         )
@@ -310,18 +310,18 @@ class World:
                 json.dumps(checkpoint),
             )
             await conn.execute(
-                "INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload) "
+                "INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload) "
                 "VALUES ($1, $2, 1, 0, 'status', '{\"status\": \"queued\"}')",
                 uuid.UUID(task_id),
                 uuid.UUID(self.user),
             )
-            await conn.fetchval("SELECT public.enqueue_task_job($1, 'start')", uuid.UUID(task_id))
+            await conn.fetchval("SELECT public.enqueue_run_job($1, 'start')", uuid.UUID(task_id))
         return task_id
 
     async def respond(self, task_id: str, question: str, **answer: Any) -> None:
         async with self.as_user() as conn:
             await conn.fetchval(
-                "SELECT public.enqueue_task_job($1, 'respond', $2::jsonb)",
+                "SELECT public.enqueue_run_job($1, 'respond', $2::jsonb)",
                 uuid.UUID(task_id),
                 json.dumps({"requestId": question, **answer}),
             )
@@ -341,17 +341,17 @@ class World:
 
     async def _cancel_without_rpc(self, conn: asyncpg.Connection, task_id: str) -> None:
         status = await conn.fetchval(
-            "SELECT status FROM public.tasks WHERE id = $1", uuid.UUID(task_id)
+            "SELECT status FROM public.runs WHERE id = $1", uuid.UUID(task_id)
         )
         if status in ("done", "failed", "cancelled"):
             return
         await conn.execute(
-            "UPDATE public.tasks SET status = 'cancelled', finished_at = now() WHERE id = $1",
+            "UPDATE public.runs SET status = 'cancelled', finished_at = now() WHERE id = $1",
             uuid.UUID(task_id),
         )
         await conn.execute(
-            "UPDATE public.tasks SET status = 'cancelled', finished_at = now() "
-            "WHERE parent_task_id = $1 AND status NOT IN ('done', 'failed', 'cancelled')",
+            "UPDATE public.runs SET status = 'cancelled', finished_at = now() "
+            "WHERE parent_run_id = $1 AND status NOT IN ('done', 'failed', 'cancelled')",
             uuid.UUID(task_id),
         )
 
@@ -409,7 +409,7 @@ class World:
 
     async def ready(self) -> bool:
         rows = await self.sql(
-            "SELECT 1 FROM public.task_jobs WHERE user_id = $1 AND attempts < max_attempts AND "
+            "SELECT 1 FROM public.run_jobs WHERE user_id = $1 AND attempts < max_attempts AND "
             "((status = 'queued' AND scheduled_at <= now()) OR "
             " (status = 'running' AND lease_expires_at < now()))",
             uuid.UUID(self.user),
@@ -433,7 +433,7 @@ class World:
 
     async def expire_leases(self) -> None:
         await self.sql(
-            "UPDATE public.task_jobs SET lease_expires_at = now() - interval '1 second' "
+            "UPDATE public.run_jobs SET lease_expires_at = now() - interval '1 second' "
             "WHERE user_id = $1 AND status = 'running'",
             uuid.UUID(self.user),
         )
@@ -477,7 +477,7 @@ async def open_world(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[World]:
         user, workspace, thread = await seed_user(conn)
         # One test's abandoned job must not be another's: the claim is global.
         await conn.execute(
-            "UPDATE public.task_jobs SET attempts = max_attempts, status = 'failed' "
+            "UPDATE public.run_jobs SET attempts = max_attempts, status = 'failed' "
             "WHERE status IN ('queued', 'running')"
         )
     db_module._pool = pool

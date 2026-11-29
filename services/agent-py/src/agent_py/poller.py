@@ -98,7 +98,7 @@ def _respond_payload_from_job(job: ClaimedJob) -> executor.RespondActionPayload 
     `approved` is kept only as a boolean — absent never approves.
 
     The TS route writes `{requestId, approved?, selection?, value?,
-    uiAnswer?, args?}` into `task_jobs.payload`. Missing `requestId`
+    uiAnswer?, args?}` into `run_jobs.payload`. Missing `requestId`
     is fatal (no way to find the pending tool call); the other fields
     are kind-specific and any subset may be set or none."""
     payload_raw = job.payload or {}
@@ -466,7 +466,7 @@ async def _execute_claimed(
 
 async def _dispatch(pool: asyncpg.Pool, job: ClaimedJob) -> _Settlement:
     """Gate + route one job to the executor. Returns how to settle it."""
-    # Ownership gate. `task_jobs` RLS only checks `auth.uid() = user_id`
+    # Ownership gate. `run_jobs` RLS only checks `auth.uid() = user_id`
     # on insert, so a user can enqueue a job carrying their own
     # `user_id` but SOMEONE ELSE's `task_id`. Every executor write is
     # scoped by `job.user_id`, but refuse up front rather than run a

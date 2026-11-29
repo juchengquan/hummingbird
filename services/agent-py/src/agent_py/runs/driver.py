@@ -26,7 +26,7 @@ holds one entry per ~150 ms of text rather than one per model chunk.
 `limit_reached`; the terminal entries are always accepted.
 
 **Resume checkpoint (Q24, Q31).** An `Interrupted` outcome's
-`HarnessResult.checkpoint` is stored with the settle (`tasks.checkpoint`,
+`HarnessResult.checkpoint` is stored with the settle (`runs.checkpoint`,
 or the memory store's copy). A resume run (`resume[]` + previous run)
 gets it back as `RunInput.previous_checkpoint`, read as the run's own
 owner — RLS for a signed-in owner, the run token's runs for an anonymous

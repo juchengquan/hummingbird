@@ -7,7 +7,7 @@ slow statement). Pins:
   - the acquire is bounded;
   - the lease is re-checked AFTER the acquire;
   - with a fencing token the write runs in a transaction that first
-    calls `private.fence_task_job` (0045: the task locks in their order,
+    calls `private.fence_run_job` (0045: the task locks in their order,
     then the job row `FOR SHARE` at our `attempts`) — a reclaim blocks
     on it, and a claim already gone raises `LeaseLostError`;
   - the executor's run-state writes go through it;
@@ -29,12 +29,8 @@ from agent_py.lease import JobLease, LeaseLostError
 
 from .test_pipeline_correctness import _norm, _pool, _RecordingConn
 
-M0045 = (
-    Path(__file__).resolve().parents[3]
-    / "supabase"
-    / "migrations"
-    / "0045_background_tasks_correct.sql"
-)
+M0052 = Path(__file__).resolve().parents[3] / "supabase" / "migrations" / "0052_runs_rename.sql"
+"""The fence's current definition (0045's, under its 0052 name)."""
 JOB_ID = str(uuid.uuid4())
 RUN_ID = str(uuid.uuid4())
 USER_ID = str(uuid.uuid4())
@@ -75,12 +71,12 @@ async def test_fenced_write_locks_the_job_row_in_its_transaction() -> None:
     job_lease = JobLease(job_id=JOB_ID, lease_seconds=60, attempts=2)
     with lease.bound(job_lease):
         async with fence.fenced_connection(_pool(conn)) as c:
-            await c.execute("UPDATE public.tasks SET x = 1")
+            await c.execute("UPDATE public.runs SET x = 1")
     kinds = [k for k, _ in conn.calls]
     assert kinds == ["txn_begin", "fetchrow", "execute", "txn_end"]
     sql, *args = conn.calls[1][1]
-    assert "private.fence_task_job($1, $2)" in _norm(sql)
-    body = M0045.read_text().split("function private.fence_task_job(")[1].split("$$;")[0]
+    assert "private.fence_run_job($1, $2)" in _norm(sql)
+    body = M0052.read_text().split("function private.fence_run_job(")[1].split("$function$;")[0]
     body = _norm(body)
     assert "j.attempts = p_attempts and j.status = 'running' for share" in body
     assert args == [uuid.UUID(JOB_ID), 2]
@@ -94,7 +90,7 @@ async def test_claim_gone_raises_and_latches_the_lease() -> None:
     job_lease = JobLease(job_id=JOB_ID, lease_seconds=60, attempts=2)
     with lease.bound(job_lease), pytest.raises(LeaseLostError):
         async with fence.fenced_connection(_pool(conn)) as c:
-            await c.execute("UPDATE public.tasks SET x = 1")
+            await c.execute("UPDATE public.runs SET x = 1")
     assert job_lease.lost
     assert not [k for k, _ in conn.calls if k == "execute"]
 
@@ -111,7 +107,7 @@ async def test_claim_gone_raises_and_latches_the_lease() -> None:
             lambda p: barrier.settle_task_terminal(
                 p, task_id=RUN_ID, user_id=USER_ID, status="done"
             ),
-            [{"parent_task_id": None}],
+            [{"parent_run_id": None}],
         ),
     ],
 )

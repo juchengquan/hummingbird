@@ -9,7 +9,7 @@ the step fn injected through `make_step_fn`).
   and never asks again.
 * Q46: a research run gets the research task prompt.
 * Skills, reasoning effort and `allowedMcpServerIds` (Q48) in the tool set.
-* `tasks.step` written at each step's end.
+* `runs.step` written at each step's end.
 """
 
 from __future__ import annotations

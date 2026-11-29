@@ -181,7 +181,7 @@ class RunOptions:
     signed-out caller's with their bytes."""
     ephemeral: bool = False
     """Contract 0.8.0 (Q135/Q136, the Explain popover): the run is kept in
-    the in-memory store and log only — never a `tasks` row, even signed in
+    the in-memory store and log only — never a `runs` row, even signed in
     (`routers/runs.py`) — and offers the model no tools at all: not the
     skills, MCP or client tools it was sent, nor `askUser` / `renderUI`
     (`native_harness`), so it never runs a tool and never pauses."""

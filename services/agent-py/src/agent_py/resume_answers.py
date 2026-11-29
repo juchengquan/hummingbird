@@ -2,7 +2,7 @@
 
 A runs-API resume of a paused background run (`POST /v1/runs` with
 `forwardedProps.previousRunId` + `resume[]`, mode `background`) is a new
-`tasks` row whose checkpoint is the paused run's checkpoint plus the
+`runs` row whose checkpoint is the paused run's checkpoint plus the
 answers under `RESUME_KEY` (`runs.run_input.resume_checkpoint` writes it).
 The executor's `start` applies them before the loop (`executor`
 `_apply_resume_answers`): each answered interrupt's tool call gets its

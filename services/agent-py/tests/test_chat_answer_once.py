@@ -10,7 +10,7 @@ tool again. It is `409 run_answer_applied` instead. A resume that ended
 Through `POST /v1/runs` with the native harness (scripted model, one
 gated side-effecting tool), on both stores:
 
-* `postgres` — a signed-in caller, runs as `tasks` rows (`create_run`,
+* `postgres` — a signed-in caller, runs as `runs` rows (`create_run`,
   0046); needs `AGENT_PY_TEST_DB_URL` (`bun run test:db`);
 * `memory` — an anonymous caller (run token), the in-memory store.
 """
@@ -217,7 +217,7 @@ class ChatWorld:
         if self.backend == "postgres":
             async with self.pool.acquire() as conn:
                 await conn.execute(
-                    "UPDATE public.tasks SET lease_expires_at = now() - interval '1 second' "
+                    "UPDATE public.runs SET lease_expires_at = now() - interval '1 second' "
                     "WHERE id = $1",
                     uuid.UUID(run_id),
                 )

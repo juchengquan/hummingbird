@@ -7,7 +7,7 @@ otherwise; `bun run test:db` and the `agent-py-db` CI job set it.
 * 0043 / 0045 — each question is answered once (Q41, Q58): a runs resume
   while a `respond` job holds it → `create_run` 55000 → `409
   run_already_answered`;
-  a `respond` after a live resume → `enqueue_task_job` 55000.
+  a `respond` after a live resume → `enqueue_run_job` 55000.
 * Q41 end to end — a background run pauses on `askUser` (the executor
   with a scripted step fn), its stream announces the question before
   `RUN_FINISHED` (`hummingbird.interrupt_pending`), a background resume
@@ -153,7 +153,7 @@ async def _as_user_enqueue_respond(user: str, task_id: str) -> None:
         async with conn.transaction():
             await store._set_user_context(conn, user_id=user)
             await conn.fetchval(
-                "SELECT public.enqueue_task_job($1, 'respond', $2::jsonb)",
+                "SELECT public.enqueue_run_job($1, 'respond', $2::jsonb)",
                 uuid.UUID(task_id),
                 json.dumps({"requestId": "call-ask", "value": "red"}),
             )
@@ -165,7 +165,7 @@ async def _status(task_id: str) -> str:
     conn = await _connect()
     try:
         return str(
-            await conn.fetchval("SELECT status FROM public.tasks WHERE id = $1", uuid.UUID(task_id))
+            await conn.fetchval("SELECT status FROM public.runs WHERE id = $1", uuid.UUID(task_id))
         )
     finally:
         await conn.close()
@@ -298,7 +298,7 @@ async def _paused_task(pool: asyncpg.Pool, user: str, conv: str) -> str:
     )
     async with pool.acquire() as conn:
         await conn.execute(
-            "UPDATE public.tasks SET status = 'paused', outcome = $2::jsonb WHERE id = $1",
+            "UPDATE public.runs SET status = 'paused', outcome = $2::jsonb WHERE id = $1",
             uuid.UUID(run_id),
             json.dumps({"type": "interrupt", "interrupts": [{"id": "call-ask"}]}),
         )
@@ -375,7 +375,7 @@ def test_runs_resume_then_respond_is_refused_until_the_resume_fails(
             # question (Q57; as it frees 0042's slot).
             async with pool.acquire() as conn:
                 await conn.execute(
-                    "UPDATE public.tasks SET status = 'failed' WHERE id = $1",
+                    "UPDATE public.runs SET status = 'failed' WHERE id = $1",
                     uuid.UUID(resume.run.id),
                 )
             await _as_user_enqueue_respond(user, task)

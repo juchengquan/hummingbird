@@ -2,14 +2,14 @@
 
 Mirror of `lib/shared/agent/events.ts`. Phase 2 of PLAN-agent-api: we
 need enough of the IR to drive the executor + persist into
-`task_events`. Phase 2a shipped the happy-path kinds (status /
+`run_events`. Phase 2a shipped the happy-path kinds (status /
 step_start / step_end / token / result); Phase 2b-2 adds the kinds
 the tool wiring produces (`tool_input` / `tool_output` /
 `step_error`). The remaining kinds (`plan` / `handoff` / `approval` /
 `compact` / `artifact_ref`) land alongside the features that emit
 them (HITL pause/resume in Phase 3, setPlan tool when it ports).
 
-The wire shape (DB row) is `task_events(task_id, user_id, seq, step,
+The wire shape (DB row) is `run_events(run_id, user_id, seq, step,
 kind, payload jsonb)`. The TS side uses a discriminated union; we
 keep that on the Python side too via `dataclass(kw_only=True)`
 subclasses, with one shared serialise that puts the right keys in
@@ -610,7 +610,7 @@ TaskEvent = (
 
 def event_to_row_payload(event: TaskEvent) -> dict[str, object]:
     """Serialise an event's kind-specific fields into the jsonb
-    `payload` column of `task_events` (the keys Next's task routes also
+    `payload` column of `run_events` (the keys Next's task routes also
     wrote before wave 13, so older rows read the same).
     """
     if isinstance(event, StatusEvent):

@@ -7,9 +7,9 @@ Phase 2a scope: the writes the executor needs to drive a `start`
 action end-to-end:
 
   - `update_run` — flip task status / step / handler / mark finished.
-  - `append_event` — idempotent on `(task_id, seq)` so a retried emit
+  - `append_event` — idempotent on `(run_id, seq)` so a retried emit
     (or an overlapping replay) is a no-op rather than a duplicate.
-  - `set_task_handler` — stamp `tasks.metadata.handler = 'python'` so
+  - `set_task_handler` — stamp `runs.metadata.handler = 'python'` so
     postmortems can tell which service ran which run.
   - `is_run_cancelled` — cheap probe the runner polls between steps.
 
@@ -43,7 +43,7 @@ async def update_run(
     step: int | None = None,
     finished: bool = False,
 ) -> bool:
-    """Patch a live `tasks` row. Only the fields explicitly passed get
+    """Patch a live `runs` row. Only the fields explicitly passed get
     written — partial updates are intentional so the executor can
     bump just `step` between steps without touching status. An ended
     row is left alone (terminal is final): False."""
@@ -60,7 +60,7 @@ async def update_run(
     args.append(_coerce_uuid(run_id))
     args.append(_coerce_uuid(user_id))
     sql = (
-        "UPDATE public.tasks "
+        "UPDATE public.runs "
         f"SET {', '.join(sets)} "
         f"WHERE id = ${len(args) - 1} AND user_id = ${len(args)} "
         "AND status NOT IN ('done', 'failed', 'cancelled');"
@@ -70,9 +70,9 @@ async def update_run(
 
 
 _APPEND_EVENT_SQL = """
-INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload)
+INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload)
 VALUES ($1, $2, $3, $4, $5, $6::jsonb)
-ON CONFLICT (task_id, seq) DO NOTHING;
+ON CONFLICT (run_id, seq) DO NOTHING;
 """
 
 
@@ -83,7 +83,7 @@ async def append_event(
     user_id: str,
 ) -> None:
     """Insert one event row. Idempotent — a duplicate seq hits the
-    `(task_id, seq)` unique constraint and is silently ignored,
+    `(run_id, seq)` unique constraint and is silently ignored,
     matching the TS path's `onConflict: 'task_id,seq', ignoreDuplicates: true`.
     """
     async with fenced_connection(pool) as conn:
@@ -139,7 +139,7 @@ def event_from_row_payload(
     event kinds. `run_id` is left empty here and patched in by the
     caller from the WHERE clause.
 
-    `kind` is a separate `task_events.kind` column (NOT part of the
+    `kind` is a separate `run_events.kind` column (NOT part of the
     payload jsonb) per supabase/migrations/0012_tasks.sql.
     `event_to_row_payload` writes the kind-specific fields only;
     this function reads them back by switching on the column value."""
@@ -466,14 +466,14 @@ def _resumed_from_seq(raw: object) -> int | None:
 # a deleted middle run doesn't cut the line short. Oldest first.
 _TASK_LINE_SQL = """
 SELECT t.id
-FROM public.tasks r
-JOIN public.tasks t
+FROM public.runs r
+JOIN public.runs t
   ON t.user_id = r.user_id
  AND t.root_run_id = COALESCE(r.root_run_id, r.id)
- AND t.parent_task_id IS NULL
+ AND t.parent_run_id IS NULL
  AND t.id <> r.id
  AND (t.created_at, t.id) < (r.created_at, r.id)
-WHERE r.id = $1 AND r.user_id = $2 AND r.parent_task_id IS NULL
+WHERE r.id = $1 AND r.user_id = $2 AND r.parent_run_id IS NULL
   AND (t.previous_run_id IS NULL
        OR t.status NOT IN ('failed', 'cancelled')
        OR t.answers_applied_at IS NOT NULL)
@@ -494,8 +494,8 @@ _CHILD_OUTPUTS_SQL = """
 SELECT t.outcome -> 'result' -> 'images' AS images,
        t.outcome -> 'result' -> 'files' AS files,
        t.outcome -> 'result' -> 'codeResults' AS code_results
-  FROM public.tasks t
- WHERE t.parent_task_id = ANY($1::uuid[])
+  FROM public.runs t
+ WHERE t.parent_run_id = ANY($1::uuid[])
    AND t.user_id = $2
    AND t.status = 'done'
  ORDER BY t.created_at, t.id
@@ -536,7 +536,7 @@ async def load_run_events(
     deserialise each row's payload jsonb into a TaskEvent. Used
     by the citation verifier to re-aggregate report text +
     web-search sources at the terminal `result` for a multi-chunk
-    run. Same keyset as `append_event` writes (task_id, user_id,
+    run. Same keyset as `append_event` writes (run_id, user_id,
     seq, step, kind, payload)."""
     # `_set_user_context` issues `SET LOCAL`, which only takes effect
     # inside a transaction — outside one Postgres warns and the query
@@ -546,7 +546,7 @@ async def load_run_events(
         await _set_user_context(conn, user_id=user_id)
         rows = await conn.fetch(
             "SELECT seq, step, kind, payload::text AS payload, created_at "
-            "FROM public.task_events WHERE task_id = $1 AND user_id = $2 ORDER BY seq",
+            "FROM public.run_events WHERE run_id = $1 AND user_id = $2 ORDER BY seq",
             run_id,
             user_id,
         )
@@ -580,7 +580,7 @@ async def load_run_events(
 
 
 _SET_HANDLER_SQL = """
-UPDATE public.tasks
+UPDATE public.runs
 SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('handler', $3::text),
     updated_at = now()
 WHERE id = $1 AND user_id = $2;
@@ -594,12 +594,12 @@ async def set_task_handler(
     user_id: str,
     handler: str,
 ) -> None:
-    """Stamp `tasks.metadata.handler` so post-hoc analysis can tell
+    """Stamp `runs.metadata.handler` so post-hoc analysis can tell
     which service executed a given run. The TS worker leaves this
     unset; Python writes 'python'. Lets us audit the Phase 2 cutover
     without instrumenting the worker code paths.
 
-    Needs `tasks.metadata` (migration 0030). The executor treats a
+    Needs `runs.metadata` (migration 0030). The executor treats a
     failure here as non-fatal — it's an audit nicety, not run state."""
     async with pool.acquire() as conn:
         await conn.execute(
@@ -611,8 +611,8 @@ async def set_task_handler(
 
 
 _MAX_EVENT_SEQ_SQL = """
-SELECT COALESCE(MAX(seq), 0) AS max_seq FROM public.task_events
-WHERE task_id = $1 AND user_id = $2;
+SELECT COALESCE(MAX(seq), 0) AS max_seq FROM public.run_events
+WHERE run_id = $1 AND user_id = $2;
 """
 
 
@@ -642,7 +642,7 @@ async def max_event_seq(
 
 
 _CLAIM_PAUSED_FOR_RESPOND_SQL = """
-UPDATE public.tasks
+UPDATE public.runs
 SET status = 'running', outcome = NULL, finished_at = NULL, updated_at = now()
 WHERE id = $1 AND user_id = $2 AND status = 'paused'
   AND private.task_waits_on(id, $3)
@@ -679,7 +679,7 @@ async def claim_paused_for_respond(
 
 
 _OWNED_TASK_STATUS_SQL = """
-SELECT status FROM public.tasks WHERE id = $1 AND user_id = $2;
+SELECT status FROM public.runs WHERE id = $1 AND user_id = $2;
 """
 
 
@@ -689,10 +689,10 @@ async def load_owned_task_status(
     task_id: str,
     user_id: str,
 ) -> str | None:
-    """`tasks.status` of `task_id` when it belongs to `user_id`, else
+    """`runs.status` of `task_id` when it belongs to `user_id`, else
     None.
 
-    `task_jobs` RLS lets a user insert any row with their own
+    `run_jobs` RLS lets a user insert any row with their own
     `user_id`, including one pointing at someone else's `task_id`. The
     poller checks this before executing so a forged job can't drive
     (or settle) another user's run — and skips a job whose task is
@@ -708,7 +708,7 @@ async def load_owned_task_status(
 
 
 _IS_CANCELLED_SQL = """
-SELECT status FROM public.tasks
+SELECT status FROM public.runs
 WHERE id = $1 AND user_id = $2;
 """
 
@@ -736,7 +736,7 @@ async def is_run_cancelled(
 
 
 _LOAD_CHECKPOINT_SQL = """
-SELECT checkpoint FROM public.tasks
+SELECT checkpoint FROM public.runs
 WHERE id = $1 AND user_id = $2;
 """
 
@@ -747,7 +747,7 @@ async def load_checkpoint(
     run_id: str,
     user_id: str,
 ) -> dict[str, object] | None:
-    """Read the `tasks.checkpoint` jsonb column.
+    """Read the `runs.checkpoint` jsonb column.
 
     Shape mirrors `RunCheckpoint` in `lib/server/agent/checkpoint.ts` —
     `{messages, step, seq, config: {model, system?, workspaceId?,
@@ -784,7 +784,7 @@ async def load_checkpoint(
 
 
 _SAVE_CHECKPOINT_SQL = """
-UPDATE public.tasks
+UPDATE public.runs
 SET checkpoint = $3::jsonb,
     updated_at = now()
 WHERE id = $1 AND user_id = $2
@@ -799,7 +799,7 @@ async def save_checkpoint(
     user_id: str,
     checkpoint: dict[str, object],
 ) -> bool:
-    """Overwrite a live run's `tasks.checkpoint` jsonb column with the executor's
+    """Overwrite a live run's `runs.checkpoint` jsonb column with the executor's
     current state. Phase 3a uses this on the chunk-break path
     (`AgentLoopResult.kind == "yielded"`): we persist `messages` +
     `step` + `seq` + the same `config` we loaded, then enqueue a
@@ -822,7 +822,7 @@ async def save_checkpoint(
 
 
 _START_RUNNING_SQL = """
-UPDATE public.tasks
+UPDATE public.runs
 SET status = 'running', updated_at = now()
 WHERE id = $1 AND user_id = $2 AND status = 'queued'
 RETURNING status;
@@ -843,7 +843,7 @@ async def start_running(pool: asyncpg.Pool, *, run_id: str, user_id: str) -> str
 
 
 _MARK_APPLIED_SQL = """
-UPDATE public.tasks
+UPDATE public.runs
 SET answers_applied_at = COALESCE(answers_applied_at, now()), updated_at = now()
 WHERE id = $1 AND user_id = $2 AND status IN ('queued', 'running')
 RETURNING id;
@@ -860,7 +860,7 @@ async def mark_answers_applied(pool: asyncpg.Pool, *, run_id: str, user_id: str)
 
 
 _COMMIT_PAUSE_SQL = """
-UPDATE public.tasks
+UPDATE public.runs
 SET status = 'paused', checkpoint = $3::jsonb, outcome = $4::jsonb,
     finished_at = now(), updated_at = now()
 WHERE id = $1 AND user_id = $2 AND status IN ('queued', 'running')
@@ -894,7 +894,7 @@ async def commit_pause(
 
 
 _COMMIT_YIELD_SQL = """
-UPDATE public.tasks
+UPDATE public.runs
 SET checkpoint = $3::jsonb, updated_at = now()
 WHERE id = $1 AND user_id = $2 AND status IN ('queued', 'running')
 RETURNING id;
@@ -919,12 +919,12 @@ async def commit_yield(
 
 _OPEN_QUESTION_SQL = """
 SELECT e.payload->>'approvalId' AS id
-FROM public.task_events e
-WHERE e.task_id = $1 AND e.user_id = $2 AND e.kind = 'approval'
+FROM public.run_events e
+WHERE e.run_id = $1 AND e.user_id = $2 AND e.kind = 'approval'
   AND e.payload->>'phase' = 'request'
   AND NOT EXISTS (
-    SELECT 1 FROM public.task_events a
-    WHERE a.task_id = e.task_id AND a.user_id = e.user_id AND a.kind = 'approval'
+    SELECT 1 FROM public.run_events a
+    WHERE a.run_id = e.run_id AND a.user_id = e.user_id AND a.kind = 'approval'
       AND a.seq > e.seq
       AND a.payload->>'phase' = 'response'
       AND a.payload->>'approvalId' = e.payload->>'approvalId')
@@ -947,13 +947,13 @@ def _coerce_uuid(value: str) -> uuid.UUID:
     return uuid.UUID(value)
 
 
-async def load_parent_task_id(
+async def load_parent_run_id(
     pool: asyncpg.Pool,
     *,
     run_id: str,
     user_id: str,
 ) -> str | None:
-    """Read `parent_task_id` from the tasks row. Returns None when the
+    """Read `parent_run_id` from the tasks row. Returns None when the
     row has no parent (top-level task) or when the row isn't found.
 
     `user_id`-scoped like the other store helpers (defence in depth on
@@ -961,11 +961,11 @@ async def load_parent_task_id(
     filter consistent avoids a cross-user row leaking into the check."""
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT parent_task_id FROM public.tasks WHERE id = $1 AND user_id = $2;",
+            "SELECT parent_run_id FROM public.runs WHERE id = $1 AND user_id = $2;",
             _coerce_uuid(run_id),
             _coerce_uuid(user_id),
         )
-    parent = row["parent_task_id"] if row else None
+    parent = row["parent_run_id"] if row else None
     return str(parent) if parent is not None else None
 
 
@@ -980,7 +980,7 @@ async def load_conversation_id(
     task exists before calling."""
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT conversation_id FROM public.tasks WHERE id = $1 AND user_id = $2;",
+            "SELECT conversation_id FROM public.runs WHERE id = $1 AND user_id = $2;",
             _coerce_uuid(run_id),
             _coerce_uuid(user_id),
         )
@@ -1013,7 +1013,7 @@ def _as_dict(value: object) -> dict[str, object] | None:
 
 
 _CREATE_CHILD_TASK_SQL = """
-INSERT INTO public.tasks (id, user_id, conversation_id, goal, status, parent_task_id, checkpoint)
+INSERT INTO public.runs (id, user_id, conversation_id, goal, status, parent_run_id, checkpoint)
 VALUES (gen_random_uuid(), $1, $2, $3, 'queued', $4, $5::jsonb)
 RETURNING id;
 """
@@ -1022,7 +1022,7 @@ RETURNING id;
 async def create_child_task(
     pool: asyncpg.Pool,
     *,
-    parent_task_id: str,
+    parent_run_id: str,
     user_id: str,
     conversation_id: str,
     goal: str,
@@ -1040,7 +1040,7 @@ async def create_child_task(
             _coerce_uuid(user_id),
             _coerce_uuid(conversation_id),
             goal,
-            _coerce_uuid(parent_task_id),
+            _coerce_uuid(parent_run_id),
             json.dumps(checkpoint),
         )
     return str(row["id"])
@@ -1083,7 +1083,7 @@ async def task_child_count(pool: asyncpg.Pool, *, task_id: str) -> int:
 # Parent first: flip to `paused` with the absolute barrier count and the
 # `awaiting_children` checkpoint — unless it settled (cancelled) under us.
 _SPAWN_PARENT_SQL = """
-UPDATE public.tasks
+UPDATE public.runs
 SET status = 'paused',
     pending_children = $3,
     checkpoint = $4::jsonb,
@@ -1096,12 +1096,12 @@ RETURNING id;
 """
 
 _SPAWN_CHILD_SQL = """
-INSERT INTO public.tasks (id, user_id, conversation_id, goal, status, parent_task_id, checkpoint)
+INSERT INTO public.runs (id, user_id, conversation_id, goal, status, parent_run_id, checkpoint)
 VALUES ($1, $2, $3, $4, 'queued', $5, $6::jsonb);
 """
 
 _SPAWN_CHILD_JOB_SQL = """
-INSERT INTO public.task_jobs (task_id, user_id, action, payload, status, scheduled_at)
+INSERT INTO public.run_jobs (run_id, user_id, action, payload, status, scheduled_at)
 VALUES ($1, $2, 'start', '{}'::jsonb, 'queued', now());
 """
 
@@ -1109,7 +1109,7 @@ VALUES ($1, $2, 'start', '{}'::jsonb, 'queued', now());
 async def commit_spawn(
     pool: asyncpg.Pool,
     *,
-    parent_task_id: str,
+    parent_run_id: str,
     user_id: str,
     conversation_id: str,
     children: list[ChildSpawn],
@@ -1139,7 +1139,7 @@ async def commit_spawn(
     the user's task lock — which every writer of children holds — and a
     spawn that would pass the cap raises `ChildCapReached`, writing
     nothing."""
-    parent_uuid = _coerce_uuid(parent_task_id)
+    parent_uuid = _coerce_uuid(parent_run_id)
     user_uuid = _coerce_uuid(user_id)
     async with fenced_connection(pool) as conn, conn.transaction():
         # 0045's lock order: conversation, user, then the task rows — so a
@@ -1182,15 +1182,15 @@ async def commit_spawn(
 # (`resumedFromSeq` = the checkpoint's seq) must not rewind them. Only those:
 # anything else past the checkpoint is a dead attempt's, and stays rewound.
 _CLAIM_PAUSED_FOR_FAN_IN_SQL = """
-UPDATE public.tasks t
+UPDATE public.runs t
 SET status = 'running', outcome = NULL, finished_at = NULL, updated_at = now(),
     checkpoint = CASE
       WHEN jsonb_typeof(t.checkpoint) = 'object' THEN jsonb_set(
         t.checkpoint, '{seq}', to_jsonb(GREATEST(
           CASE WHEN jsonb_typeof(t.checkpoint -> 'seq') = 'number'
                THEN (t.checkpoint ->> 'seq')::numeric::integer ELSE 0 END,
-          (SELECT COALESCE(MAX(e.seq), 0) FROM public.task_events e
-            WHERE e.task_id = t.id AND e.kind = 'handoff' AND e.payload ->> 'phase' = 'exit')
+          (SELECT COALESCE(MAX(e.seq), 0) FROM public.run_events e
+            WHERE e.run_id = t.id AND e.kind = 'handoff' AND e.payload ->> 'phase' = 'exit')
         )))
       ELSE t.checkpoint
     END
@@ -1200,8 +1200,8 @@ RETURNING t.id;
 
 
 _MAX_EXIT_SEQ_SQL = """
-SELECT COALESCE(MAX(e.seq), 0) FROM public.task_events e
-WHERE e.task_id = $1 AND e.user_id = $2 AND e.kind = 'handoff' AND e.payload ->> 'phase' = 'exit';
+SELECT COALESCE(MAX(e.seq), 0) FROM public.run_events e
+WHERE e.run_id = $1 AND e.user_id = $2 AND e.kind = 'handoff' AND e.payload ->> 'phase' = 'exit';
 """
 
 
@@ -1237,7 +1237,7 @@ async def claim_paused_for_fan_in(
 
 
 _SET_PENDING_CHILDREN_SQL = (
-    "UPDATE public.tasks SET pending_children = $2, updated_at = now() "
+    "UPDATE public.runs SET pending_children = $2, updated_at = now() "
     "WHERE id = $1 AND user_id = $3;"
 )
 
@@ -1274,14 +1274,14 @@ SELECT t.id, t.status, t.checkpoint,
   (SELECT jsonb_agg(
             jsonb_build_object('seq', e.seq, 'step', e.step, 'kind', e.kind, 'payload', e.payload)
             ORDER BY e.seq)
-     FROM public.task_events e
-     WHERE e.task_id = t.id AND e.user_id = t.user_id
+     FROM public.run_events e
+     WHERE e.run_id = t.id AND e.user_id = t.user_id
        AND (e.kind = 'result'
             OR (e.kind = 'status'
                 AND (e.payload ? 'resumedFromSeq' OR e.payload->>'restarted' = 'true')))
   ) AS result_events
-FROM public.tasks t
-WHERE t.parent_task_id = $1 AND t.user_id = $2
+FROM public.runs t
+WHERE t.parent_run_id = $1 AND t.user_id = $2
 ORDER BY t.created_at ASC;
 """
 
@@ -1324,7 +1324,7 @@ def _final_text_from_result_rows(raw: object) -> str:
 async def load_child_results(
     pool: asyncpg.Pool,
     *,
-    parent_task_id: str,
+    parent_run_id: str,
     user_id: str,
     children: list[dict[str, object]] | None = None,
 ) -> list[ChildResult]:
@@ -1337,7 +1337,7 @@ async def load_child_results(
     child of the parent.
 
     Reads the subagent metadata (personaSlug / subgoal) from each
-    child's `tasks.checkpoint.subagent` jsonb key, and the final text
+    child's `runs.checkpoint.subagent` jsonb key, and the final text
     from the child's last surviving `result` event payload under the
     `finalText` key (camelCase — mirrors the wire format written by
     `events.event_to_row_payload` for ResultEvent.final_text). A
@@ -1347,7 +1347,7 @@ async def load_child_results(
     """
     async with pool.acquire() as conn:
         rows = await conn.fetch(
-            _LOAD_CHILD_RESULTS_SQL, _coerce_uuid(parent_task_id), _coerce_uuid(user_id)
+            _LOAD_CHILD_RESULTS_SQL, _coerce_uuid(parent_run_id), _coerce_uuid(user_id)
         )
     selected: list[tuple[asyncpg.Record | None, dict[str, object]]]
     if children is None:

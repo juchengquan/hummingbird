@@ -1,8 +1,9 @@
-"""Migration 0046 (Q63) applied by hand to a database that already holds
-interactive resumes written by the code before it (no stamp).
+"""Migration 0046 (Q63) on a real Postgres: an interactive resume that
+applied its answers holds the question; one that never did frees it.
 
-Each test seeds rows inside a transaction, applies 0046 twice (it is
-idempotent) and rolls everything back.
+Each test seeds rows inside a transaction and rolls everything back. The
+tests that applied 0046 by hand to rows written before it went with 0052
+(wave 15): 0046's file names the tables 0052 renamed.
 """
 
 from __future__ import annotations
@@ -11,7 +12,6 @@ import json
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 import asyncpg
@@ -24,9 +24,6 @@ from .task_world import DB_URL, pg_only, seed_user
 
 pytestmark = [pg_only, pytest.mark.asyncio]
 
-M0046 = (
-    Path(__file__).resolve().parents[3] / "supabase" / "migrations" / "0046_chat_answer_once.sql"
-)
 INTERRUPT = {"type": "interrupt", "interrupts": [{"id": "q", "reason": "approval"}]}
 
 
@@ -47,7 +44,7 @@ class Db:
     ) -> str:
         run_id = uuid.uuid4()
         await self.conn.execute(
-            "INSERT INTO public.tasks (id, user_id, mode, thread_id, conversation_id, goal, "
+            "INSERT INTO public.runs (id, user_id, mode, thread_id, conversation_id, goal, "
             "status, outcome, previous_run_id, answers_applied_at, finished_at) "
             "VALUES ($1, $2, $3, $4, $5, 'g', $6, $7::jsonb, $8, "
             "CASE WHEN $9 THEN now() - interval '1 hour' END, "
@@ -64,7 +61,7 @@ class Db:
         )
         for seq, kind in enumerate(events, start=1):
             await self.conn.execute(
-                "INSERT INTO public.task_events (task_id, user_id, seq, step, kind, payload) "
+                "INSERT INTO public.run_events (run_id, user_id, seq, step, kind, payload) "
                 "VALUES ($1, $2, $3, 1, $4, '{}'::jsonb)",
                 run_id,
                 uuid.UUID(self.user),
@@ -75,29 +72,15 @@ class Db:
 
     async def applied_at(self, run_id: str) -> Any:
         return await self.conn.fetchval(
-            "SELECT answers_applied_at FROM public.tasks WHERE id = $1", uuid.UUID(run_id)
+            "SELECT answers_applied_at FROM public.runs WHERE id = $1", uuid.UUID(run_id)
         )
 
     async def status(self, run_id: str) -> str:
         return str(
             await self.conn.fetchval(
-                "SELECT status FROM public.tasks WHERE id = $1", uuid.UUID(run_id)
+                "SELECT status FROM public.runs WHERE id = $1", uuid.UUID(run_id)
             )
         )
-
-    async def migrate(self) -> None:
-        await self.conn.execute(M0046.read_text())
-        first = await self.snapshot()
-        await self.conn.execute(M0046.read_text())
-        assert await self.snapshot() == first, "0046 is not idempotent"
-
-    async def snapshot(self) -> list[tuple[Any, ...]]:
-        rows = await self.conn.fetch(
-            "SELECT id, status, outcome::text, finished_at, updated_at, answers_applied_at, "
-            "answered_question_ids FROM public.tasks WHERE user_id = $1 ORDER BY id",
-            uuid.UUID(self.user),
-        )
-        return [tuple(r) for r in rows]
 
     async def resume(self, previous: str) -> tuple[str | None, str | None]:
         """`create_run` of an interactive resume as the user, undone:
@@ -132,44 +115,8 @@ async def db() -> AsyncIterator[Db]:
         await conn.close()
 
 
-APPLIED = ("23505", "tasks_answer_applied")
-LIVE = ("23505", "tasks_one_live_resume")
-
-
-async def test_old_interactive_resumes_count_as_applied_unless_their_harness_never_started(
-    db: Db,
-) -> None:
-    ran = await db.run("paused")
-    ran_resume = await db.run(
-        "failed", previous=ran, events=("step_start", "tool_output", "result")
-    )
-    refused = await db.run("paused")
-    refused_resume = await db.run("failed", previous=refused, events=("result",))
-    stopped = await db.run("paused")
-    stopped_resume = await db.run("cancelled", previous=stopped, events=("status",))
-    purged = await db.run("paused")
-    purged_resume = await db.run("cancelled", previous=purged)
-    dying = await db.run("paused")
-    dying_resume = await db.run("running", previous=dying, events=("step_start",))
-    over = await db.run("done")
-    over_resume = await db.run("failed", previous=over, events=("step_start", "result"))
-
-    await db.migrate()
-
-    assert await db.applied_at(ran_resume) is not None
-    assert await db.applied_at(refused_resume) is None
-    assert await db.applied_at(stopped_resume) is None
-    assert await db.applied_at(purged_resume) is not None, "a purged log is doubtful"
-    assert await db.applied_at(dying_resume) is not None
-    assert await db.applied_at(over_resume) is None, "its run no longer waits: untouched"
-
-    assert await db.resume(ran) == APPLIED
-    assert await db.resume(purged) == APPLIED
-    assert await db.resume(refused) == (None, None)
-    assert await db.resume(stopped) == (None, None)
-    assert await db.resume(dying) == LIVE
-    for paused in (ran, refused, stopped, purged, dying):
-        assert await db.status(paused) == "paused", "the paused run stays as it is (Q64)"
+APPLIED = ("23505", "runs_answer_applied")
+LIVE = ("23505", "runs_one_live_resume")
 
 
 async def test_an_applied_resume_refuses_by_its_status(db: Db) -> None:
@@ -197,21 +144,10 @@ async def test_deleting_an_applied_resume_ends_the_paused_run(db: Db) -> None:
     unapplied_paused = await db.run("paused")
     unapplied = await db.run("failed", previous=unapplied_paused)
     await db.conn.execute(
-        "DELETE FROM public.tasks WHERE id = ANY($1::uuid[])",
+        "DELETE FROM public.runs WHERE id = ANY($1::uuid[])",
         [uuid.UUID(resume), uuid.UUID(unapplied)],
     )
     assert await db.status(paused) == "failed"
     assert await db.resume(paused) == ("55000", None)
     assert await db.status(unapplied_paused) == "paused"
     assert await db.resume(unapplied_paused) == (None, None)
-
-
-async def test_background_rows_are_untouched(db: Db) -> None:
-    paused = await db.run("paused", mode="background")
-    resume = await db.run(
-        "failed", previous=paused, mode="background", events=("step_start", "result")
-    )
-    before = await db.snapshot()
-    await db.migrate()
-    assert await db.snapshot() == before
-    assert await db.applied_at(resume) is None

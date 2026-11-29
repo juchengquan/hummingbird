@@ -4,7 +4,7 @@ executor and a scripted model (`bun run test:db`).
 * The task fields of `Run` (contract 0.5.0, RUN_EVENTS.md § 4.5) and the
   `listRuns` task filters, absent vs `false` included.
 * `answerRun` (Q59, § 4.4): a sub-agent run answered in place through the
-  real `enqueue_task_job` and executor, waking its parent; every refusal
+  real `enqueue_run_job` and executor, waking its parent; every refusal
   the contract lists; two answers racing; an answer racing a cancel.
 * `markRunDelivered` (Q77): through `public.mark_task_delivered` as the
   user, idempotent, refusals.
@@ -132,7 +132,7 @@ async def test_a_resume_that_failed_before_applying_is_a_dead_branch(world: Worl
     # Cancelled before a worker applied anything: the cancel takes the
     # whole task (Q60), so fail it instead, as a dead worker would.
     await world.sql(
-        "UPDATE public.tasks SET status = 'failed', finished_at = now() WHERE id = $1",
+        "UPDATE public.runs SET status = 'failed', finished_at = now() WHERE id = $1",
         uuid.UUID(resume),
     )
     assert (await world.run(resume))["currentRunId"] == task
@@ -189,7 +189,7 @@ async def test_delivered_absent_true_and_false(world: World) -> None:
     # An interactive run is never delivered.
     chat = new_id()
     await world.sql(
-        "INSERT INTO public.tasks (id, user_id, mode, thread_id, status, goal) "
+        "INSERT INTO public.runs (id, user_id, mode, thread_id, status, goal) "
         "VALUES ($1, $2, 'interactive', $3, 'done', 'chat')",
         uuid.UUID(chat),
         uuid.UUID(world.user),
@@ -221,12 +221,12 @@ async def test_mark_delivered_is_idempotent_and_keeps_the_first_mark(world: Worl
     first = await deliver(world, task)
     assert first.status_code == 200, first.text
     [at] = await world.sql(
-        "SELECT result_delivered_at FROM public.tasks WHERE id = $1", uuid.UUID(task)
+        "SELECT result_delivered_at FROM public.runs WHERE id = $1", uuid.UUID(task)
     )
     again = await deliver(world, task)
     assert again.status_code == 200 and again.json()["delivered"] is True
     [still] = await world.sql(
-        "SELECT result_delivered_at FROM public.tasks WHERE id = $1", uuid.UUID(task)
+        "SELECT result_delivered_at FROM public.runs WHERE id = $1", uuid.UUID(task)
     )
     assert still["result_delivered_at"] == at["result_delivered_at"] is not None
 
@@ -257,7 +257,7 @@ async def test_mark_delivered_refusals(world: World) -> None:
     assert (await world.http.post(f"/v1/runs/{task}/delivered")).status_code == 401
     assert (
         await world.sql(
-            "SELECT result_delivered_at FROM public.tasks WHERE id = $1", uuid.UUID(task)
+            "SELECT result_delivered_at FROM public.runs WHERE id = $1", uuid.UUID(task)
         )
     )[0]["result_delivered_at"] is None
 
@@ -279,7 +279,7 @@ async def test_a_child_answered_in_place_wakes_its_parent(world: World) -> None:
     body = response.json()
     assert body["id"] == child and body["status"] == "interrupted"
     assert body["answerPending"] is True
-    # The answer is the real `respond` job, through `enqueue_task_job`.
+    # The answer is the real `respond` job, through `enqueue_run_job`.
     [job] = await world.jobs(child, "respond")
     payload = job["payload"] if isinstance(job["payload"], dict) else json.loads(job["payload"])
     assert payload == {"requestId": "q", "approved": True}
@@ -381,18 +381,18 @@ async def test_an_answer_a_worker_is_applying_is_already_answered(world: World) 
     assert first.status_code == 202
     # A worker claimed the respond job: the run reads `running` meanwhile.
     await world.sql(
-        "UPDATE public.task_jobs SET status = 'running', lease_expires_at = now() + "
-        "interval '1 minute' WHERE task_id = $1 AND action = 'respond'",
+        "UPDATE public.run_jobs SET status = 'running', lease_expires_at = now() + "
+        "interval '1 minute' WHERE run_id = $1 AND action = 'respond'",
         uuid.UUID(child),
     )
-    await world.sql("UPDATE public.tasks SET status = 'running' WHERE id = $1", uuid.UUID(child))
+    await world.sql("UPDATE public.runs SET status = 'running' WHERE id = $1", uuid.UUID(child))
     again = await answer(world, child, [approve()])
     assert (again.status_code, again.json()["code"]) == (409, "run_already_answered")
     # Once the run ended, it is no longer waiting at all.
     await world.sql(
-        "UPDATE public.task_jobs SET status = 'done' WHERE task_id = $1", uuid.UUID(child)
+        "UPDATE public.run_jobs SET status = 'done' WHERE run_id = $1", uuid.UUID(child)
     )
-    await world.sql("UPDATE public.tasks SET status = 'done' WHERE id = $1", uuid.UUID(child))
+    await world.sql("UPDATE public.runs SET status = 'done' WHERE id = $1", uuid.UUID(child))
     ended = await answer(world, child, [approve()])
     assert (ended.status_code, ended.json()["code"]) == (409, "invalid_state")
 
@@ -430,7 +430,7 @@ async def test_an_answer_past_the_job_queue_cap_is_limit_reached(world: World) -
     _, child = await asking_child(world)
     for _ in range(20):
         await world.sql(
-            "INSERT INTO public.task_jobs (task_id, user_id, action, payload, status, "
+            "INSERT INTO public.run_jobs (run_id, user_id, action, payload, status, "
             "scheduled_at) VALUES ($1, $2, 'continue', '{}'::jsonb, 'queued', "
             "now() + interval '1 hour')",
             uuid.UUID(child),
@@ -456,7 +456,7 @@ async def test_two_starts_at_the_cap_from_two_connections(world: World) -> None:
     refused = a if a.status_code == 409 else b
     assert refused.json() == {"code": "limit_reached", "message": CAP_MESSAGE}
     loser = run_a if refused is a else run_b
-    assert await world.sql("SELECT 1 FROM public.tasks WHERE id = $1", uuid.UUID(loser)) == []
+    assert await world.sql("SELECT 1 FROM public.runs WHERE id = $1", uuid.UUID(loser)) == []
     assert len(await listed(world, "mode=background&topLevel=true&current=true")) == 5
 
 
@@ -464,7 +464,7 @@ async def test_a_full_job_queue_is_limit_reached_with_its_own_message(world: Wor
     task = await world.start()
     for _ in range(19):
         await world.sql(
-            "INSERT INTO public.task_jobs (task_id, user_id, action, payload, status) "
+            "INSERT INTO public.run_jobs (run_id, user_id, action, payload, status) "
             "VALUES ($1, $2, 'continue', '{}'::jsonb, 'queued')",
             uuid.UUID(task),
             uuid.UUID(world.user),
@@ -476,4 +476,4 @@ async def test_a_full_job_queue_is_limit_reached_with_its_own_message(world: Wor
     body = response.json()
     assert body["code"] == "limit_reached" and body["message"] != CAP_MESSAGE
     assert "queued" in body["message"]
-    assert await world.sql("SELECT 1 FROM public.tasks WHERE id = $1", uuid.UUID(run)) == []
+    assert await world.sql("SELECT 1 FROM public.runs WHERE id = $1", uuid.UUID(run)) == []

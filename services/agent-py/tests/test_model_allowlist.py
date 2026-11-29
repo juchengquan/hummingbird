@@ -313,7 +313,7 @@ def _checkpoint(model: str) -> dict[str, Any]:
 
 @pytest.mark.asyncio
 async def test_tampered_checkpoint_model_fails_run_before_anthropic() -> None:
-    """`tasks.checkpoint` is owner-writable under RLS: a model id swapped
+    """`runs.checkpoint` is owner-writable under RLS: a model id swapped
     in after `/api/tasks` validated it must fail the run cleanly — a
     terminal `failed` settle with a clear error — and never reach
     Anthropic."""
