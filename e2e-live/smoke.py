@@ -94,7 +94,7 @@ async def main():
     async def settle(rid, want=("done", "failed", "cancelled", "paused")):
         for _ in range(300):
             row = await db.fetchrow(
-                "select status, outcome::text o from public.tasks where id=$1", uuid.UUID(rid)
+                "select status, outcome::text o from public.runs where id=$1", uuid.UUID(rid)
             )
             if row["status"] in want:
                 return row
@@ -103,7 +103,7 @@ async def main():
 
     async def result(rid):
         return await db.fetchval(
-            "select payload::text from public.task_events where task_id=$1 and kind='result' order by seq desc limit 1",
+            "select payload::text from public.run_events where run_id=$1 and kind='result' order by seq desc limit 1",
             uuid.UUID(rid),
         )
 
@@ -206,7 +206,7 @@ async def main():
     async def explain(model, step, headers):
         """The Explain popover's run (Q135/Q136): ephemeral — streamed text, no
         tools even when asked for one (with a workspace whose MCP tool a normal
-        run would have), never a `tasks` row."""
+        run would have), never a `runs` row."""
         label = f"smoke-explain-{uuid.uuid4().hex[:6]}"
         rid = str(uuid.uuid4())
         text = []
@@ -236,7 +236,7 @@ async def main():
                         text.append(ev["delta"])
         reread = {**headers, **({"x-run-token": run_token} if run_token else {})}
         status = (await http.get(f"{PYAPI}/v1/runs/{rid}", headers=reread)).json()
-        rows = await db.fetchval("select count(*) from public.tasks where id = $1", uuid.UUID(rid))
+        rows = await db.fetchval("select count(*) from public.runs where id = $1", uuid.UUID(rid))
         effects = (await http.get(f"{FAKE}/state")).json().get("effects", {})
         ran = sum(v for k, v in effects.items() if k.startswith(label + ":"))
         who = "signed in" if "authorization" in headers else "signed out"
@@ -245,7 +245,7 @@ async def main():
             f"{step} explain, ephemeral ({model}, {who}):",
             r.status_code,
             status.get("status"),
-            f"tasks rows={rows} tool calls={ran}",
+            f"runs rows={rows} tool calls={ran}",
             answer[:160].replace("\n", " "),
         )
         return (

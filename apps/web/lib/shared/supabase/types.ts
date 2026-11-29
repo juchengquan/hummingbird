@@ -779,7 +779,6 @@ export type Database = {
       }
       profiles: {
         Row: {
-          chat_backend: string | null
           created_at: string
           custom_instructions_about: string
           custom_instructions_style: string
@@ -788,7 +787,6 @@ export type Database = {
           memory_enabled: boolean
         }
         Insert: {
-          chat_backend?: string | null
           created_at?: string
           custom_instructions_about?: string
           custom_instructions_style?: string
@@ -797,7 +795,6 @@ export type Database = {
           memory_enabled?: boolean
         }
         Update: {
-          chat_backend?: string | null
           created_at?: string
           custom_instructions_about?: string
           custom_instructions_style?: string
@@ -930,15 +927,15 @@ export type Database = {
           },
         ]
       }
-      task_events: {
+      run_events: {
         Row: {
           created_at: string
           id: number
           kind: string
           payload: Json
+          run_id: string
           seq: number
           step: number
-          task_id: string
           user_id: string
         }
         Insert: {
@@ -946,9 +943,9 @@ export type Database = {
           id?: number
           kind: string
           payload: Json
+          run_id: string
           seq: number
           step: number
-          task_id: string
           user_id: string
         }
         Update: {
@@ -956,22 +953,22 @@ export type Database = {
           id?: number
           kind?: string
           payload?: Json
+          run_id?: string
           seq?: number
           step?: number
-          task_id?: string
           user_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "task_events_task_id_fkey"
-            columns: ["task_id"]
+            foreignKeyName: "run_events_run_id_fkey"
+            columns: ["run_id"]
             isOneToOne: false
-            referencedRelation: "tasks"
+            referencedRelation: "runs"
             referencedColumns: ["id"]
           },
         ]
       }
-      task_jobs: {
+      run_jobs: {
         Row: {
           action: string
           attempts: number
@@ -982,10 +979,10 @@ export type Database = {
           lease_expires_at: string | null
           max_attempts: number
           payload: Json
+          run_id: string
           scheduled_at: string
           started_at: string | null
           status: string
-          task_id: string
           updated_at: string
           user_id: string
         }
@@ -999,10 +996,10 @@ export type Database = {
           lease_expires_at?: string | null
           max_attempts?: number
           payload?: Json
+          run_id: string
           scheduled_at?: string
           started_at?: string | null
           status?: string
-          task_id: string
           updated_at?: string
           user_id: string
         }
@@ -1016,19 +1013,19 @@ export type Database = {
           lease_expires_at?: string | null
           max_attempts?: number
           payload?: Json
+          run_id?: string
           scheduled_at?: string
           started_at?: string | null
           status?: string
-          task_id?: string
           updated_at?: string
           user_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "task_jobs_task_id_fkey"
-            columns: ["task_id"]
+            foreignKeyName: "run_jobs_run_id_fkey"
+            columns: ["run_id"]
             isOneToOne: false
-            referencedRelation: "tasks"
+            referencedRelation: "runs"
             referencedColumns: ["id"]
           },
         ]
@@ -1096,7 +1093,7 @@ export type Database = {
             foreignKeyName: "task_schedules_last_run_task_id_fkey"
             columns: ["last_run_task_id"]
             isOneToOne: false
-            referencedRelation: "tasks"
+            referencedRelation: "runs"
             referencedColumns: ["id"]
           },
           {
@@ -1108,7 +1105,7 @@ export type Database = {
           },
         ]
       }
-      tasks: {
+      runs: {
         Row: {
           answered_question_ids: string[] | null
           answers_applied_at: string | null
@@ -1124,7 +1121,7 @@ export type Database = {
           metadata: Json
           mode: string
           outcome: Json | null
-          parent_task_id: string | null
+          parent_run_id: string | null
           pending_children: number
           previous_run_id: string | null
           research: boolean
@@ -1153,7 +1150,7 @@ export type Database = {
           metadata?: Json
           mode?: string
           outcome?: Json | null
-          parent_task_id?: string | null
+          parent_run_id?: string | null
           pending_children?: number
           previous_run_id?: string | null
           research?: boolean
@@ -1182,7 +1179,7 @@ export type Database = {
           metadata?: Json
           mode?: string
           outcome?: Json | null
-          parent_task_id?: string | null
+          parent_run_id?: string | null
           pending_children?: number
           previous_run_id?: string | null
           research?: boolean
@@ -1198,28 +1195,28 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "tasks_conversation_id_fkey"
+            foreignKeyName: "runs_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: false
             referencedRelation: "conversations"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "tasks_parent_task_id_fkey"
-            columns: ["parent_task_id"]
+            foreignKeyName: "runs_parent_run_id_fkey"
+            columns: ["parent_run_id"]
             isOneToOne: false
-            referencedRelation: "tasks"
+            referencedRelation: "runs"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "tasks_previous_run_id_fkey"
+            foreignKeyName: "runs_previous_run_id_fkey"
             columns: ["previous_run_id"]
             isOneToOne: false
-            referencedRelation: "tasks"
+            referencedRelation: "runs"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "tasks_result_message_id_fkey"
+            foreignKeyName: "runs_result_message_id_fkey"
             columns: ["result_message_id"]
             isOneToOne: false
             referencedRelation: "messages"
@@ -1473,7 +1470,7 @@ export type Database = {
         }
         Returns: undefined
       }
-      enqueue_task_job: {
+      enqueue_run_job: {
         Args: {
           p_action: string
           p_payload?: Json
@@ -1532,7 +1529,7 @@ export type Database = {
       }
       task_current_run_id: {
         Args: {
-          t: Database["public"]["Tables"]["tasks"]["Row"]
+          t: Database["public"]["Tables"]["runs"]["Row"]
         }
         Returns: string
       }
@@ -1547,7 +1544,7 @@ export type Database = {
       }
       task_run_is_current: {
         Args: {
-          t: Database["public"]["Tables"]["tasks"]["Row"]
+          t: Database["public"]["Tables"]["runs"]["Row"]
         }
         Returns: boolean
       }

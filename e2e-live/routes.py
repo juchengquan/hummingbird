@@ -112,7 +112,7 @@ async def main():
 
     async def row(rid):
         return await db.fetchrow(
-            "select id::text,status,outcome::text,finished_at,pending_children from public.tasks where id=$1",
+            "select id::text,status,outcome::text,finished_at,pending_children from public.runs where id=$1",
             uuid.UUID(rid),
         )
 
@@ -174,7 +174,7 @@ async def main():
 
     async def children(rid):
         return await db.fetch(
-            "select id::text,goal,status from public.tasks where parent_task_id=$1", uuid.UUID(rid)
+            "select id::text,goal,status from public.runs where parent_run_id=$1", uuid.UUID(rid)
         )
 
     async def asking_child(rid):
@@ -202,7 +202,7 @@ async def main():
 
     async def models():
         """A model a background run can't run is refused before anything exists (Q55)."""
-        n = await db.fetchval("select count(*) from public.tasks")
+        n = await db.fetchval("select count(*) from public.runs")
         for label, m in (
             ("unlisted", "anthropic/not-a-model"),
             ("auto", "auto"),
@@ -214,7 +214,7 @@ async def main():
                 (r.status_code, r.text[:160]),
             )
         check(
-            "models: nothing created", n == await db.fetchval("select count(*) from public.tasks")
+            "models: nothing created", n == await db.fetchval("select count(*) from public.runs")
         )
 
     async def schedule():
@@ -236,7 +236,7 @@ async def main():
         st = await wait(t, ENDED) if t else "never fired"
         ev = (
             await db.fetchval(
-                "select payload::text from public.task_events where task_id=$1 and kind='result' order by seq desc limit 1",
+                "select payload::text from public.run_events where run_id=$1 and kind='result' order by seq desc limit 1",
                 uuid.UUID(t),
             )
             if t
@@ -365,7 +365,7 @@ async def main():
         await asyncio.sleep(8)
         final = (await row(t))["status"]
         events = await db.fetch(
-            "select payload::text p from public.task_events where task_id=$1 and kind='approval'",
+            "select payload::text p from public.run_events where run_id=$1 and kind='approval'",
             uuid.UUID(t),
         )
         check(
@@ -515,7 +515,7 @@ async def main():
         """Q72/Q79: five active tasks, the sixth refused before anything exists; answers still work."""
         waiting = [await begin("seq", f"cap{i}") for i in range(5)]
         questions = [await question(t) for t in waiting]
-        before = await db.fetchval("select count(*) from public.tasks")
+        before = await db.fetchval("select count(*) from public.runs")
         _, sixth = await start("quick", "cap6")
         check(
             "cap: a sixth active task is refused",
@@ -523,7 +523,7 @@ async def main():
             (sixth.status_code, sixth.text[:160]),
         )
         check(
-            "cap: nothing created", before == await db.fetchval("select count(*) from public.tasks")
+            "cap: nothing created", before == await db.fetchval("select count(*) from public.runs")
         )
         _, answered = await resume(waiting[0], questions[0], {"approved": False})
         check(
