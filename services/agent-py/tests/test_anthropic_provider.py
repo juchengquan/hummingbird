@@ -6,7 +6,7 @@ should:
 
   1. Pass through the configured model / system / messages.
   2. Stream deltas through the coalescer into emitter.token (which
-     persists into task_events in production).
+     persists into run_events in production).
   3. Return RunStepOutcome(done=True) — no tools yet.
   4. Flush any buffered tokens on stream exit, even on exception.
 """

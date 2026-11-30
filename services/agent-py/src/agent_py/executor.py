@@ -1594,7 +1594,7 @@ async def _stamp_handler(pool: asyncpg.Pool, *, run_id: str, user_id: str) -> No
 
 
 def _make_db_sink(pool: asyncpg.Pool, *, user_id: str) -> EventSink:
-    """Build an event sink that persists each event into task_events.
+    """Build an event sink that persists each event into run_events.
 
     Phase 2b can wrap this to also fan out to a Realtime stream so
     the chat panel sees events as they happen rather than via the

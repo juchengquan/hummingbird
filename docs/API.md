@@ -36,8 +36,10 @@ The browser sends the Supabase access token as `Authorization: Bearer
 <jwt>`; agent-py verifies it (HS256 with `SUPABASE_JWT_SECRET`, or
 ES256 / RS256 against the project's JWKS). A bad bearer is `401 auth`.
 An account-bound call (share, schedules, memory extract, the stored-file
-links, cloud MCP) made without a session goes **tokenless** and gets
-`401 auth_required` (Q142).
+links, cloud MCP) made without a session goes **tokenless**; agent-py
+answers `401 auth` (no credentials), which the client reads as
+`auth_required` — any 401 to a tokenless call is "Sign in required"
+(Q142, `failureOf` in `lib/client/api-client.ts`).
 
 When agent-py runs with `REQUIRE_AUTH_FOR_AI=true` (or `1`), anonymous
 runs and anonymous calls to the signed-out endpoints are refused before

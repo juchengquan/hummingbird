@@ -1,5 +1,5 @@
 """`/v1/extract-table` — build a citation table from a research report.
-Mirrors `app/api/extract-table/route.ts`.
+Ported from `app/api/extract-table/route.ts`.
 """
 
 from __future__ import annotations
@@ -102,7 +102,7 @@ async def extract_table(
     body: ExtractTableRequest,
     _caller: Annotated[Caller, Depends(optional_caller)],
 ) -> CitationTableResponse:
-    """Python mirror of `app/api/extract-table/route.ts`.
+    """Ported from `app/api/extract-table/route.ts`.
 
     Differences from the Next.js route, both shared with `/v1/summarize`:
       - **Models.** This service only calls Anthropic, so `model` must be

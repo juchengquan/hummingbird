@@ -1,5 +1,5 @@
 """`/v1/url/fetch` — fetch + extract a URL as a bookmark snapshot.
-Mirrors `app/api/url/fetch/route.ts`.
+Ported from `app/api/url/fetch/route.ts`.
 
 Signed in or anonymous (wave 12, Q123/Q134 — `caller.optional_caller`):
 an anonymous caller is refused under `REQUIRE_AUTH_FOR_AI` and limited to
@@ -52,7 +52,7 @@ async def url_fetch(
     caller: Annotated[Caller, Depends(optional_caller)],
 ) -> models.UrlFetchResponse:
     """Fetch + extract a URL as a bookmark snapshot. Phase 4-4-a
-    of PLAN-agent-api — Python mirror of `app/api/url/fetch/route.ts`.
+    of PLAN-agent-api — ported from `app/api/url/fetch/route.ts`.
 
     Pipeline:
       1. Normalise the URL (prepend https:// for bare-domain

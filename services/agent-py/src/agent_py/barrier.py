@@ -1,7 +1,7 @@
 """Settle a task terminal — the worker's half of the join barrier.
 
-The barrier itself is the database's (migration 0045, `tasks_ended` /
-`tasks_deleted` → `private.settle_barrier`): whatever ends a child — this
+The barrier itself is the database's (migration 0045, `runs_ended` /
+`runs_deleted` → `private.settle_barrier`): whatever ends a child — this
 settle, a cancel, the reconciler, the owner's update or delete — recounts
 its parent's live children exactly once and queues the parent's
 `continue` when the last one ended. So the worker only makes the

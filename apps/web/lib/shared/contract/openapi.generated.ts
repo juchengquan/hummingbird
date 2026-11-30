@@ -62,8 +62,7 @@ export interface paths {
         put?: never;
         /**
          * Generate, edit or comment on the editor document (streamed)
-         * @description Plate's AI menu (Q101–Q105). Mirrors `app/api/ai/command/handler.ts`,
-         *     with the document rendered by the browser
+         * @description Plate's AI menu (Q101–Q105), with the document rendered by the browser
          *     (`components/editor/ai/editor-ai-document.ts`).
          *
          *     Without `toolName` the model first classifies the last instruction as
@@ -108,8 +107,7 @@ export interface paths {
         put?: never;
         /**
          * Ghost-text completion of the current block (streamed text)
-         * @description The editor's inline autocomplete. Mirrors `app/api/ai/complete/route.ts`:
-         *     a short continuation of `blockText` (up to the next punctuation mark,
+         * @description The editor's inline autocomplete: a short continuation of `blockText` (up to the next punctuation mark,
          *     ~60 tokens), streamed as plain text; `0` means "nothing sensible".
          *     Every caller is rate limited per client IP (60 a minute,
          *     `429 rate_limit`); anonymous callers as for `/v1/ai/command`. A
@@ -135,7 +133,7 @@ export interface paths {
          * Receive Content-Security-Policy violation reports
          * @description Where browsers send CSP violation reports (`report-uri` and
          *     `Reporting-Endpoints` / `report-to` in the frontend's policy, when a
-         *     backend is configured). Mirrors `app/api/csp-report/route.ts`.
+         *     backend is configured).
          *     Public — browsers send no credentials. Reports are attacker-
          *     controllable, so the backend logs only an allow-list of fields
          *     (truncated, URLs cut to origin + path, share tokens redacted), caps
@@ -166,10 +164,9 @@ export interface paths {
         put?: never;
         /**
          * Chunk and embed a file's text into the vector index
-         * @description Splits `text` into overlapping paragraph-aware chunks (the exact
-         *     algorithm of `lib/server/embeddings/chunk.ts`), embeds them with the
-         *     backend's configured OpenAI-compatible embedder and writes them to
-         *     `file_sections` as the caller (RLS). Mirrors `app/api/embed/route.ts`.
+         * @description Splits `text` into overlapping paragraph-aware chunks, embeds them
+         *     with the backend's configured OpenAI-compatible embedder and writes
+         *     them to `file_sections` as the caller (RLS).
          *
          *     The expected "nothing to do" outcomes are 200 `skipped` answers, not
          *     errors: no embedder configured (`not_configured`), blank text
@@ -204,8 +201,7 @@ export interface paths {
         /**
          * Extract the text of an uploaded file
          * @description Multipart upload (`file`, plus an optional `vision` field) → the
-         *     file's text, classified by kind. Mirrors `app/api/extract/route.ts`:
-         *     PDF / DOCX / spreadsheet / HTML / code / plain-text extractors, an
+         *     file's text, classified by kind: PDF / DOCX / spreadsheet / HTML / code / plain-text extractors, an
          *     inline `text` budget (~100 KB, `truncated` when cut) and, when the
          *     file had more, `fullText` (up to ~1 MB). Images and unknown types
          *     answer `image` / `unsupported` with no text.
@@ -243,7 +239,7 @@ export interface paths {
          * @description Synchronous JSON (not streamed): given a research report and its
          *     sources, a model extracts a `CitationTable` artefact whose cells cite
          *     quotes from the numbered sources (`s1`, `s2`, ... in request order).
-         *     Mirrors `app/api/extract-table/route.ts`. Spends model budget.
+         *     Spends model budget.
          *
          *     Signed in or anonymous (0.8.0, Q123/Q134): an anonymous caller is
          *     refused under `REQUIRE_AUTH_FOR_AI` (`401 auth_required`).
@@ -267,10 +263,9 @@ export interface paths {
         /**
          * Re-sign an expired generated-file URL
          * @description Same contract as `/v1/images/refresh-url`, for files the model
-         *     generated (bucket layout `<user_id>/...`). Mirrors the Next.js route
-         *     `app/api/files/refresh-url/route.ts` exactly, including its body
-         *     field `storagePath` (camelCase — unlike `/v1/images/refresh-url`,
-         *     whose older wire uses `storage_path`).
+         *     generated (bucket layout `<user_id>/...`). Its body field is
+         *     `storagePath` (camelCase — unlike `/v1/images/refresh-url`, whose
+         *     older wire uses `storage_path`).
          */
         post: operations["refreshFileUrl"];
         delete?: never;
@@ -314,8 +309,7 @@ export interface paths {
         /**
          * Discover, call a tool on, or read a resource of an MCP server
          * @description The browser's MCP proxy (discovery, resource reads and MCP-app tool
-         *     calls; a run's own MCP calls never come here). Mirrors
-         *     `app/api/mcp/[serverId]/[action]/route.ts`:
+         *     calls; a run's own MCP calls never come here), by `action`:
          *
          *     * `discover` → `{ capabilities: { tools, resources, prompts } }`;
          *     * `call` (needs `tool`) → `{ result: { text, isError } }`;
@@ -329,7 +323,7 @@ export interface paths {
          *     `502 mcp_upstream_error`, its text never echoed.
          *
          *     Anonymous only on a deploy without accounts (no token can be
-         *     verified), as Next's route: where accounts exist an anonymous call is
+         *     verified): where accounts exist an anonymous call is
          *     `401 auth_required` — the proxy is never an anonymous open relay.
          *     Anonymous calls take the local path only (no cloud-mode lookup), are
          *     refused under `REQUIRE_AUTH_FOR_AI` and are limited per client IP
@@ -355,7 +349,7 @@ export interface paths {
          * Save a cloud-mode MCP server and its encrypted credential
          * @description Creates or updates one of the caller's `mcp_servers` rows in cloud
          *     mode, encrypting `credentials` server-side (the browser has no key).
-         *     Mirrors `app/api/mcp/server/route.ts`. The URL must pass the MCP
+         *     The URL must pass the MCP
          *     outbound guard (`400 mcp_url_blocked`, with its `reason`). A server
          *     id another user holds is `409 mcp_server_id_conflict`, a workspace
          *     the caller doesn't own `404 workspace_not_found`; the encryption key
@@ -379,8 +373,7 @@ export interface paths {
         put?: never;
         /**
          * Extract durable facts from a finished chat turn
-         * @description Best-effort, post-turn memory upkeep. Mirrors
-         *     `app/api/memory/extract/route.ts`: when the caller has
+         * @description Best-effort, post-turn memory upkeep: when the caller has
          *     `profiles.memory_enabled`, a model distils durable facts from
          *     `turnText` and merges them into the caller's `user_memories` (as the
          *     caller, RLS). A `tainted` turn — one that read third-party content —
@@ -777,7 +770,7 @@ export interface paths {
          *     padding — 22 characters) for one of the caller's conversations or
          *     documents. The target must be the caller's own (checked under the
          *     caller's row-level security): someone else's id, or one that does
-         *     not exist, answers 404. Mirrors `app/api/share/route.ts`.
+         *     not exist, answers 404.
          */
         post: operations["createShare"];
         delete?: never;
@@ -804,8 +797,7 @@ export interface paths {
          *     unknown or revoked token, a share whose target is missing or not
          *     owned by the share's creator, and a backend without a database all
          *     answer the same 404, so a response reveals nothing beyond "this
-         *     token resolves". Rate limited per client IP. Mirrors
-         *     `lib/server/share/resolve.ts` (`resolveShare`).
+         *     token resolves". Rate limited per client IP.
          */
         get: operations["getShare"];
         put?: never;
@@ -815,8 +807,7 @@ export interface paths {
          * @description Stamps `revoked_at` on the caller's share. Scoped by the caller's
          *     row-level security, so a token that does not exist and one that
          *     belongs to another user both answer 404 without revealing which.
-         *     Revoking an already-revoked share succeeds again. Mirrors
-         *     `app/api/share/[token]/route.ts`.
+         *     Revoking an already-revoked share succeeds again.
          */
         delete: operations["revokeShare"];
         options?: never;
@@ -844,7 +835,7 @@ export interface paths {
          *     * `project-breakdown` → `{ titles }` — task titles for a goal,
          *       avoiding `existingTitles`.
          *
-         *     Mirrors `app/api/summarize/route.ts`. `model` is a catalog id the
+         *     `model` is a catalog id the
          *     backend serves (else `400 unknown_model`); absent means its default.
          *     Answers are cached per caller (the user, else a hash of the client
          *     IP), exact-key, plus a near match on `file` and title-less
@@ -939,7 +930,7 @@ export interface paths {
          * Fetch a web page as a bookmark snapshot
          * @description Fetches `url` server-side and extracts its title, readable content
          *     (capped at 200 KB, `contentTruncated`), description and favicon.
-         *     Mirrors `app/api/url/fetch/route.ts`: the URL is normalised (a bare
+         *     The URL is normalised (a bare
          *     domain gets `https://`), then passes the outbound guard (public
          *     hosts only, re-checked at connect time and on every redirect, at
          *     most 5 hops), with a 10 s timeout and a 5 MB body cap.
@@ -1108,7 +1099,7 @@ export interface components {
             /** @description Who the message is from. Each message definition narrows this to a single value. */
             role: string;
         } & components["schemas"]["Attributable"];
-        /** @description Mirrors `BookmarkSnapshot` (`lib/server/url/fetch.ts`). */
+        /** @description A fetched page, as a URL bookmark stores it. */
         BookmarkSnapshot: {
             /** @description The page's readable text (≤ 200 KB). */
             content: string;
@@ -1510,8 +1501,8 @@ export interface components {
         /** @description A JSON Pointer as defined by RFC 6901. Either the empty string, meaning the whole document, or a sequence of slash-prefixed reference tokens in which a tilde is escaped as ~0 and a slash as ~1. A value with no leading slash, or a tilde followed by anything other than 0 or 1, is not a JSON Pointer. */
         JsonPointer: string;
         /**
-         * @description One local MCP server's credential, as the browser stores it — the
-         *     Next chat body's `mcpServers[].credentials`. Travels only in
+         * @description One local MCP server's credential, as the browser stores it.
+         *     Travels only in
          *     `RunAgentInput.state["hummingbird.localMcp"]` (`LocalMcpCredentials`).
          */
         LocalMcpCredential: {
@@ -1532,8 +1523,8 @@ export interface components {
         };
         /**
          * @description A local-mode MCP server (credentials held by the browser) and its
-         *     cached capabilities — the Next chat body's `mcpServers[]` entry
-         *     without `credentials`.
+         *     cached capabilities, without its credential (that travels in
+         *     `LocalMcpCredentials`).
          */
         LocalMcpServer: {
             capabilities?: {
@@ -1611,7 +1602,7 @@ export interface components {
             name?: string | null;
             uri: string;
         };
-        /** @description Mirrors the Next route's body (`app/api/mcp/server/route.ts`). */
+        /** @description A cloud-mode MCP server to create or update, with its plaintext credential. */
         McpServerUpsertRequest: {
             /** @description The server's cached capabilities, stored as is. */
             capabilities?: Record<string, never>;
@@ -2048,9 +2039,9 @@ export interface components {
         };
         /**
          * @description One source attached to a turn (`RunForwardedProps.attachments`),
-         *     by `kind`. Mirrors the Next chat body's `AttachmentPayloadSchema`
-         *     (`lib/shared/api-schemas.ts`), except that a signed-in user's file
-         *     goes by id (Q44).
+         *     by `kind`: the browser's `AttachmentPayloadSchema`
+         *     (`apps/web/lib/shared/api-schemas.ts`), except that a signed-in
+         *     user's file goes by id (Q44).
          */
         RunAttachment: components["schemas"]["RunFileAttachment"] | components["schemas"]["RunInlineFileAttachment"] | components["schemas"]["RunBookmarkAttachment"] | components["schemas"]["RunMcpResourceAttachment"];
         /**
@@ -2067,7 +2058,7 @@ export interface components {
              * @enum {string}
              */
             kind: "bookmark";
-            /** @description The fetched page text (the Next body's `ATTACHMENT_TEXT_MAX`). */
+            /** @description The fetched page text (the browser's `ATTACHMENT_TEXT_MAX`). */
             text: string;
             title: string;
             truncated?: boolean;
@@ -2191,11 +2182,9 @@ export interface components {
             allowedMcpServerIds?: string[];
             /**
              * @description Sources attached to this turn — files, URL bookmarks, MCP
-             *     resources — the way the Next chat route's `attachments`
-             *     carries them, but large inputs by reference (Q44): a cloud
-             *     file by id, never its text. Rendered into the system prompt
-             *     under one character budget, files first, as the Next chat
-             *     route renders them; a cloud file's header carries its id, and
+             *     resources — large inputs by reference (Q44): a cloud file by
+             *     id, never its text. Rendered into the system prompt under one
+             *     character budget, files first; a cloud file's header carries its id, and
              *     a RAG-mode file is a note to call `searchFiles` with it (Q47).
              *     Every attachment marks the turn as reading third-party content
              *     (`RunResult.memoryTainted`). Interactive runs only: a
@@ -2285,8 +2274,8 @@ export interface components {
             research?: boolean;
             /**
              * @description The files `runCode` may mount at `/mnt/files/<name>` (0.5.2,
-             *     Q92), when the `codeInterpreter` skill is on: the Next chat
-             *     body's `sandboxFiles`, the model naming them by `name`. A cloud
+             *     Q92), when the `codeInterpreter` skill is on, the model naming
+             *     them by `name`. A cloud
              *     file goes by id — the backend reads it only if it is the
              *     caller's (Q44); `dataBase64` only for a signed-out user's local
              *     file, within the request size limit. A background run takes
@@ -2351,7 +2340,7 @@ export interface components {
             mimeType?: string;
             name: string;
             sizeBytes?: number;
-            /** @description The extracted text (the Next body's `FileSummary.text` cap). */
+            /** @description The extracted text (the browser's `FileSummarySchema.text` cap). */
             text?: string;
             /** @description The text was cut before sending. */
             truncated?: boolean;
@@ -2535,11 +2524,10 @@ export interface components {
          *     `cancelled`, or `interrupted` (waiting for answers to its open
          *     interrupts — which a **new** run answers, Q24; an interrupted run
          *     runs again only when it is answered in place: a sub-agent run's
-         *     question always is, through `answerRun` or the old task respond
-         *     route, Q59). `queued` ends
+         *     question always is, through `answerRun`, Q59). `queued` ends
          *     when a worker starts executing. A background run waiting on its own
          *     sub-agent runs is still `running`. Mapping to the internal status
-         *     and `tasks.status`: `RUN_EVENTS.md` § Status.
+         *     and `runs.status`: `RUN_EVENTS.md` § Status.
          * @enum {string}
          */
         RunStatus: "queued" | "running" | "interrupted" | "succeeded" | "failed" | "cancelled";

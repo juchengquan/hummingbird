@@ -168,7 +168,7 @@ class AssistantMessage(BaseMessage):
 
 class BookmarkSnapshot(BaseModel):
     """
-    Mirrors `BookmarkSnapshot` (`lib/server/url/fetch.ts`).
+    A fetched page, as a URL bookmark stores it.
     """
 
     url: str
@@ -809,8 +809,8 @@ class Interrupt(Attributable):
 
 class LocalMcpCredential(BaseModel):
     """
-    One local MCP server's credential, as the browser stores it — the
-    Next chat body's `mcpServers[].credentials`. Travels only in
+    One local MCP server's credential, as the browser stores it.
+    Travels only in
     `RunAgentInput.state["hummingbird.localMcp"]` (`LocalMcpCredentials`).
 
     """
@@ -835,8 +835,8 @@ event log or an error — and never echoes it; a resume re-sends it.
 class LocalMcpServer(BaseModel):
     """
     A local-mode MCP server (credentials held by the browser) and its
-    cached capabilities — the Next chat body's `mcpServers[]` entry
-    without `credentials`.
+    cached capabilities, without its credential (that travels in
+    `LocalMcpCredentials`).
 
     """
 
@@ -946,7 +946,7 @@ class McpResourceInfo(BaseModel):
 
 class McpServerUpsertRequest(BaseModel):
     """
-    Mirrors the Next route's body (`app/api/mcp/server/route.ts`).
+    A cloud-mode MCP server to create or update, with its plaintext credential.
     """
 
     id: Annotated[str, Field(max_length=64, min_length=1)]
@@ -1417,7 +1417,7 @@ class RunBookmarkAttachment(BaseModel):
     title: Annotated[str, Field(max_length=500, min_length=1)]
     text: Annotated[str, Field(max_length=220000)]
     """
-    The fetched page text (the Next body's `ATTACHMENT_TEXT_MAX`).
+    The fetched page text (the browser's `ATTACHMENT_TEXT_MAX`).
     """
     truncated: bool | None = None
     fetchedAt: Annotated[str | None, Field(max_length=64)] = None
@@ -1572,11 +1572,9 @@ class RunForwardedProps(BaseModel):
     attachments: Annotated[list[RunAttachment] | None, Field(max_length=40)] = None
     """
     Sources attached to this turn — files, URL bookmarks, MCP
-    resources — the way the Next chat route's `attachments`
-    carries them, but large inputs by reference (Q44): a cloud
-    file by id, never its text. Rendered into the system prompt
-    under one character budget, files first, as the Next chat
-    route renders them; a cloud file's header carries its id, and
+    resources — large inputs by reference (Q44): a cloud file by
+    id, never its text. Rendered into the system prompt under one
+    character budget, files first; a cloud file's header carries its id, and
     a RAG-mode file is a note to call `searchFiles` with it (Q47).
     Every attachment marks the turn as reading third-party content
     (`RunResult.memoryTainted`). Interactive runs only: a
@@ -1612,8 +1610,8 @@ class RunForwardedProps(BaseModel):
     sandboxFiles: Annotated[list[RunSandboxFile] | None, Field(max_length=10)] = None
     """
     The files `runCode` may mount at `/mnt/files/<name>` (0.5.2,
-    Q92), when the `codeInterpreter` skill is on: the Next chat
-    body's `sandboxFiles`, the model naming them by `name`. A cloud
+    Q92), when the `codeInterpreter` skill is on, the model naming
+    them by `name`. A cloud
     file goes by id — the backend reads it only if it is the
     caller's (Q44); `dataBase64` only for a signed-out user's local
     file, within the request size limit. A background run takes
@@ -1690,7 +1688,7 @@ class RunInlineFileAttachment(BaseModel):
     extractedKind: Annotated[str | None, Field(max_length=40)] = None
     text: Annotated[str | None, Field(max_length=120000)] = None
     """
-    The extracted text (the Next body's `FileSummary.text` cap).
+    The extracted text (the browser's `FileSummarySchema.text` cap).
     """
     truncated: bool | None = None
     """
@@ -1736,9 +1734,9 @@ type RunAttachment = Annotated[
 ]
 """
 One source attached to a turn (`RunForwardedProps.attachments`),
-by `kind`. Mirrors the Next chat body's `AttachmentPayloadSchema`
-(`lib/shared/api-schemas.ts`), except that a signed-in user's file
-goes by id (Q44).
+by `kind`: the browser's `AttachmentPayloadSchema`
+(`apps/web/lib/shared/api-schemas.ts`), except that a signed-in
+user's file goes by id (Q44).
 
 """
 
@@ -1881,11 +1879,10 @@ A run's lifecycle. `queued` (background, not picked up yet) →
 `cancelled`, or `interrupted` (waiting for answers to its open
 interrupts — which a **new** run answers, Q24; an interrupted run
 runs again only when it is answered in place: a sub-agent run's
-question always is, through `answerRun` or the old task respond
-route, Q59). `queued` ends
+question always is, through `answerRun`, Q59). `queued` ends
 when a worker starts executing. A background run waiting on its own
 sub-agent runs is still `running`. Mapping to the internal status
-and `tasks.status`: `RUN_EVENTS.md` § Status.
+and `runs.status`: `RUN_EVENTS.md` § Status.
 
 """
 

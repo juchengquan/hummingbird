@@ -206,8 +206,7 @@ SUPABASE_SERVICE_ROLE_KEY=<see .docker/supabase/dev-keys.txt>
 SUPABASE_JWT_SECRET=<the dev JWT secret>
 ```
 
-Leave the other vars (`AI_GATEWAY_API_KEY`, `TAVILY_API_KEY`,
-`NEXT_PUBLIC_API_BASE_URL`) as they are — local Supabase doesn't affect
+Leave the other vars (`AI_GATEWAY_API_KEY`, `TAVILY_API_KEY`) as they are — local Supabase doesn't affect
 them.
 
 Restart `bun dev` and agent-py so both pick the new env vars up.

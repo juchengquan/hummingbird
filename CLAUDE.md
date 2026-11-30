@@ -204,9 +204,8 @@ names only) — then remove the root file.
   script — so every page renders dynamically, and Next stays a server,
   Q128) and on the response. The policy is a pure builder in
   `lib/server/security/csp.ts` (nonce + `'strict-dynamic'` scripts,
-  `'unsafe-inline'` styles, Supabase https+wss and the
-  `NEXT_PUBLIC_AGENT_PY_URL` / `NEXT_PUBLIC_API_BASE_URL` origins in
-  `connect-src`). Reports go to agent-py's `POST /v1/csp-report`
+  `'unsafe-inline'` styles, the Supabase (https only — nothing subscribes
+  to Realtime) and `NEXT_PUBLIC_AGENT_PY_URL` origins in `connect-src`). Reports go to agent-py's `POST /v1/csp-report`
   (logged as one `{"evt":"csp_violation",…}` line each); with no agent-py
   URL the policy carries no `report-uri` (Q140). Static headers (nosniff,
   Referrer-Policy, Permissions-Policy, X-Frame-Options, production HSTS)
@@ -243,9 +242,10 @@ names only) — then remove the root file.
   off. `true`/`1` refuses anonymous runs and anonymous calls to the
   signed-out endpoints with `401 { code: "auth_required" }`; `/v1/extract`
   is served without its vision pass. Strict values; anything else fails
-  closed. The client maps `auth_required` (also what a tokenless
-  account-bound call gets, Q142) to a "Sign in required" bubble / toast
-  with a Sign in action (`lib/client/auth/auth-required.ts`).
+  closed. The client maps `auth_required` — and any 401 to a call it
+  sent without a token (agent-py answers those `401 auth`, Q142) — to a
+  "Sign in required" bubble / toast with a Sign in action
+  (`lib/client/auth/auth-required.ts`).
 - **Trusted proxy hops** (`TRUSTED_PROXY_HOPS`, default `1`;
   `CLIENT_IP_HEADER`) — how agent-py takes the client IP for its per-IP
   limits: the `X-Forwarded-For` entry that many places from the right
@@ -392,8 +392,8 @@ Frontend → backend communication is centralised in `lib/client/api-client.ts`
 call `apiClient.*` (or read URLs from `apiUrls.*` for libraries like Plate
 that take a URL string) — never `fetch` a backend path directly. Every
 call goes to agent-py (`NEXT_PUBLIC_AGENT_PY_URL`); an account-bound call
-without a session goes tokenless and gets agent-py's `401 auth_required`
-(Q142). The wire shapes are pinned by the spec-first contract
+without a session goes tokenless, and the client reads agent-py's `401`
+as "Sign in required" (Q142). The wire shapes are pinned by the spec-first contract
 (`packages/contract/openapi.yaml` → generated TS types + agent-py's
 Pydantic models; run events in `packages/contract/RUN_EVENTS.md`), by
 `lib/shared/api-schemas.ts`, and by `docs/API.md`.

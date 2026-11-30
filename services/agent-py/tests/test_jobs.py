@@ -49,7 +49,7 @@ def _fake_pool(fetchrow_result: Any = None, execute_result: str = "UPDATE 1") ->
 
 
 def _row(**overrides: Any) -> dict[str, Any]:
-    """A representative task_jobs row, asyncpg.Record-shaped (just a
+    """A representative run_jobs row, asyncpg.Record-shaped (just a
     dict — asyncpg Records support __getitem__ which dicts also do).
     """
     base = {

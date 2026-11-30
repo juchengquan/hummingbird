@@ -262,7 +262,7 @@ def create_app(*, enable_poller: bool = True) -> FastAPI:
         title="Hummingbird Agent Service",
         version=__version__,
         description=(
-            "Phase 1: health + auth endpoints + a read-only task_jobs poll "
+            "Phase 1: health + auth endpoints + a read-only run_jobs poll "
             "loop. See docs/PLAN-agent-api.md for the full phased plan."
         ),
         # /openapi.json is the source of truth for `openapi-typescript`

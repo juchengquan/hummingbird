@@ -81,12 +81,16 @@ Tick boxes as you go; notes inline where the expected result is subtle.
 
 ## 6. Orphaned-run reconciliation
 
-- [ ] Start a task, then **kill the server / close the tab hard** so the
-  run can't finish (simulates a dead function).
-- [ ] Wait > 3 min, then reload / reconnect (or call `POST
-  /api/tasks/sweep`).
-- [ ] The run flips to **`failed`** ("stopped unexpectedly…") rather than
-  sitting `running` forever; a resume stream settles instead of hanging.
+- [ ] Start a task, then **kill agent-py** (the worker) mid-run, and
+  start it again.
+- [ ] Once the job's lease lapses (`JOB_LEASE_SECONDS`, default 120 s)
+  the restarted worker reclaims it and the run goes on; after
+  `max_attempts` it is failed with its task instead. It never sits
+  `running` forever. (Closing the tab does nothing to a background
+  task: it runs on the worker.)
+- [ ] With **no** worker running, a task still `queued` after
+  `TASK_NO_WORKER_TIMEOUT_MINUTES` (default 10) is failed with "No task
+  worker available" (agent-py's reconciler, `runs/reconcile.py`).
 - [ ] A **live** run is **never** falsely failed (event activity keeps it
   fresh) — confirm a genuinely long-but-active run survives.
 
@@ -185,10 +189,10 @@ the wait, and a *fresh* invocation continues.
 - [ ] **Reject + Cancel.** Reject an approval, then immediately Cancel
   before the model speaks again → the run settles `cancelled`; no
   ghost streams continue.
-- [ ] **Abandon a pause.** Leave a run `paused` for > 3 min and call
-  `POST /api/tasks/sweep` (or just verify it's NOT reconciled — paused
-  is intentional, only `queued`/`running` get swept). Confirm the run
-  stays `paused` and is resumable later.
+- [ ] **Abandon a pause.** Leave a run `paused` past the reconciler's
+  timeout and confirm it is NOT reconciled — paused is intentional, only
+  a never-started `queued` run is failed. The run stays `paused` and is
+  resumable later.
 - [ ] **Result lands once.** A run that pauses, resumes, and completes
   should land **one** assistant message in the conversation (the
   client-author guard fires on running→done; the suspend/resume cycle
@@ -202,7 +206,8 @@ the wait, and a *fresh* invocation continues.
 ## 14. Security / RLS
 
 - [ ] As a **second user**, you cannot read or cancel another user's run
-  (`/api/tasks/:id/*` 404s; `run_events` rows aren't visible).
+  (`GET /v1/runs/{id}` and `POST /v1/runs/{id}/cancel` answer 404;
+  `run_events` rows aren't visible).
 
 ## Known limitations (expected — not bugs)
 

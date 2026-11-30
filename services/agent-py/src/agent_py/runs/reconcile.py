@@ -22,7 +22,7 @@ in the update itself, so a worker claiming the job or a cancel landing
 meanwhile wins cleanly. It writes what Next's synthetic result writes —
 `status = 'failed'`, `finished_at`, a `result` entry after the log's last
 — plus the `outcome` (`no_worker`, which users can't write), so reading
-the run needs no log scan. The barrier trigger (`tasks_ended`, 0045)
+the run needs no log scan. The barrier trigger (`runs_ended`, 0045)
 settles a parent waiting on it, and the task no longer counts against
 the 5-task cap (0047).
 

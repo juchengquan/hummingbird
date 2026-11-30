@@ -1,5 +1,5 @@
 """`/v1/ai/command` + `/v1/ai/complete` — the rich-text editor's AI
-(wave 9, Phase 4; Q101-Q105). Mirrors `app/api/ai/command/handler.ts` and
+(wave 9, Phase 4; Q101-Q105). Ported from `app/api/ai/command/handler.ts` and
 `app/api/ai/complete/route.ts`; the streams are `editor_ai.command`'s.
 
 Gates, as the Next routes plus what agent-py's anonymous callers get:

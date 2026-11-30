@@ -405,7 +405,7 @@ async def test_settled_chunk_marks_task_done_no_enqueue() -> None:
 async def test_execute_continue_reaggregates_verification_from_event_log() -> None:
     """A research run that yielded at chunk 1 and settles on a
     `continue` chunk re-aggregates report text + sources from the FULL
-    task_events log in `finalize`, so the terminal result still carries
+    run_events log in `finalize`, so the terminal result still carries
     a verification. Pre-commit-4 the resumed chunk returned None — the
     per-chunk in-memory accumulators only held the resumed chunk's
     slice."""

@@ -1,4 +1,4 @@
-"""`/v1/extract` — multipart text-from-file extraction. Mirrors
+"""`/v1/extract` — multipart text-from-file extraction. Ported from
 `app/api/extract/route.ts`.
 
 Signed in or anonymous (wave 12, Q123/Q134 — `caller.optional_caller_ungated`):
@@ -141,7 +141,7 @@ async def extract(
         Form(description="Force the PDF vision pass on or off; absent → auto."),
     ] = None,
 ) -> models.ExtractionResponse:
-    """Extract text from an uploaded file. Mirrors
+    """Extract text from an uploaded file. Ported from
     `app/api/extract/route.ts` — accepts multipart/form-data with
     a `file` field and returns a structured `ExtractionResponse`
     matching `ExtractionResponseSchema` on the TS side.

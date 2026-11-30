@@ -1,6 +1,6 @@
 """`/v1/tasks/schedules` — schedule CRUD.
 
-Mirrors `app/api/tasks/schedules/route.ts` + `[id]/route.ts`: same
+Ported from `app/api/tasks/schedules/route.ts` + `[id]/route.ts`: same
 request / response shapes (`ScheduleCreateSchema`, `ScheduleUpdateSchema`,
 `rowToSchedule`), same validation (the Zod rules with their first-issue
 message, then `validateScheduleCron`), same statuses and `code`s.
