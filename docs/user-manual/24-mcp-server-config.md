@@ -44,6 +44,12 @@ encrypted with `MCP_ENCRYPTION_KEY` and stored in Postgres.
   cloud-mode server, the encryption key may have been rotated.
 - The MCP server list is per-user, not per-workspace. Move
   workspaces freely - MCP follows the user.
+- Servers that speak **only** the newest MCP revision (2026-07-28) are
+  not supported yet. Discovery fails with a generic "upstream error".
+  Servers on earlier revisions, or ones that accept both (the official
+  SDKs' servers do by default), work. The deploy's agent-py log line
+  `mcp.proxy_failed` shows `upstream_status: 400` with a hint when this
+  is the likely cause.
 
 ## Related
 - [Environment variables](21-environment-variables.md)

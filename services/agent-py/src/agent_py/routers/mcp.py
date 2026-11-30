@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
+import httpx
 import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field
@@ -42,6 +43,35 @@ ANONYMOUS_PER_MINUTE = 120
 _anonymous_limit = AnonymousWindow(
     per_minute=ANONYMOUS_PER_MINUTE, message="Too many MCP requests."
 )
+
+
+# A 400 to our first request is what a server that speaks only MCP
+# 2026-07-28 answers the 1.x SDK's `initialize` (Q174/Q176,
+# docs/RESEARCH-mcp-2026-07-28.md); other causes are possible.
+_MODERN_ONLY_HINT = (
+    "upstream answered 400: it may speak only MCP 2026-07-28, which agent-py's MCP client does not support yet"
+)
+
+
+def _upstream_http_status(exc: BaseException) -> int | None:
+    """The HTTP status of the first `httpx.HTTPStatusError` in `exc`: the
+    SDK raises it inside (nested) task-group ExceptionGroups, and transport
+    code may chain it as a cause. None when there is none."""
+    seen: set[int] = set()
+    stack: list[BaseException] = [exc]
+    while stack:
+        current = stack.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(current, httpx.HTTPStatusError):
+            return current.response.status_code
+        if isinstance(current, BaseExceptionGroup):
+            stack.extend(reversed(current.exceptions))
+        for linked in (current.__cause__, current.__context__):
+            if linked is not None:
+                stack.append(linked)
+    return None
 
 
 def reset_limits() -> None:
@@ -391,12 +421,18 @@ async def mcp_proxy(
             },
         ) from exc
     except Exception as exc:
-        # Never include credentials in error responses.
+        # Never include credentials in error responses. The log names the
+        # upstream HTTP status, so an operator can tell a refusal from an
+        # outage; the body below stays generic.
+        upstream_status = _upstream_http_status(exc)
+        hint = {"hint": _MODERN_ONLY_HINT} if upstream_status == 400 else {}
         logger.warning(
             "mcp.proxy_failed",
             server=server_id,
             action=action,
             error=str(exc),
+            upstream_status=upstream_status,
+            **hint,
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
