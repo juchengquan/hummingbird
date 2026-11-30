@@ -81,6 +81,10 @@ because those names are gone.
 
 ## Recommended follow-ups
 
+Decided in `PLAN-frontend-backend-split.md` Q175–Q176: 1 and 4 are done
+(wave 18); 2 and 3 wait for `PLAN-mcp-sdk-v2.md`, written when the move
+is picked up.
+
 1. **Add `<2` to the pin now** (`mcp>=1.27.2,<2`). This is what the SDK's own release
    notes advise for projects that aren't ready, and it stops an accidental lock upgrade
    from breaking discovery quietly.

@@ -14,8 +14,10 @@ import time
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import jwt
 import pytest
+import structlog
 from fastapi.testclient import TestClient
 
 from agent_py import main as main_module
@@ -387,6 +389,49 @@ def test_mcp_proxy_502_on_upstream_exception(client: TestClient) -> None:
     # Never leak the credential or the upstream error text.
     assert "shh" not in json.dumps(r.json())
     assert "upstream down" not in json.dumps(r.json())
+
+
+def test_mcp_proxy_502_logs_the_upstream_status(client: TestClient) -> None:
+    """The SDK wraps an upstream HTTP error in a task-group ExceptionGroup,
+    so the log's `error` text says nothing useful. The log names the status
+    (and, for a 400, the likely cause: a server that speaks only MCP
+    2026-07-28, Q176); the response body stays generic."""
+    request = httpx.Request("POST", "https://mcp.example.com/mcp")
+    response = httpx.Response(400, request=request, text="supported versions: 2026-07-28")
+    upstream = ExceptionGroup(
+        "unhandled errors in a TaskGroup",
+        [
+            httpx.HTTPStatusError(
+                "Client error '400 Bad Request'", request=request, response=response
+            )
+        ],
+    )
+    with (
+        patch.object(mcp_router, "mcp_discover", new=AsyncMock(side_effect=upstream)),
+        structlog.testing.capture_logs() as logs,
+    ):
+        r = client.post(f"/v1/mcp/{SERVER_ID}/discover", json=_server_body(), headers=_auth())
+    assert r.status_code == 502
+    assert r.json()["code"] == "mcp_upstream_error"
+    assert "2026-07-28" not in json.dumps(r.json())
+    failed = [e for e in logs if e["event"] == "mcp.proxy_failed"]
+    assert len(failed) == 1
+    assert failed[0]["upstream_status"] == 400
+    assert "2026-07-28" in failed[0]["hint"]
+
+
+def test_mcp_proxy_502_without_an_http_status_logs_none(client: TestClient) -> None:
+    with (
+        patch.object(
+            mcp_router, "mcp_discover", new=AsyncMock(side_effect=RuntimeError("upstream down"))
+        ),
+        structlog.testing.capture_logs() as logs,
+    ):
+        r = client.post(f"/v1/mcp/{SERVER_ID}/discover", json=_server_body(), headers=_auth())
+    assert r.status_code == 502
+    failed = [e for e in logs if e["event"] == "mcp.proxy_failed"]
+    assert failed[0]["upstream_status"] is None
+    assert "hint" not in failed[0]
 
 
 # --- cloud-mode URL binding + SSRF ------------------------------------

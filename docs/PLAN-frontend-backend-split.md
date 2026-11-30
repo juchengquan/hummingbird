@@ -1,6 +1,6 @@
 # Plan: Frontend / backend split
 
-Status: **Phases 0–5 shipped (waves 1–16, #294–#316): one backend (agent-py) behind the contract, the Next app a frontend in `apps/web` with its own env, the run tables reshaped. Wave 17 adds the web image (Q171); then `e2e-live` becomes required (Q170) and this plan is done. Phase 6 is a list of possible next steps, each its own plan when picked up (Q173).** Decided in a design interview
+Status: **Phases 0–5 shipped (waves 1–17, #294–#317): one backend (agent-py) behind the contract, the Next app a frontend in `apps/web` with its own env and image, the run tables reshaped. Wave 18 is follow-ups (Q175–Q177); then `e2e-live` becomes required (Q170) and this plan is done. Phase 6 is a list of possible next steps, each its own plan when picked up (Q173).** Decided in a design interview
 on 2026-11-21. Supersedes the open parts of
 [`PLAN-backend-extraction.md`](PLAN-backend-extraction.md), whose Phase 1
 (single `apiClient` + Zod schemas + `docs/API.md`) shipped and is the
@@ -237,6 +237,10 @@ three times. The goals:
 | Q172 | Wave 17's first commit fixes this plan's stale lines: the status line, the backend-switch revisit (the switch is gone, Q122), the wave 17 row |
 | Q173 | Phase 6 stays unscheduled. After wave 17 and Q170 this plan is done; each Phase 6 item (harness trials, a TypeScript backend, the revisits) gets its own plan when the owner picks it up |
 | Q174 | The MCP 2026-07-28 revisit is checked now as research only, beside wave 17: `docs/RESEARCH-mcp-2026-07-28.md`, no code change; a real break becomes its own decision. **Found:** sessions and resumability are tolerated, but 2026-07-28 also drops the `initialize` handshake, so a server that speaks only that revision refuses agent-py (a generic `502 mcp_upstream_error`); 2025-era and dual-era servers work. The `mcp` pin has no `<2` bound |
+| Q175 | `mcp>=1.27.2,<2`: the 1.x API agent-py calls is gone in 2.x, so an accidental lock upgrade can't quietly break MCP discovery. The lock moves only by the specifier |
+| Q176 | The move to `mcp` 2.x (the only way to reach servers that speak only 2026-07-28) gets its own plan, `docs/PLAN-mcp-sdk-v2.md`, when the owner picks it up. Until then: the user manual's MCP page says those servers aren't supported, and `mcp.proxy_failed` logs the upstream HTTP status (a hint on a 400); the response body stays generic |
+| Q177 | `highlight.js` is declared in `apps/web/package.json` (`~11.11.0`, `lowlight`'s range; no package moves): `components/code-highlight.tsx` imports it |
+| Q178 | A one-off cloud routine on 8 Dec reports whether every `e2e-live` run since 28 Nov is green; it changes nothing, the branch protection waits for the owner (Q170) |
 
 ## Run contract (v1)
 
@@ -374,6 +378,7 @@ has shipped behind the existing per-account backend switch.
 | 15 (Phase 5) | the table reshape (Q27) | Wave 14 merged |
 | 16 (Phase 5) | leftovers (Q165–Q169): the contract's wording, the CSP's dead origins, stale docs | Wave 15 merged (#315) |
 | 17 (Phase 5) | the web image (Q171): standalone output, `apps/web/Dockerfile`, a `web` compose service, a CI job | Wave 16 merged (#316) |
+| 18 (Phase 5) | follow-ups (Q175–Q177): the `mcp` pin, the upstream status in the MCP proxy log, `highlight.js` declared | Wave 17 merged (#317) |
 
 Each wave merges into one integration branch and ships as one PR
 against `dev`.
