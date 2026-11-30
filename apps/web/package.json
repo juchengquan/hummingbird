@@ -75,6 +75,7 @@
     "collapsible": "^1.0.1",
     "date-fns": "^4.1.0",
     "docx-preview": "^0.3.7",
+    "highlight.js": "~11.11.0",
     "html-to-image": "^1",
     "html2canvas-pro": "^2.0.2",
     "js-tiktoken": "^1.0.21",
