@@ -93,12 +93,6 @@ export function originOf(raw: string | undefined | null): string | null {
   return url.origin
 }
 
-/** The websocket origin paired with an http(s) origin — Supabase
- *  Realtime connects to `wss://<project>.supabase.co/realtime/v1`. */
-export function websocketOriginOf(origin: string): string {
-  return origin.replace(/^http/, "ws")
-}
-
 /**
  * Third-party video players the Plate media-embed node renders as
  * `<iframe src>` (`components/ui/media-embed-node.tsx` — YouTube goes
@@ -123,16 +117,15 @@ export interface CspPolicyOptions {
   /** `NODE_ENV === "development"` — React needs `eval` for dev-only
    *  error-stack reconstruction. Never set in production. */
   isDev: boolean
-  /** `NEXT_PUBLIC_SUPABASE_URL` — REST/Storage over https, Realtime
-   *  over wss. */
+  /** `NEXT_PUBLIC_SUPABASE_URL` — auth, REST and Storage over https.
+   *  No websocket origin: nothing in the app subscribes to Realtime
+   *  (wave 16, Q166). */
   supabaseUrl?: string
-  /** Remote backends the browser talks to directly:
-   *  `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_AGENT_PY_URL`. Unset /
-   *  invalid entries are skipped,
-   *  and so is the same-origin value (`/` or a `/path` prefix — the
-   *  backend behind the frontend's reverse proxy): it is not an
+  /** `NEXT_PUBLIC_AGENT_PY_URL` — the one backend. Unset / invalid is
+   *  skipped, and so is the same-origin value (`/` or a `/path` prefix —
+   *  agent-py behind the frontend's reverse proxy): it is not an
    *  absolute URL, `originOf` returns null, and `'self'` covers it. */
-  backendUrls?: ReadonlyArray<string | undefined>
+  agentPyUrl?: string
   /** `report-uri` / `Reporting-Endpoints` target (`cspReportUri`).
    *  Absent / null → the policy carries no `report-uri` / `report-to`. */
   reportUri?: string | null
@@ -146,11 +139,9 @@ function unique(values: string[]): string[] {
 export function buildCspDirectives(opts: CspPolicyOptions): Array<[string, string[]]> {
   const connect = ["'self'"]
   const supabase = originOf(opts.supabaseUrl)
-  if (supabase) connect.push(supabase, websocketOriginOf(supabase))
-  for (const raw of opts.backendUrls ?? []) {
-    const o = originOf(raw)
-    if (o) connect.push(o)
-  }
+  if (supabase) connect.push(supabase)
+  const agentPy = originOf(opts.agentPyUrl)
+  if (agentPy) connect.push(agentPy)
   connect.push(...FIXED_CONNECT_ORIGINS)
   // data:/blob: — the editor's export flow does `fetch(canvas.toDataURL())`
   // and several viewers re-read object URLs they minted themselves.
@@ -216,7 +207,7 @@ export function reportingEndpointsHeader(reportUri: string): string {
  *  tests pass a literal. */
 export type CspEnv = Partial<
   Record<
-    "NODE_ENV" | "NEXT_PUBLIC_SUPABASE_URL" | "NEXT_PUBLIC_API_BASE_URL" | "NEXT_PUBLIC_AGENT_PY_URL",
+    "NODE_ENV" | "NEXT_PUBLIC_SUPABASE_URL" | "NEXT_PUBLIC_AGENT_PY_URL",
     string | undefined
   >
 >
@@ -227,7 +218,7 @@ export function cspOptionsFromEnv(nonce: string, env: CspEnv): CspPolicyOptions 
     nonce,
     isDev: env.NODE_ENV === "development",
     supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
-    backendUrls: [env.NEXT_PUBLIC_API_BASE_URL, env.NEXT_PUBLIC_AGENT_PY_URL],
+    agentPyUrl: env.NEXT_PUBLIC_AGENT_PY_URL,
     reportUri: cspReportUri(env.NEXT_PUBLIC_AGENT_PY_URL),
   }
 }

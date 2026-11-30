@@ -1,6 +1,6 @@
 # Hummingbird - User Manual
 
-> Generated TOC. Last inventory: 2026-11-28. Run `bun run docs:user-manual:build` to refresh.
+> Generated TOC. Last inventory: 2026-11-30. Run `bun run docs:user-manual:build` to refresh.
 
 ## Part 1 - Using Hummingbird
 
@@ -118,7 +118,6 @@
 | `MINIMAX_IMAGE_RATE_LIMIT_PER_MINUTE` | no | [21-environment-variables.md](21-environment-variables.md) |
 | `MODELS_CONFIG_PATH` | yes | [21-environment-variables.md](21-environment-variables.md) |
 | `NEXT_PUBLIC_AGENT_PY_URL` | yes | [21-environment-variables.md](21-environment-variables.md) |
-| `NEXT_PUBLIC_API_BASE_URL` | yes | [21-environment-variables.md](21-environment-variables.md) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | [21-environment-variables.md](21-environment-variables.md) |
 | `NEXT_PUBLIC_SUPABASE_URL` | yes | [21-environment-variables.md](21-environment-variables.md) |
 | `OLLAMA_API_KEY` | yes | [21-environment-variables.md](21-environment-variables.md) |

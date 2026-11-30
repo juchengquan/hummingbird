@@ -13,7 +13,6 @@ import {
   originOf,
   parseCspMode,
   reportingEndpointsHeader,
-  websocketOriginOf,
 } from "./csp"
 
 function directives(policy: string): Map<string, string[]> {
@@ -64,7 +63,7 @@ describe("generateNonce", () => {
   })
 })
 
-describe("originOf / websocketOriginOf", () => {
+describe("originOf", () => {
   test("reduces http(s) URLs to their origin", () => {
     expect(originOf("https://abc.supabase.co/rest/v1?x=1")).toBe("https://abc.supabase.co")
     expect(originOf(" http://localhost:8000/ ")).toBe("http://localhost:8000")
@@ -80,11 +79,6 @@ describe("originOf / websocketOriginOf", () => {
     expect(originOf("https://a.com; script-src *")).toBeNull()
     // …and a path/query carrying one is cut off at the origin.
     expect(originOf("https://a.com/x;script-src%20*")).toBe("https://a.com")
-  })
-
-  test("maps https→wss and http→ws", () => {
-    expect(websocketOriginOf("https://abc.supabase.co")).toBe("wss://abc.supabase.co")
-    expect(websocketOriginOf("http://127.0.0.1:54321")).toBe("ws://127.0.0.1:54321")
   })
 })
 
@@ -132,23 +126,40 @@ describe("buildCsp", () => {
     expect(script).toContain("'unsafe-eval'")
   })
 
-  test("connect-src adds Supabase over https + wss and each remote backend origin", () => {
+  test("connect-src adds the Supabase and agent-py origins", () => {
     const d = directives(
       buildCsp({
         nonce: NONCE,
         isDev: false,
         supabaseUrl: "https://abc.supabase.co",
-        backendUrls: ["https://api.example.com/v1", undefined, "http://localhost:8000", "garbage"],
+        agentPyUrl: "https://api.example.com/v1",
       }),
     )
     const connect = d.get("connect-src")!
     expect(connect[0]).toBe("'self'")
     expect(connect).toContain("https://abc.supabase.co")
-    expect(connect).toContain("wss://abc.supabase.co")
     expect(connect).toContain("https://api.example.com")
-    expect(connect).toContain("http://localhost:8000")
-    expect(connect).not.toContain("garbage")
     expect(connect).toContain("https://react-tweet.vercel.app")
+  })
+
+  test("an invalid agent-py URL adds no source", () => {
+    const baseline = directives(buildCsp({ nonce: NONCE, isDev: false })).get("connect-src")!
+    for (const agentPyUrl of [undefined, "", "garbage", "ftp://example.com"]) {
+      const connect = directives(buildCsp({ nonce: NONCE, isDev: false, agentPyUrl })).get(
+        "connect-src",
+      )!
+      expect(connect).toEqual(baseline)
+    }
+  })
+
+  test("Supabase is allowed over https only: nothing in the app opens a websocket (Q166)", () => {
+    for (const supabaseUrl of ["https://abc.supabase.co", "http://127.0.0.1:54321"]) {
+      const connect = directives(buildCsp({ nonce: NONCE, isDev: false, supabaseUrl })).get(
+        "connect-src",
+      )!
+      expect(connect).toContain(new URL(supabaseUrl).origin)
+      expect(connect.filter((s) => /^wss?:/.test(s))).toEqual([])
+    }
   })
 
   test("connect-src without Supabase/backends is just self + fixed origins", () => {
@@ -157,17 +168,15 @@ describe("buildCsp", () => {
   })
 
   test("a same-origin backend (`/`, `/backend`) adds no source — 'self' covers it", () => {
-    const sameOrigin = directives(
-      buildCsp({
-        nonce: NONCE,
-        isDev: false,
-        backendUrls: ["/", " / ", "/backend/", "//"],
-      }),
-    ).get("connect-src")!
     const baseline = directives(buildCsp({ nonce: NONCE, isDev: false })).get("connect-src")!
-    expect(sameOrigin).toEqual(baseline)
-    // Never a bare path or empty token, which would be an invalid source.
-    expect(sameOrigin.every((s) => s.length > 0 && !s.startsWith("/"))).toBe(true)
+    for (const agentPyUrl of ["/", " / ", "/backend/", "//"]) {
+      const sameOrigin = directives(buildCsp({ nonce: NONCE, isDev: false, agentPyUrl })).get(
+        "connect-src",
+      )!
+      expect(sameOrigin).toEqual(baseline)
+      // Never a bare path or empty token, which would be an invalid source.
+      expect(sameOrigin.every((s) => s.length > 0 && !s.startsWith("/"))).toBe(true)
+    }
   })
 
   test("same-origin env value flows through cspOptionsFromEnv without an extra origin", () => {
@@ -187,7 +196,8 @@ describe("buildCsp", () => {
       buildCsp({
         nonce: NONCE,
         isDev: false,
-        backendUrls: ["https://api.example.com", "https://api.example.com/other"],
+        supabaseUrl: "https://api.example.com",
+        agentPyUrl: "https://api.example.com/other",
       }),
     ).get("connect-src")!
     expect(connect.filter((s) => s === "https://api.example.com")).toHaveLength(1)
@@ -218,17 +228,22 @@ describe("cspOptionsFromEnv", () => {
     const opts = cspOptionsFromEnv(NONCE, {
       NODE_ENV: "production",
       NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co",
-      NEXT_PUBLIC_API_BASE_URL: "https://api.example.com",
       NEXT_PUBLIC_AGENT_PY_URL: "http://localhost:8000",
     })
     expect(opts).toEqual({
       nonce: NONCE,
       isDev: false,
       supabaseUrl: "https://abc.supabase.co",
-      backendUrls: ["https://api.example.com", "http://localhost:8000"],
+      agentPyUrl: "http://localhost:8000",
       reportUri: "http://localhost:8000/v1/csp-report",
     })
     expect(cspOptionsFromEnv(NONCE, { NODE_ENV: "development" }).isDev).toBe(true)
+  })
+
+  test("agent-py is the one backend origin: NEXT_PUBLIC_API_BASE_URL is not read (Q166)", () => {
+    const env = { NEXT_PUBLIC_API_BASE_URL: "https://api.example.com" } as Record<string, string>
+    const policy = buildCsp(cspOptionsFromEnv(NONCE, env))
+    expect(policy).not.toContain("api.example.com")
   })
 
   test("no agent-py configured → no report target, and the policy names none", () => {

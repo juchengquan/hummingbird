@@ -37,7 +37,7 @@ style-src 'self' 'unsafe-inline';
 img-src 'self' data: blob: https:;
 media-src 'self' data: blob: https:;
 font-src 'self' data:;
-connect-src 'self' https://<project>.supabase.co wss://<project>.supabase.co https://react-tweet.vercel.app data: blob:;
+connect-src 'self' https://<project>.supabase.co https://react-tweet.vercel.app data: blob:;
 worker-src 'self' blob:;
 frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://www.dailymotion.com https://coub.com https://player.youku.com;
 object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
@@ -77,11 +77,10 @@ Why each non-obvious source is there:
   open-ended host set: generated images, Supabase signed URLs, markdown
   images in model output, favicons, YouTube and tweet thumbnails, and
   editor media nodes. Pinning that list would break real content.
-- **`connect-src`.** Same origin, plus Supabase (https for REST/Storage,
-  wss for Realtime — still allowed, though nothing subscribes since 0052
-  took `task_events` out of the publication), plus the
-  `NEXT_PUBLIC_API_BASE_URL` /
-  `NEXT_PUBLIC_AGENT_PY_URL` origins when set, plus react-tweet's API. `data:` / `blob:` cover the editor's
+- **`connect-src`.** Same origin, plus Supabase over https (auth,
+  REST, Storage; no `wss`: nothing in the app subscribes to Realtime),
+  plus the `NEXT_PUBLIC_AGENT_PY_URL` origin when it is absolute (`/`
+  is covered by `'self'`), plus react-tweet's API. `data:` / `blob:` cover the editor's
   export (`fetch(canvas.toDataURL())`) and viewers that re-read object
   URLs they created. MCP servers are reached through agent-py's
   `/v1/mcp/*`, never directly from the browser.

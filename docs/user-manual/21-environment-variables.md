@@ -28,7 +28,6 @@ in `apps/web/.env`; every Agent service table in
 | Variable | Effect |
 |---|---|
 | `NEXT_PUBLIC_AGENT_PY_URL` | Base URL of the agent service. **Required**: without it the app builds but shows a full-page "This deploy has no backend configured" screen (see [Troubleshooting](26-troubleshooting.md)). Use an absolute URL (`http://localhost:8000`) for a separate origin, or `/` when a reverse proxy serves the agent service on the app's own origin (local dev: `docker compose up proxy agent-py`, then open `http://localhost:8080`). Browsers send CSP violation reports to its `/v1/csp-report`. |
-| `NEXT_PUBLIC_API_BASE_URL` | Optional. An extra backend origin the browser may call (added to the CSP's `connect-src`). |
 | `NEXT_PUBLIC_SUPABASE_URL` | Browser client target. Optional: without Supabase the app runs anonymously on `localStorage`. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser client auth. |
 | `CSP_MODE` | Content-Security-Policy mode: `report-only` (default — violations are reported, nothing blocked), `enforce` (violations blocked), or `off` (no CSP header). See `docs/SECURITY.md` before switching to `enforce`. |

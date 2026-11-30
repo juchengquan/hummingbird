@@ -204,9 +204,8 @@ names only) — then remove the root file.
   script — so every page renders dynamically, and Next stays a server,
   Q128) and on the response. The policy is a pure builder in
   `lib/server/security/csp.ts` (nonce + `'strict-dynamic'` scripts,
-  `'unsafe-inline'` styles, Supabase https+wss and the
-  `NEXT_PUBLIC_AGENT_PY_URL` / `NEXT_PUBLIC_API_BASE_URL` origins in
-  `connect-src`). Reports go to agent-py's `POST /v1/csp-report`
+  `'unsafe-inline'` styles, the Supabase (https only — nothing subscribes
+  to Realtime) and `NEXT_PUBLIC_AGENT_PY_URL` origins in `connect-src`). Reports go to agent-py's `POST /v1/csp-report`
   (logged as one `{"evt":"csp_violation",…}` line each); with no agent-py
   URL the policy carries no `report-uri` (Q140). Static headers (nosniff,
   Referrer-Policy, Permissions-Policy, X-Frame-Options, production HSTS)

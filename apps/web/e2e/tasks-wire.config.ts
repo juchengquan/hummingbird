@@ -56,7 +56,6 @@ export default defineConfig({
         NEXT_PUBLIC_SUPABASE_URL: WIRE_ORIGIN,
         NEXT_PUBLIC_SUPABASE_ANON_KEY: "e2e-anon",
         NEXT_PUBLIC_AGENT_PY_URL: WIRE_ORIGIN,
-        NEXT_PUBLIC_API_BASE_URL: "",
         NEXT_PUBLIC_E2E_TASKS_FAKE: "",
         NEXT_TELEMETRY_DISABLED: "1",
       },
