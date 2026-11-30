@@ -39,6 +39,8 @@ bun run test:e2e:live  # the real stack: Supabase containers, agent-py worker, N
 # Agent service (Python — the one backend; the app needs it running)
 docker compose up agent-py            # run service in container
 docker compose up proxy agent-py      # + Caddy on :8080, same origin (NEXT_PUBLIC_AGENT_PY_URL=/; README "Same-origin backend")
+WEB_UPSTREAM=web:3000 docker compose up --build proxy web agent-py   # the web image too (apps/web/Dockerfile, standalone; NEXT_PUBLIC_* are build args)
+bash scripts/web-image-smoke.sh       # build + run those three and check them through the proxy (CI job `web-image`)
 bun run codegen:agent-types           # regen lib/shared/agent-py-types.generated.ts
 bun run codegen:agent-types:check     # CI mode — fail if drifted
 bun run test:db                       # agent-py suite on a throwaway Postgres with every migration (needs Docker; mirrors the agent-py-db CI job) — run it for any change to SQL, migrations, the executor or runs

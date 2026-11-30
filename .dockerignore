@@ -1,6 +1,7 @@
 # Applies to every image built with the REPO ROOT as context
 # (services/agent-py/Dockerfile,
-# docker/runcode-python.Dockerfile).
+# docker/runcode-python.Dockerfile) — except the web image, whose
+# Dockerfile has its own ignore file beside it.
 
 # Secrets — never send env files or local credentials to the daemon.
 **/.env
@@ -11,7 +12,9 @@
 # Dependencies — images install their own from the lockfiles.
 **/node_modules
 
-# The Next app (wave 14) — no image built from the root ships it.
+# The Next app (wave 14). The web image (apps/web/Dockerfile) uses its own
+# allowlist, apps/web/Dockerfile.dockerignore, so this file never applies
+# to it.
 apps
 
 # Build output / caches.

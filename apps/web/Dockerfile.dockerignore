@@ -1,0 +1,24 @@
+# The web image's build context (apps/web/Dockerfile; BuildKit reads this
+# file instead of the root .dockerignore for that Dockerfile). An allowlist:
+# only what the build needs is sent, so env files, credentials and the rest
+# of the repo never reach the daemon.
+*
+!package.json
+!bun.lock
+!bunfig.toml
+!tsconfig.json
+!config
+!apps/web
+
+# Inside the app: no env files, dependencies, build output or test state.
+**/.env
+**/.env.*
+!apps/web/.env.example
+**/node_modules
+apps/web/.next
+apps/web/.next-*
+apps/web/test-results
+apps/web/playwright-report
+apps/web/tsconfig.tsbuildinfo
+apps/web/next-env.d.ts
+**/.DS_Store

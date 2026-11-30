@@ -2,7 +2,7 @@
 /**
  * Next's code reads no server secret (PLAN-frontend-backend-split Q133 /
  * Q143): every `process.env` read in the Next app names `CSP_MODE`,
- * `NODE_ENV`, `NEXT_RUNTIME`, `NEXT_DIST_DIR` or a `NEXT_PUBLIC_*`
+ * `NODE_ENV`, `NEXT_RUNTIME`, `NEXT_DIST_DIR`, `NEXT_OUTPUT` (the web image's standalone build) or a `NEXT_PUBLIC_*`
  * variable. Everything else (model keys, the service-role key,
  * `MCP_ENCRYPTION_KEY`, `CODE_SANDBOX_*`, …) belongs to agent-py.
  *
@@ -24,7 +24,7 @@ import { join, relative, sep } from "node:path"
 
 import ts from "typescript"
 
-export const ALLOWED_ENV_NAMES: readonly string[] = ["CSP_MODE", "NODE_ENV", "NEXT_RUNTIME", "NEXT_DIST_DIR"]
+export const ALLOWED_ENV_NAMES: readonly string[] = ["CSP_MODE", "NODE_ENV", "NEXT_RUNTIME", "NEXT_DIST_DIR", "NEXT_OUTPUT"]
 
 /** Next's own code: what `next build` compiles into the server or the client. */
 export const NEXT_TARGETS: readonly string[] = [
@@ -131,7 +131,7 @@ if (import.meta.main) {
   const root = join(import.meta.dir, "..")
   const violations = checkNextEnv(root)
   if (violations.length > 0) {
-    console.error("Next's code may only read CSP_MODE, NODE_ENV, NEXT_RUNTIME, NEXT_DIST_DIR and NEXT_PUBLIC_*:")
+    console.error("Next's code may only read CSP_MODE, NODE_ENV, NEXT_RUNTIME, NEXT_DIST_DIR, NEXT_OUTPUT and NEXT_PUBLIC_*:")
     for (const v of violations) console.error(`  ${v.file}:${v.line}  ${describe(v)}`)
     process.exit(1)
   }
