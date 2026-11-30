@@ -1,6 +1,6 @@
 # Plan: Frontend / backend split
 
-Status: **Waves 1–13 shipped (#294–#313): Phases 0–4, chat and the tasks panel on runs, every catalog model on agent-py, and "agent-py (runs)" the default with the switch synced on the account (the Gateway and OpenRouter routes unverified live). Phase 5 (removal, Q121–Q158) runs as waves 12–15: wave 12 closed the last gaps without removing anything (#312); wave 13 removed Next's API routes, agent-ts and the switch (#313); wave 14 moves the Next app into `apps/web` and splits `.env` (Q150–Q158).** Decided in a design interview
+Status: **Phases 0–5 shipped (waves 1–16, #294–#316): one backend (agent-py) behind the contract, the Next app a frontend in `apps/web` with its own env, the run tables reshaped. Wave 17 adds the web image (Q171); then `e2e-live` becomes required (Q170) and this plan is done. Phase 6 is a list of possible next steps, each its own plan when picked up (Q173).** Decided in a design interview
 on 2026-11-21. Supersedes the open parts of
 [`PLAN-backend-extraction.md`](PLAN-backend-extraction.md), whose Phase 1
 (single `apiClient` + Zod schemas + `docs/API.md`) shipped and is the
@@ -232,6 +232,11 @@ three times. The goals:
 | Q167 | The contract's descriptions say what each endpoint does, not which deleted route it mirrors; no shape changes, version 0.8.0 → 0.8.1, generated outputs regenerated |
 | Q168 | Gates as usual except the real-model smoke (no run, database or model path changes) |
 | Q169 | Out of wave 16, each its own decision afterwards: Q157's web Dockerfile, Q97's required e2e-live check (around 8 Dec), Phase 6 and the revisits |
+| Q170 | Q97 stands: on or after 8 Dec, if every `e2e-live` run since 28 Nov is green, the owner is asked once, then `e2e-live` joins `dev`'s required checks. Nothing changes before |
+| Q171 | Wave 17 is Q157's web deploy setup, one PR: `output: "standalone"`, `apps/web/Dockerfile` (repo-root context, like agent-py's), a `web` compose service behind the Caddy `proxy`, and a CI job that builds the image and runs it. `NEXT_PUBLIC_*` are baked at build (build args); `/` for the agent-py URL is what lets one image serve every environment. `CSP_MODE` stays runtime. README "Same-origin backend" gains the container path |
+| Q172 | Wave 17's first commit fixes this plan's stale lines: the status line, the backend-switch revisit (the switch is gone, Q122), the wave 17 row |
+| Q173 | Phase 6 stays unscheduled. After wave 17 and Q170 this plan is done; each Phase 6 item (harness trials, a TypeScript backend, the revisits) gets its own plan when the owner picks it up |
+| Q174 | The MCP 2026-07-28 revisit is checked now as research only, beside wave 17: `docs/RESEARCH-mcp-2026-07-28.md`, no code change; a real break becomes its own decision |
 
 ## Run contract (v1)
 
@@ -368,6 +373,7 @@ has shipped behind the existing per-account backend switch.
 | 14 (Phase 5) | the Next app into `apps/web` + the `.env` split (Q150–Q158), one sequential build | Wave 13 merged (#313) |
 | 15 (Phase 5) | the table reshape (Q27) | Wave 14 merged |
 | 16 (Phase 5) | leftovers (Q165–Q169): the contract's wording, the CSP's dead origins, stale docs | Wave 15 merged (#315) |
+| 17 (Phase 5) | the web image (Q171): standalone output, `apps/web/Dockerfile`, a `web` compose service, a CI job | Wave 16 merged (#316) |
 
 Each wave merges into one integration branch and ships as one PR
 against `dev`.
@@ -457,7 +463,6 @@ Read from the code at #302; the first twelve were also checked by hand.
 - **Same origin** vs a separate API origin (Q21).
 - **A2A** at the backend edge (Q14).
 - **A static frontend** (Q128): a static export with a hash-based CSP instead of the per-request nonce, so the frontend needs no server.
-- **The backend switch** is per browser (Q33); make it a synced account setting. *(wave 11, Q111)*
 - **MCP 2026-07-28** dropped sessions and SSE resumability — check
   agent-py's MCP client (`mcp_client.py`, `runs/local_mcp.py`) against it.
 
