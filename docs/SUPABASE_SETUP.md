@@ -59,8 +59,9 @@ this tab open — the next steps use it.
 
 ## Step 2 — Run the schema migrations
 
-Three SQL files live in the repo under `supabase/migrations/`. Run
-them in numerical order via the **SQL Editor** in the Supabase
+The SQL lives in the repo under `supabase/migrations/`, one numbered
+file per change (`0001_schema.sql` … `0052_runs_rename.sql`). Run
+every file in numerical order via the **SQL Editor** in the Supabase
 dashboard (left sidebar → **SQL Editor** → **New query**).
 
 For each file, paste the entire contents, click **Run**, confirm no
@@ -436,12 +437,13 @@ re-adding `artifacts_kind_check`), so:
   `supabase migration repair --status applied 0033`.
 
 After running all of them, sanity-check from the **Table Editor**:
-twenty-one tables should be listed (`profiles`, `workspaces`,
+twenty-six tables should be listed (`profiles`, `workspaces`,
 `conversations`, `messages`, `files`, `resources`, `conversation_files`,
-`artifacts`, `notes`, `prompts`, `shares`, `mcp_servers`,
+`artifacts`, `notes`, `documents`, `prompts`, `shares`, `mcp_servers`,
 `mcp_resources`, `mcp_resource_bindings`, `conversation_mcp_resources`,
-`url_bookmarks`, `conversation_url_bookmarks`, `runs`, `run_events`,
-`run_jobs`, `project_tasks`), each showing
+`url_bookmarks`, `conversation_url_bookmarks`, `file_sections`,
+`agents`, `user_memories`, `runs`, `run_events`, `run_jobs`,
+`task_schedules`, `project_tasks`), each showing
 the RLS shield icon indicating policies are active. The **Storage**
 sidebar should show a `user-files` private bucket with the four
 policies attached.
@@ -666,11 +668,13 @@ they want.
 
 ## Re-running against an existing project
 
-The three migration files describe the schema's **final shape** — they
-are not incremental. To run them against a project that already has
-tables from an older version of this codebase, you have to **reset the
-public schema first** (otherwise `create table` collides). In the SQL
-Editor:
+The migrations are incremental: a project that already ran some of
+them runs only the newer files, in order (the Supabase CLI's `supabase
+db push` tracks which have run); the entries above note which files
+are idempotent. To start over instead — a project whose schema
+came from an older version of this codebase, before the numbered
+files — **reset the public schema first** (otherwise `create table`
+collides). In the SQL Editor:
 
 ```sql
 drop schema public cascade;
@@ -679,14 +683,10 @@ grant usage on schema public to anon, authenticated;
 grant all on schema public to postgres, service_role;
 ```
 
-Then run `0001_schema.sql` → `0002_rls_policies.sql` → `0003_storage.sql`
-in order. The Storage bucket and its policies survive the schema drop
-(they live in the `storage` schema), so `0003_storage.sql` uses
+Then run every file from `0001_schema.sql` in order. The Storage
+bucket and its policies survive the schema drop (they live in the
+`storage` schema), so `0003_storage.sql` uses
 `on conflict do nothing` and `create policy` may error with "already
 exists" — drop the four `user-files: own folder ...` policies from
 the **Storage → Policies** UI before re-running if you hit that.
 
-This is a deliberate trade-off: the consolidated schema is much easier
-to read and modify, but the cost is that re-applying it requires a
-reset. For a pre-launch / solo-dev project this is fine; for shared
-environments, freeze the schema before migrating new collaborators.
