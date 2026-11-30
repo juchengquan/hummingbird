@@ -4,7 +4,7 @@ Mirror of `lib/shared/agent/emitter.ts`. The runner calls
 `emitter.status(...)` / `emitter.start_step()` / `emitter.token(...)` /
 etc.; the emitter stamps the next `seq`, the current `step`, and
 the timestamp, then hands the event to a sink callback (typically
-"persist into task_events + optionally fan out to a Realtime stream").
+"persist into run_events + optionally fan out to a Realtime stream").
 
 Two invariants the consumer can rely on:
 

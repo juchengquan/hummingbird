@@ -1,4 +1,4 @@
-"""RunStore — Supabase Postgres writes for tasks + task_events.
+"""RunStore — Supabase Postgres writes for runs + run_events.
 
 Python mirror of `lib/server/agent/store.ts`. All writes are
 `user_id`-scoped on top of the own-your-rows RLS (defence in depth).

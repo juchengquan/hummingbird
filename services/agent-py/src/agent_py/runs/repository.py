@@ -529,7 +529,7 @@ class InMemoryRunRepository:
                 goal=(spec.goal or "")[:2000],
                 max_steps=spec.max_steps,
                 step=0,
-                # 0047's `tasks_identity` trigger.
+                # 0047's `runs_identity` trigger.
                 root_run_id=_root_of(prev_record, spec.run_id),
                 research=(prev_record is not None and prev_record.research)
                 or config.get("mode") == "research",
