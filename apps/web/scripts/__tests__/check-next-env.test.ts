@@ -8,8 +8,8 @@ import { checkNextEnv, findEnvViolations, isAllowedEnvName } from "../check-next
 const ROOT = join(import.meta.dir, "..", "..")
 
 describe("isAllowedEnvName", () => {
-  test("allows the four named variables and every NEXT_PUBLIC_*", () => {
-    for (const name of ["CSP_MODE", "NODE_ENV", "NEXT_RUNTIME", "NEXT_DIST_DIR", "NEXT_PUBLIC_AGENT_PY_URL"]) {
+  test("allows the five named variables and every NEXT_PUBLIC_*", () => {
+    for (const name of ["CSP_MODE", "NODE_ENV", "NEXT_RUNTIME", "NEXT_DIST_DIR", "NEXT_OUTPUT", "NEXT_PUBLIC_AGENT_PY_URL"]) {
       expect(isAllowedEnvName(name)).toBe(true)
     }
   })

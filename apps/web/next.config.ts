@@ -39,6 +39,10 @@ const nextConfig: NextConfig = {
   // so it never clobbers a normal build. tsconfig.json already lists
   // `.next-e2e/types`, so that build leaves it untouched.
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  // The web image (apps/web/Dockerfile, Q171) builds with
+  // NEXT_OUTPUT=standalone: a self-contained server, run with Node. Local
+  // builds keep the default output, so `bun run start` stays `next start`.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // Always defined, so the bundler inlines it and folds the e2e-only fake
   // tasks interface out of every build that doesn't set it to "1"
   // (components/agent/tasks/use-tasks-value.ts; scripts/audit-bundle.sh

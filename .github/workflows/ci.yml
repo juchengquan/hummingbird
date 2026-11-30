@@ -335,3 +335,19 @@ jobs:
             apps/web/test-results/e2e/
             apps/web/test-results/e2e-wire/
           retention-days: 7
+
+  # The web image the way a deployment runs it (wave 17, Q171 of
+  # docs/PLAN-frontend-backend-split.md): builds apps/web/Dockerfile and
+  # agent-py's image, starts `proxy web agent-py` with compose and checks
+  # the page, its CSP, static assets, the sandbox frame and agent-py
+  # through the one origin (scripts/web-image-smoke.sh). agent-py gets an
+  # empty env file. Not a required check.
+  web-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run the web image behind the proxy
+        run: bash scripts/web-image-smoke.sh

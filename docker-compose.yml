@@ -18,6 +18,15 @@
 # The proxy sends /v1/*, /healthz and /readyz to agent-py and everything
 # else to the Next dev server (.docker/proxy/Caddyfile).
 #
+# The whole app in containers (wave 17, Q171) — the web image instead of
+# `bun dev`, the way a deployment runs it:
+#   WEB_UPSTREAM=web:3000 docker compose up --build proxy web agent-py
+#   # open http://localhost:8080
+# `web` is in the `web` profile, so a plain `docker compose up` never
+# builds it; naming it starts it. Its NEXT_PUBLIC_* are build args (baked
+# into the image); NEXT_PUBLIC_AGENT_PY_URL defaults to `/`.
+# `bash scripts/web-image-smoke.sh` runs this and checks it (CI `web-image`).
+#
 # Phase 0 ship: just the agent service. Phase 1+ may add the Supabase local
 # stack here too (Supabase CLI already supports compose); for now the
 # agent talks to whatever Supabase project services/agent-py/.env points at.
@@ -35,8 +44,9 @@ services:
     env_file:
       # agent-py's own settings (services/agent-py/.env.example; the web app
       # has apps/web/.env, wave 14). SUPABASE_JWT_SECRET is the only
-      # required value.
-      - services/agent-py/.env
+      # required value. AGENT_PY_COMPOSE_ENV_FILE names another file (the
+      # web-image smoke passes an empty one, so no developer key reaches it).
+      - ${AGENT_PY_COMPOSE_ENV_FILE:-services/agent-py/.env}
     environment:
       # Client IP for the per-IP rate limits (rate_limit.py). Behind the
       # `proxy` service there is exactly one trusted hop: Caddy discards
@@ -65,9 +75,33 @@ services:
       - "${PROXY_PORT:-8080}:8080"
     volumes:
       - ./.docker/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+    environment:
+      # Where everything that isn't agent-py goes: `bun dev` on the host
+      # (default), or `web:3000` for the web container.
+      WEB_UPSTREAM: ${WEB_UPSTREAM:-host.docker.internal:3000}
     extra_hosts:
       # Docker Desktop resolves host.docker.internal itself; on Linux this
       # maps it to the host so Caddy can reach `bun dev` on port 3000.
       - "host.docker.internal:host-gateway"
     depends_on:
       - agent-py
+
+  web:
+    # The frontend image (apps/web/Dockerfile): Next's standalone server.
+    # Not published on a host port: reach it through `proxy` (one origin,
+    # so the baked `/` agent-py URL works). Start it with WEB_UPSTREAM=web:3000
+    # (see header).
+    profiles: ["web"]
+    build:
+      # Repo root, like agent-py: the app bundles config/models.json. The
+      # Dockerfile's own .dockerignore (beside it) filters the context.
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_AGENT_PY_URL: ${WEB_AGENT_PY_URL:-/}
+        NEXT_PUBLIC_SUPABASE_URL: ${WEB_SUPABASE_URL:-}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${WEB_SUPABASE_ANON_KEY:-}
+    image: hummingbird/web:dev
+    environment:
+      # Read at run time (proxy.ts): report-only | enforce | off.
+      CSP_MODE: ${CSP_MODE:-report-only}
