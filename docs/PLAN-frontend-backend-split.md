@@ -227,6 +227,11 @@ three times. The goals:
 | Q162 | Clean cutover, no compatibility views: stop agent-py, migrate, start the new agent-py (the existing "no older agent-py running" rule). Nothing else reads the tables since wave 13; rows carry over untouched |
 | Q163 | One migration, `0052_runs_rename.sql`: rename every table / column / index / constraint / policy / trigger; drop and recreate every function that names the old tables (renamed where Q161 says, grants re-applied); drop `profiles.chat_backend` and the realtime entry; earlier migrations untouched. Proven by a red-first catalog test (no old table or column name left in `public` / `private`, function bodies included) and an upgrade test (a populated 0051 database — chat run, paused task with a child, queued job, events — migrated, then read back through agent-py's store and runs API). Supabase types regenerated; `e2e-live`'s fakes, routes and smoke follow **Built:** renamed functions are `ALTER FUNCTION … RENAME`d first, then replaced, so grants and settings carry over without re-granting. The replaced bodies are 0051's own (`pg_get_functiondef` of a database at 0051) with names changed in code only, strings and comments untouched. The upgrade test runs as `bun run test:db:upgrade` (`TEST_DB_LAST_MIGRATION=0051` in `scripts/test-db.sh`, the rest listed in `AGENT_PY_TEST_DB_PENDING`; skipped under plain `test:db`) and as its own step of the `agent-py-db` CI job. The tests that undid and re-applied 0045–0048 by hand (`test_migration_0045_pg.py` whole; the upgrade tests of 0046–0048) are retired: their migration files name the old tables. Their rules on a migrated database stay tested. Supabase types edited by hand as in earlier waves (no Supabase CLI here) |
 | Q164 | One sequential build: the catalog and upgrade tests red → the migration → agent-py until `test:db` passes → `e2e-live` and generated types → docs (CLAUDE.md's task-table passage, the Supabase docs). Usual gates, plus: the contract and generated API types don't change, and the real-model smoke passes on the head |
+| Q165 | Wave 16 clears what waves 13–15 left pointing at removed things, one wave, one PR: the contract's "Mirrors `app/api/…`" descriptions and `tasks.status` (and agent-py's route docstrings that say the same), the CSP's dead origins, and stale docs (`VERIFY-agent-tasks.md`'s `/api/tasks`, `SUPABASE_SETUP.md`'s table count and "three SQL files", CLAUDE.md's tokenless `auth_required`, the MCP revisit's `lib/server/mcp/`) |
+| Q166 | The CSP drops Supabase `wss` (no Realtime subscriber since wave 13; 0052 left the publication empty of run tables) and `NEXT_PUBLIC_API_BASE_URL` (read by nothing but the CSP builder) — from `csp.ts`, `apps/web/.env.example`, the docs and the user manual. Supabase `https` stays (auth, PostgREST, Storage). Red first in `csp.test.ts` |
+| Q167 | The contract's descriptions say what each endpoint does, not which deleted route it mirrors; no shape changes, version 0.8.0 → 0.8.1, generated outputs regenerated |
+| Q168 | Gates as usual except the real-model smoke (no run, database or model path changes) |
+| Q169 | Out of wave 16, each its own decision afterwards: Q157's web Dockerfile, Q97's required e2e-live check (around 8 Dec), Phase 6 and the revisits |
 
 ## Run contract (v1)
 
@@ -362,6 +367,7 @@ has shipped behind the existing per-account backend switch.
 | 13 (Phase 5) | removal (Q122, Q129, Q132, Q138, Q140–Q149): **A** the client · **B** Next's server · **C** the services | Wave 12 merged (#312) |
 | 14 (Phase 5) | the Next app into `apps/web` + the `.env` split (Q150–Q158), one sequential build | Wave 13 merged (#313) |
 | 15 (Phase 5) | the table reshape (Q27) | Wave 14 merged |
+| 16 (Phase 5) | leftovers (Q165–Q169): the contract's wording, the CSP's dead origins, stale docs | Wave 15 merged (#315) |
 
 Each wave merges into one integration branch and ships as one PR
 against `dev`.
@@ -453,7 +459,7 @@ Read from the code at #302; the first twelve were also checked by hand.
 - **A static frontend** (Q128): a static export with a hash-based CSP instead of the per-request nonce, so the frontend needs no server.
 - **The backend switch** is per browser (Q33); make it a synced account setting. *(wave 11, Q111)*
 - **MCP 2026-07-28** dropped sessions and SSE resumability — check
-  `lib/server/mcp/` and agent-py's MCP client against it.
+  agent-py's MCP client (`mcp_client.py`, `runs/local_mcp.py`) against it.
 
 ## Sources (protocol research, 2026-11-21)
 
