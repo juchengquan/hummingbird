@@ -1,5 +1,5 @@
 """`/v1/files/refresh-url` — re-sign an expired generated-file URL.
-Mirrors `app/api/files/refresh-url/route.ts`.
+Ported from `app/api/files/refresh-url/route.ts`.
 """
 
 from __future__ import annotations

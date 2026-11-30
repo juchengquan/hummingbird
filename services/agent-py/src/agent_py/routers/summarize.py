@@ -1,5 +1,5 @@
 """`/v1/summarize` — discriminated union over file / conversation /
-compress / project-breakdown modes. Mirrors `app/api/summarize/route.ts`.
+compress / project-breakdown modes. Ported from `app/api/summarize/route.ts`.
 
 Signed in or anonymous (wave 12, Q123/Q134 — `caller.optional_caller`):
 an anonymous caller is refused under `REQUIRE_AUTH_FOR_AI`, and gets the
@@ -84,7 +84,7 @@ async def summarize(
     caller: Annotated[Caller, Depends(optional_caller)],
 ) -> dict[str, Any]:
     """Summarisation endpoint — Phase 4-4b of PLAN-agent-api.
-    Python mirror of `app/api/summarize/route.ts`.
+    Ported from `app/api/summarize/route.ts`.
 
     Four modes via discriminated union on `mode`: file /
     conversation / compress / project-breakdown. Three return

@@ -1,5 +1,5 @@
 """`/v1/embed` — chunk + embed a file's text into `file_sections`.
-Mirrors `app/api/embed/route.ts`.
+Ported from `app/api/embed/route.ts`.
 
 Signed-out callers are served too (wave 12, Q123/Q134 —
 `caller.optional_caller`): refused under `REQUIRE_AUTH_FOR_AI`, limited to
@@ -63,7 +63,7 @@ async def embed_file(
     body: models.EmbedRequest,
     caller: Annotated[Caller, Depends(optional_caller)],
 ) -> dict[str, object]:
-    """Python mirror of `app/api/embed/route.ts`: same body, same answers —
+    """Ported from `app/api/embed/route.ts`: same body, same answers —
     `skipped / not_configured` (200) with no embedder, the per-user
     30/min limit (429 + `Retry-After`), `indexFileSections`' outcomes,
     500 `embed_failed` on an embedder / database failure.

@@ -1,6 +1,6 @@
 """`/v1/share` — create, revoke and publicly read share links.
 
-Mirrors `app/api/share/route.ts` (create), `app/api/share/[token]/route.ts`
+Ported from `app/api/share/route.ts` (create), `app/api/share/[token]/route.ts`
 (revoke) and `lib/server/share/resolve.ts` (the public read the share
 pages use). Data access lives in `agent_py.shares`; the wire models are
 the ones generated from `packages/contract/openapi.yaml`.

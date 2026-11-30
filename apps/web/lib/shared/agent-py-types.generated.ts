@@ -98,7 +98,7 @@ export interface paths {
         put?: never;
         /**
          * Extract
-         * @description Extract text from an uploaded file. Mirrors
+         * @description Extract text from an uploaded file. Ported from
          *     `app/api/extract/route.ts` — accepts multipart/form-data with
          *     a `file` field and returns a structured `ExtractionResponse`
          *     matching `ExtractionResponseSchema` on the TS side.
@@ -135,7 +135,7 @@ export interface paths {
         /**
          * Url Fetch
          * @description Fetch + extract a URL as a bookmark snapshot. Phase 4-4-a
-         *     of PLAN-agent-api — Python mirror of `app/api/url/fetch/route.ts`.
+         *     of PLAN-agent-api — ported from `app/api/url/fetch/route.ts`.
          *
          *     Pipeline:
          *       1. Normalise the URL (prepend https:// for bare-domain
@@ -169,7 +169,7 @@ export interface paths {
         /**
          * Images Refresh Url
          * @description Re-sign an expired generated-image URL. Phase 4-4-a of
-         *     PLAN-agent-api — Python mirror of
+         *     PLAN-agent-api — ported from
          *     `app/api/images/refresh-url/route.ts`.
          *
          *     Authorisation: the bucket layout is `<user_id>/...` (see
@@ -231,7 +231,7 @@ export interface paths {
         put?: never;
         /**
          * Extract Table
-         * @description Python mirror of `app/api/extract-table/route.ts`.
+         * @description Ported from `app/api/extract-table/route.ts`.
          *
          *     Differences from the Next.js route, both shared with `/v1/summarize`:
          *       - **Models.** This service only calls Anthropic, so `model` must be
@@ -269,7 +269,7 @@ export interface paths {
         /**
          * Summarize
          * @description Summarisation endpoint — Phase 4-4b of PLAN-agent-api.
-         *     Python mirror of `app/api/summarize/route.ts`.
+         *     Ported from `app/api/summarize/route.ts`.
          *
          *     Four modes via discriminated union on `mode`: file /
          *     conversation / compress / project-breakdown. Three return
@@ -299,10 +299,8 @@ export interface paths {
         /**
          * Mcp Server Upsert
          * @description Create or update a cloud-mode MCP server config + its
-         *     encrypted credential ciphertext. Mirrors
-         *     `app/api/mcp/server/route.ts` byte-for-byte on the wire so the
-         *     frontend's `apiClient.mcp.upsertCloudServer` can hit either
-         *     backend.
+         *     encrypted credential ciphertext. Ported from
+         *     `app/api/mcp/server/route.ts`, its wire shape unchanged.
          *
          *     The browser can't call the encryption RPC directly (the
          *     `MCP_ENCRYPTION_KEY` lives only server-side); this endpoint is
@@ -333,7 +331,7 @@ export interface paths {
         put?: never;
         /**
          * Mcp Proxy
-         * @description MCP proxy — Phase 4-4b of PLAN-agent-api. Python mirror of
+         * @description MCP proxy — Phase 4-4b of PLAN-agent-api. Ported from
          *     `app/api/mcp/[serverId]/[action]/route.ts`.
          *
          *     Actions:
@@ -470,7 +468,7 @@ export interface paths {
         put?: never;
         /**
          * Embed File
-         * @description Python mirror of `app/api/embed/route.ts`: same body, same answers —
+         * @description Ported from `app/api/embed/route.ts`: same body, same answers —
          *     `skipped / not_configured` (200) with no embedder, the per-user
          *     30/min limit (429 + `Retry-After`), `indexFileSections`' outcomes,
          *     500 `embed_failed` on an embedder / database failure.
@@ -505,7 +503,7 @@ export interface paths {
         put?: never;
         /**
          * Memory Extract
-         * @description Python mirror of `app/api/memory/extract/route.ts`. Every
+         * @description Ported from `app/api/memory/extract/route.ts`. Every
          *     well-formed, authenticated request answers `{ok: true}`; extraction
          *     runs only when the turn is not `tainted` and the user has
          *     `profiles.memory_enabled`, and never surfaces a failure.
@@ -825,7 +823,7 @@ export interface components {
         };
         /**
          * BookmarkSnapshot
-         * @description Mirrors `BookmarkSnapshot` (`lib/server/url/fetch.ts`).
+         * @description A fetched page, as a URL bookmark stores it.
          */
         BookmarkSnapshot: {
             /** Url */
@@ -1329,8 +1327,8 @@ export interface components {
         /**
          * LocalMcpServer
          * @description A local-mode MCP server (credentials held by the browser) and its
-         *     cached capabilities — the Next chat body's `mcpServers[]` entry
-         *     without `credentials`.
+         *     cached capabilities, without its credential (that travels in
+         *     `LocalMcpCredentials`).
          */
         LocalMcpServer: {
             /** Id */
@@ -1419,10 +1417,9 @@ export interface components {
         };
         /**
          * McpServerUpsertBody
-         * @description Wire shape for `POST /v1/mcp/server`. Mirrors the in-Next
-         *     route's `BodySchema` byte-for-byte so the frontend's existing
-         *     `apiClient.mcp.upsertCloudServer` can target either backend with
-         *     no marshalling change.
+         * @description Wire shape for `POST /v1/mcp/server`, as
+         *     `apiClient.mcp.upsertCloudServer` sends it (`McpServerUpsertRequest`
+         *     in the contract).
          */
         McpServerUpsertBody: {
             /** Id */

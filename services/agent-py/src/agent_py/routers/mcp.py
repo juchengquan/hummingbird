@@ -1,5 +1,5 @@
 """`/v1/mcp/{server_id}/{action}` — MCP-server proxy with cloud-mode
-credential fallback. Mirrors `app/api/mcp/[serverId]/[action]/route.ts`.
+credential fallback. Ported from `app/api/mcp/[serverId]/[action]/route.ts`.
 
 The proxy takes signed-out callers (wave 12, Q123/Q134 —
 `caller.optional_caller`) only where no token can be verified (a deploy
@@ -83,10 +83,9 @@ class McpServerCredential(BaseModel):
 
 
 class McpServerUpsertBody(BaseModel):
-    """Wire shape for `POST /v1/mcp/server`. Mirrors the in-Next
-    route's `BodySchema` byte-for-byte so the frontend's existing
-    `apiClient.mcp.upsertCloudServer` can target either backend with
-    no marshalling change."""
+    """Wire shape for `POST /v1/mcp/server`, as
+    `apiClient.mcp.upsertCloudServer` sends it (`McpServerUpsertRequest`
+    in the contract)."""
 
     id: str = Field(min_length=1, max_length=64)
     workspaceId: str = Field(min_length=1, max_length=64)
@@ -121,10 +120,8 @@ async def mcp_server_upsert(
     claims: Annotated[dict[str, object], Depends(get_current_user)],
 ) -> dict[str, bool]:
     """Create or update a cloud-mode MCP server config + its
-    encrypted credential ciphertext. Mirrors
-    `app/api/mcp/server/route.ts` byte-for-byte on the wire so the
-    frontend's `apiClient.mcp.upsertCloudServer` can hit either
-    backend.
+    encrypted credential ciphertext. Ported from
+    `app/api/mcp/server/route.ts`, its wire shape unchanged.
 
     The browser can't call the encryption RPC directly (the
     `MCP_ENCRYPTION_KEY` lives only server-side); this endpoint is
@@ -232,7 +229,7 @@ async def mcp_proxy(
     settings: Annotated[Settings, Depends(get_settings)],
     x_mcp_credentials: Annotated[str | None, Header(alias="X-MCP-Credentials")] = None,
 ) -> dict[str, Any]:
-    """MCP proxy — Phase 4-4b of PLAN-agent-api. Python mirror of
+    """MCP proxy — Phase 4-4b of PLAN-agent-api. Ported from
     `app/api/mcp/[serverId]/[action]/route.ts`.
 
     Actions:

@@ -1,4 +1,4 @@
-"""`/v1/csp-report` — CSP violation-report intake. Mirrors
+"""`/v1/csp-report` — CSP violation-report intake. Ported from
 `app/api/csp-report/route.ts` (`createCspReportHandler`).
 """
 

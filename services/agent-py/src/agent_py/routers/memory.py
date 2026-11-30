@@ -1,5 +1,5 @@
 """`/v1/memory/extract` — best-effort post-turn memory extraction.
-Mirrors `app/api/memory/extract/route.ts`.
+Ported from `app/api/memory/extract/route.ts`.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ async def memory_extract(
     body: models.MemoryExtractRequest,
     claims: Annotated[dict[str, object], Depends(get_current_user)],
 ) -> models.MemoryExtractResponse:
-    """Python mirror of `app/api/memory/extract/route.ts`. Every
+    """Ported from `app/api/memory/extract/route.ts`. Every
     well-formed, authenticated request answers `{ok: true}`; extraction
     runs only when the turn is not `tainted` and the user has
     `profiles.memory_enabled`, and never surfaces a failure.

@@ -1,5 +1,5 @@
 """`/v1/images/refresh-url` — re-sign an expired generated-image URL.
-Mirrors `app/api/images/refresh-url/route.ts`.
+Ported from `app/api/images/refresh-url/route.ts`.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ async def images_refresh_url(
     claims: Annotated[dict[str, object], Depends(get_current_user)],
 ) -> RefreshImageUrlResponse:
     """Re-sign an expired generated-image URL. Phase 4-4-a of
-    PLAN-agent-api — Python mirror of
+    PLAN-agent-api — ported from
     `app/api/images/refresh-url/route.ts`.
 
     Authorisation: the bucket layout is `<user_id>/...` (see
