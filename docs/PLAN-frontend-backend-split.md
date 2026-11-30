@@ -233,10 +233,10 @@ three times. The goals:
 | Q168 | Gates as usual except the real-model smoke (no run, database or model path changes) |
 | Q169 | Out of wave 16, each its own decision afterwards: Q157's web Dockerfile, Q97's required e2e-live check (around 8 Dec), Phase 6 and the revisits |
 | Q170 | Q97 stands: on or after 8 Dec, if every `e2e-live` run since 28 Nov is green, the owner is asked once, then `e2e-live` joins `dev`'s required checks. Nothing changes before |
-| Q171 | Wave 17 is Q157's web deploy setup, one PR: `output: "standalone"`, `apps/web/Dockerfile` (repo-root context, like agent-py's), a `web` compose service behind the Caddy `proxy`, and a CI job that builds the image and runs it. `NEXT_PUBLIC_*` are baked at build (build args); `/` for the agent-py URL is what lets one image serve every environment. `CSP_MODE` stays runtime. README "Same-origin backend" gains the container path |
+| Q171 | Wave 17 is Q157's web deploy setup, one PR: `output: "standalone"`, `apps/web/Dockerfile` (repo-root context, like agent-py's), a `web` compose service behind the Caddy `proxy`, and a CI job that builds the image and runs it. `NEXT_PUBLIC_*` are baked at build (build args); `/` for the agent-py URL is what lets one image serve every environment. `CSP_MODE` stays runtime. README "Same-origin backend" gains the container path. **Built:** the standalone output is switched on by `NEXT_OUTPUT=standalone` (the image sets it; local builds keep `next start`), so `check-next-env` allows `NEXT_OUTPUT`. The proxy's Next upstream is `WEB_UPSTREAM` (default `bun dev` on the host), so the container path is `WEB_UPSTREAM=web:3000 docker compose up --build proxy web agent-py`; `web` is in a compose profile. The image's context is an allowlist (`apps/web/Dockerfile.dockerignore`) and copies `bunfig.toml`, since without the hoisted linker `highlight.js` (imported, only a transitive dependency) doesn't resolve. `scripts/web-image-smoke.sh` is the CI job `web-image` |
 | Q172 | Wave 17's first commit fixes this plan's stale lines: the status line, the backend-switch revisit (the switch is gone, Q122), the wave 17 row |
 | Q173 | Phase 6 stays unscheduled. After wave 17 and Q170 this plan is done; each Phase 6 item (harness trials, a TypeScript backend, the revisits) gets its own plan when the owner picks it up |
-| Q174 | The MCP 2026-07-28 revisit is checked now as research only, beside wave 17: `docs/RESEARCH-mcp-2026-07-28.md`, no code change; a real break becomes its own decision |
+| Q174 | The MCP 2026-07-28 revisit is checked now as research only, beside wave 17: `docs/RESEARCH-mcp-2026-07-28.md`, no code change; a real break becomes its own decision. **Found:** sessions and resumability are tolerated, but 2026-07-28 also drops the `initialize` handshake, so a server that speaks only that revision refuses agent-py (a generic `502 mcp_upstream_error`); 2025-era and dual-era servers work. The `mcp` pin has no `<2` bound |
 
 ## Run contract (v1)
 
@@ -463,8 +463,9 @@ Read from the code at #302; the first twelve were also checked by hand.
 - **Same origin** vs a separate API origin (Q21).
 - **A2A** at the backend edge (Q14).
 - **A static frontend** (Q128): a static export with a hash-based CSP instead of the per-request nonce, so the frontend needs no server.
-- **MCP 2026-07-28** dropped sessions and SSE resumability — check
-  agent-py's MCP client (`mcp_client.py`, `runs/local_mcp.py`) against it.
+- **MCP 2026-07-28** — checked (Q174, [`RESEARCH-mcp-2026-07-28.md`](RESEARCH-mcp-2026-07-28.md)):
+  servers that speak only that revision refuse agent-py's 1.x SDK client;
+  reaching them means moving to `mcp` 2.x.
 
 ## Sources (protocol research, 2026-11-21)
 

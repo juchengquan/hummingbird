@@ -92,6 +92,34 @@ exactly as with a separate origin. Alternatively set
 own port (then agent-py needs `CORS_ALLOWED_ORIGINS=http://localhost:3000`
 in `services/agent-py/.env`).
 
+### The whole app in containers
+
+The web app has its own image too ([`apps/web/Dockerfile`](apps/web/Dockerfile):
+Next's standalone server on Node), so both halves run the way a
+deployment runs them, each built and shipped on its own:
+
+```bash
+WEB_UPSTREAM=web:3000 docker compose up --build proxy web agent-py
+open http://localhost:8080
+```
+
+`WEB_UPSTREAM` points the proxy at the `web` container instead of
+`bun dev`. The web app's `NEXT_PUBLIC_*` values are **baked in at build
+time**, so they are build arguments, read by compose from `WEB_*`
+variables: `WEB_SUPABASE_URL`, `WEB_SUPABASE_ANON_KEY`, and
+`WEB_AGENT_PY_URL` (default `/`). Change one and rebuild. Keeping the
+agent-py URL `/` lets one image serve every environment behind its
+proxy. `CSP_MODE` is read when the container starts. To build the image
+alone:
+
+```bash
+docker build -f apps/web/Dockerfile -t hummingbird/web .   # from the repo root
+```
+
+`bash scripts/web-image-smoke.sh` builds and starts the three services,
+checks the page, its CSP, the static assets and agent-py through the
+proxy, then removes them (CI job `web-image`).
+
 ## Environment variables
 
 Each app has its own file. The canonical lists with descriptions are
