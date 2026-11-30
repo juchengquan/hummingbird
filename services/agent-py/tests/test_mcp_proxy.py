@@ -400,7 +400,11 @@ def test_mcp_proxy_502_logs_the_upstream_status(client: TestClient) -> None:
     response = httpx.Response(400, request=request, text="supported versions: 2026-07-28")
     upstream = ExceptionGroup(
         "unhandled errors in a TaskGroup",
-        [httpx.HTTPStatusError("Client error '400 Bad Request'", request=request, response=response)],
+        [
+            httpx.HTTPStatusError(
+                "Client error '400 Bad Request'", request=request, response=response
+            )
+        ],
     )
     with (
         patch.object(mcp_router, "mcp_discover", new=AsyncMock(side_effect=upstream)),
@@ -418,7 +422,9 @@ def test_mcp_proxy_502_logs_the_upstream_status(client: TestClient) -> None:
 
 def test_mcp_proxy_502_without_an_http_status_logs_none(client: TestClient) -> None:
     with (
-        patch.object(mcp_router, "mcp_discover", new=AsyncMock(side_effect=RuntimeError("upstream down"))),
+        patch.object(
+            mcp_router, "mcp_discover", new=AsyncMock(side_effect=RuntimeError("upstream down"))
+        ),
         structlog.testing.capture_logs() as logs,
     ):
         r = client.post(f"/v1/mcp/{SERVER_ID}/discover", json=_server_body(), headers=_auth())

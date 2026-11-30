@@ -48,9 +48,7 @@ _anonymous_limit = AnonymousWindow(
 # A 400 to our first request is what a server that speaks only MCP
 # 2026-07-28 answers the 1.x SDK's `initialize` (Q174/Q176,
 # docs/RESEARCH-mcp-2026-07-28.md); other causes are possible.
-_MODERN_ONLY_HINT = (
-    "upstream answered 400: it may speak only MCP 2026-07-28, which agent-py's MCP client does not support yet"
-)
+_MODERN_ONLY_HINT = "upstream answered 400: it may speak only MCP 2026-07-28, which agent-py's MCP client does not support yet"
 
 
 def _upstream_http_status(exc: BaseException) -> int | None:
