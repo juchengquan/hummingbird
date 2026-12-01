@@ -1,7 +1,8 @@
 /**
  * `GET /v1/models` (listModels, 0.7.0, Q119): public — no token needed — and
  * every id it lists is a `config/models.json` id, in catalog order, with the
- * default model among the catalog's.
+ * default model among the catalog's; each lists the agents a run on it may
+ * name, `standard` first (0.9.0, H2).
  */
 import { beforeAll, describe, expect, test } from "bun:test"
 
@@ -20,7 +21,11 @@ describe.skipIf(!env.baseUrl)(`conformance: models @ ${env.baseUrl}`, () => {
   test.skipIf(skip)("listModels: no auth → 200, catalog ids in catalog order", async () => {
     const res = await fetch(`${env.baseUrl}/v1/models`, { signal: AbortSignal.timeout(10_000) })
     const text = await res.text()
-    const body = JSON.parse(text) as { models: { id: string; tasks: boolean }[]; defaultModel: string; auto: boolean }
+    const body = JSON.parse(text) as {
+      models: { id: string; tasks: boolean; agents: string[] }[]
+      defaultModel: string
+      auto: boolean
+    }
     contract.assertConforms(OPERATION, {
       status: res.status,
       contentType: res.headers.get("content-type"),
@@ -34,5 +39,9 @@ describe.skipIf(!env.baseUrl)(`conformance: models @ ${env.baseUrl}`, () => {
     expect(listed.every((id) => ids.includes(id))).toBe(true)
     expect(listed).toEqual([...listed].sort((a, b) => ids.indexOf(a) - ids.indexOf(b)))
     expect(ids).toContain(body.defaultModel)
+    for (const m of body.models) {
+      expect(m.agents[0]).toBe("standard")
+      expect(new Set(m.agents).size).toBe(m.agents.length)
+    }
   })
 })

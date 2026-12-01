@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Hummingbird backend contract
-  version: 0.8.1
+  version: 0.9.0
   summary: The frontend <-> backend HTTP contract (spec-first, PLAN-frontend-backend-split.md Q19).
   description: |
     Hand-written source of truth for the HTTP surface every Hummingbird
@@ -128,6 +128,12 @@ paths:
         endpoints; one missing here answers `503` (no provider) instead of
         running. The browser's model picker offers these (Q119). Reveals
         which providers the deploy has keys for, nothing else.
+
+        0.9.0 (harness trials, H2/H12): each model also lists the `agents`
+        — the harnesses that run an agent — it can run on **this deploy**,
+        always starting with `standard`. A run picks one with
+        `RunForwardedProps.agent`; the frontend never learns what runs
+        behind an id (Q8).
       security: []
       responses:
         "200":
@@ -1125,6 +1131,15 @@ paths:
         `auto`, anything outside the allow-list, and on a resume the
         paused run's saved one.
 
+        **The agent (0.9.0, H2/H3).** `forwardedProps.agent` picks the
+        agent that runs it (absent = `standard`). Refused before anything
+        is created, all `400`, checked in this order: an id the backend
+        doesn't know is `unknown_agent`; any other agent but `standard`
+        on a background run is `agent_interactive_only` (H3: agent trials
+        are interactive only); one it knows but doesn't offer for this
+        run's model here (not in that model's `ServedModel.agents`) is
+        `agent_unavailable`.
+
         A `forwardedProps.model` outside the backend's allow-list is `400
         unknown_model`, answered before the run exists:
         no row, no stream, nothing to rejoin. So is a user message part
@@ -1705,7 +1720,7 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
     BadRequest:
-      description: The request body failed validation (`code` is `invalid_request`), named an unknown model (`unknown_model`), or (`startRun`) carried an attachment the backend cannot give the model (`invalid_attachment`).
+      description: The request body failed validation (`code` is `invalid_request`), named an unknown model (`unknown_model`), or (`startRun`) carried an attachment the backend cannot give the model (`invalid_attachment`) or named an agent it can't run (`unknown_agent`, `agent_unavailable`, `agent_interactive_only`).
       content:
         application/json:
           schema:
@@ -1793,7 +1808,7 @@ components:
     ServedModel:
       type: object
       additionalProperties: false
-      required: [id, tasks]
+      required: [id, tasks, agents]
       properties:
         id:
           type: string
@@ -1802,6 +1817,21 @@ components:
         tasks:
           type: boolean
           description: Whether background tasks run on it here (it can call tools, Q117).
+        agents:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: |
+            0.9.0 (H2/H12): the agent ids a run on this model may name in
+            `RunForwardedProps.agent` here, always starting with
+            `standard` (the default agent). Another id is listed only when
+            the deploy offers that agent and the catalog lets this model
+            run on it. Agents other than `standard` run interactive runs
+            only (H3).
+          items:
+            type: string
+            minLength: 1
+          examples: [["standard"], ["standard", "deep"]]
     ApiError:
       type: object
       description: |
@@ -1816,7 +1846,8 @@ components:
         `lib/shared/api-errors.ts`. The runs operations add
         `run_id_conflict`, `run_already_resumed`, `run_already_answered`,
         `run_answer_applied` and `invalid_attachment`, and use
-        `invalid_state`.
+        `invalid_state`; 0.9.0 adds `unknown_agent`, `agent_unavailable`
+        and `agent_interactive_only` (`startRun`, `RunForwardedProps.agent`).
       required: [code, message]
       properties:
         code:
@@ -3132,6 +3163,18 @@ components:
           type: string
           maxLength: 100
           description: Model id from the backend's allow-list. Absent means the backend's default.
+        agent:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: |
+            0.9.0 (H2/H3): the agent (harness) that runs this run — one of
+            its model's `ServedModel.agents` (`listModels`). Absent means
+            `standard`. Unknown → `400 unknown_agent`; not offered for the
+            model on this backend → `400 agent_unavailable`; anything but
+            `standard` with `mode: background` → `400
+            agent_interactive_only`. Under `auto` the agent must be offered
+            for both models of the routing pair.
         systemPrompt:
           type: string
           maxLength: 20000

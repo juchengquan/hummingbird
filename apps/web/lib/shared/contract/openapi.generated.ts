@@ -405,6 +405,12 @@ export interface paths {
          *     endpoints; one missing here answers `503` (no provider) instead of
          *     running. The browser's model picker offers these (Q119). Reveals
          *     which providers the deploy has keys for, nothing else.
+         *
+         *     0.9.0 (harness trials, H2/H12): each model also lists the `agents`
+         *     — the harnesses that run an agent — it can run on **this deploy**,
+         *     always starting with `standard`. A run picks one with
+         *     `RunForwardedProps.agent`; the frontend never learns what runs
+         *     behind an id (Q8).
          */
         get: operations["listModels"];
         put?: never;
@@ -526,6 +532,15 @@ export interface paths {
          *     A model a background run can't run is refused the same way (Q55):
          *     `auto`, anything outside the allow-list, and on a resume the
          *     paused run's saved one.
+         *
+         *     **The agent (0.9.0, H2/H3).** `forwardedProps.agent` picks the
+         *     agent that runs it (absent = `standard`). Refused before anything
+         *     is created, all `400`, checked in this order: an id the backend
+         *     doesn't know is `unknown_agent`; any other agent but `standard`
+         *     on a background run is `agent_interactive_only` (H3: agent trials
+         *     are interactive only); one it knows but doesn't offer for this
+         *     run's model here (not in that model's `ServedModel.agents`) is
+         *     `agent_unavailable`.
          *
          *     A `forwardedProps.model` outside the backend's allow-list is `400
          *     unknown_model`, answered before the run exists:
@@ -1034,7 +1049,8 @@ export interface components {
          *     `lib/shared/api-errors.ts`. The runs operations add
          *     `run_id_conflict`, `run_already_resumed`, `run_already_answered`,
          *     `run_answer_applied` and `invalid_attachment`, and use
-         *     `invalid_state`.
+         *     `invalid_state`; 0.9.0 adds `unknown_agent`, `agent_unavailable`
+         *     and `agent_interactive_only` (`startRun`, `RunForwardedProps.agent`).
          */
         ApiError: {
             /**
@@ -2173,6 +2189,16 @@ export interface components {
          */
         RunForwardedProps: {
             /**
+             * @description 0.9.0 (H2/H3): the agent (harness) that runs this run — one of
+             *     its model's `ServedModel.agents` (`listModels`). Absent means
+             *     `standard`. Unknown → `400 unknown_agent`; not offered for the
+             *     model on this backend → `400 agent_unavailable`; anything but
+             *     `standard` with `mode: background` → `400
+             *     agent_interactive_only`. Under `auto` the agent must be offered
+             *     for both models of the routing pair.
+             */
+            agent?: string;
+            /**
              * @description MCP servers whose tools the run may offer (Q48), cloud
              *     (`workspaceId`) and local (`localMcpServers`) alike. Absent
              *     means no restriction; an empty list means no MCP tools. On a
@@ -2612,6 +2638,22 @@ export interface components {
             workspaceId?: string;
         };
         ServedModel: {
+            /**
+             * @description 0.9.0 (H2/H12): the agent ids a run on this model may name in
+             *     `RunForwardedProps.agent` here, always starting with
+             *     `standard` (the default agent). Another id is listed only when
+             *     the deploy offers that agent and the catalog lets this model
+             *     run on it. Agents other than `standard` run interactive runs
+             *     only (H3).
+             * @example [
+             *       "standard"
+             *     ]
+             * @example [
+             *       "standard",
+             *       "deep"
+             *     ]
+             */
+            agents: string[];
             /**
              * @description The `config/models.json` id.
              * @example minimax/minimax-m3.1-flash
@@ -3083,7 +3125,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description The request body failed validation (`code` is `invalid_request`), named an unknown model (`unknown_model`), or (`startRun`) carried an attachment the backend cannot give the model (`invalid_attachment`). */
+        /** @description The request body failed validation (`code` is `invalid_request`), named an unknown model (`unknown_model`), or (`startRun`) carried an attachment the backend cannot give the model (`invalid_attachment`) or named an agent it can't run (`unknown_agent`, `agent_unavailable`, `agent_interactive_only`). */
         BadRequest: {
             headers: {
                 [name: string]: unknown;

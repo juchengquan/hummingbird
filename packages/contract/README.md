@@ -242,6 +242,9 @@ Cases today:
   with an empty body; malformed JSON → 400 `invalid_request`, an
   unsupported media type → 415 `unsupported_content_type`, both with the
   standard `ApiError` body.
+- `models.test.ts` — the public `listModels`: catalog ids in catalog
+  order, the default among them, and each model's `agents` starting
+  with `standard`, no id twice (0.9.0).
 - `anonymous.test.ts` — the signed-out non-chat calls (0.8.0, Q123/Q134):
   `extractFile`, `summarize`, `extractTable`, `fetchUrl`, `mcpProxy` and
   `embedFile` with no token are served, each on a probe that spends
@@ -309,7 +312,13 @@ without / with a bad credential — `startRun`'s fixture is a
   each kind, `referenceImage`, `localMcpServers[]`) → 422
   `invalid_request`; anonymous background start → 401 `auth_required`;
   an `ephemeral` resume (0.8.0) → 400 `invalid_request`, and with a token
-  an `ephemeral` background start too; `ephemeral: "maybe"` → 422.
+  an `ephemeral` background start too; `ephemeral: "maybe"` → 422. The
+  agent (0.9.0, H2/H3): an unknown `forwardedProps.agent` → 400
+  `unknown_agent` with no run; `deep` on a model whose `agents` lacks it
+  → 400 `agent_unavailable` (skipped where every model lists it); with a
+  token, `deep` on a background start → 400 `agent_interactive_only`.
+- **agents** (stub, 0.9.0): `agent: "standard"` runs like no agent, and
+  so does every agent the first served model lists.
 - **credentials**: `getRun` / `streamRunEvents` / `cancelRun` with no
   credential or a malformed `X-Run-Token` → 401; `listRuns` with only a
   run token → 401; an unknown run → one identical 404 body from all three
