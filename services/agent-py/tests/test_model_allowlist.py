@@ -73,7 +73,8 @@ def test_every_catalog_id_is_accepted() -> None:
     """Wave 10 (Q109): the other providers' models are accepted too; without a
     provider for them here they are valid ids that can't run (503 at call)."""
     allowlist = get_model_allowlist()
-    assert resolve_api_model_id("deepseek/deepseek-v4-flash") == "deepseek/deepseek-v4-flash"
+    # With no provider configured: the id of its first route (DeepSeek's own).
+    assert resolve_api_model_id("deepseek/deepseek-v4-flash") == "deepseek-flash"
     assert resolve_api_model_id("openrouter/anthropic/claude-sonnet-4.5") == (
         "anthropic/claude-sonnet-4.5"
     )

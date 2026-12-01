@@ -213,11 +213,16 @@ class Settings(BaseSettings):
     # `OLLAMA_*` are declared below with their other uses.
     AI_GATEWAY_API_KEY: str = ""
     """The Vercel AI Gateway (its `/v1/messages`): the `gateway` routes —
-    OpenAI, Google, DeepSeek, and the `anthropic/*` models when
+    OpenAI, Google, DeepSeek (without `DEEPSEEK_API_KEY`), and the `anthropic/*` models when
     `ANTHROPIC_API_KEY` is unset. The same variable Next reads."""
 
     OPENROUTER_API_KEY: str = ""
     """OpenRouter (`/api/v1/messages`): the `openrouter/*` models."""
+
+    DEEPSEEK_API_KEY: str = ""
+    """DeepSeek's Anthropic-format endpoint (`https://api.deepseek.com/anthropic`,
+    sent as `x-api-key`): the `deepseek` routes, tried before the Gateway for
+    the `deepseek/*` models (H14)."""
 
     # --- Model allowlist --------------------------------------------------
     MODELS_CONFIG_PATH: str = ""

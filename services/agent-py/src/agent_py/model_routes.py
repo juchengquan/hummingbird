@@ -54,7 +54,7 @@ class Provider:
     name: str
     base_url: str
     api_key: str | None = None
-    """Sent as `X-Api-Key` (Anthropic, Minimax)."""
+    """Sent as `X-Api-Key` (Anthropic, Minimax, DeepSeek)."""
     auth_token: str | None = None
     """Sent as `Authorization: Bearer` (the Gateway, OpenRouter, Ollama)."""
 

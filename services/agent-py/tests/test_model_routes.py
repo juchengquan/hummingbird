@@ -43,6 +43,7 @@ KEYS = (
     "MINIMAX_CN_BASE_URL",
     "OLLAMA_BASE_URL",
     "OLLAMA_API_KEY",
+    "DEEPSEEK_API_KEY",
 )
 
 
@@ -76,6 +77,7 @@ def test_each_provider_in_the_messages_format(monkeypatch: pytest.MonkeyPatch) -
         MINIMAX_CN_API_KEY="mm",
         MINIMAX_CN_BASE_URL="https://api.minimaxi.com/anthropic/v1/",
         OLLAMA_BASE_URL="http://localhost:11434/v1",
+        DEEPSEEK_API_KEY="ds",
     )
     assert configured_providers(PROVIDERS_JSON, settings) == {
         "anthropic": Provider("anthropic", "https://api.anthropic.com", api_key="sk-ant"),
@@ -85,7 +87,24 @@ def test_each_provider_in_the_messages_format(monkeypatch: pytest.MonkeyPatch) -
         "openrouter": Provider("openrouter", "https://openrouter.ai/api", auth_token="or"),
         # Ollama takes no key (`allowInsecureBaseUrl`, as on Next).
         "ollama": Provider("ollama", "http://localhost:11434", auth_token="ollama"),
+        # DeepSeek's Anthropic-format endpoint, fixed URL, key as `x-api-key`.
+        "deepseek": Provider("deepseek", "https://api.deepseek.com/anthropic", api_key="ds"),
     }
+
+
+def test_the_deepseek_key_is_read_from_agent_pys_env_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """`DEEPSEEK_API_KEY` is a settings field, so `services/agent-py/.env`
+    configures it (a variable only in the process environment would not do
+    for a deploy that keeps its keys in that file)."""
+    monkeypatch.delenv("DEEPSEEK_API_KEY")
+    env = tmp_path / ".env"
+    env.write_text("DEEPSEEK_API_KEY=ds-from-file\n")
+    settings = Settings(_env_file=env)  # type: ignore[call-arg]
+    assert configured_providers(PROVIDERS_JSON, settings)["deepseek"] == Provider(
+        "deepseek", "https://api.deepseek.com/anthropic", api_key="ds-from-file"
+    )
 
 
 def test_anthropic_base_url_override(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -245,6 +264,60 @@ def test_the_repo_catalog_on_minimax_alone(monkeypatch: pytest.MonkeyPatch) -> N
     assert not allowlist.available("anthropic/claude-haiku-4.5")
 
 
+def test_the_repo_catalog_on_deepseek_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """H14 / H20: the `deepseek/*` models on DeepSeek's own endpoint, by
+    the ids it knows them by."""
+    _settings(monkeypatch, DEEPSEEK_API_KEY="ds")
+    allowlist = get_model_allowlist()
+    served = {m for m in allowlist.targets if allowlist.available(m)}
+    assert served == {"deepseek/deepseek-v4-flash", "deepseek/deepseek-v4-pro"}
+    assert allowlist.target("deepseek/deepseek-v4-flash") == ModelTarget(
+        "deepseek/deepseek-v4-flash", "deepseek-flash", "deepseek"
+    )
+    assert allowlist.target("deepseek/deepseek-v4-pro") == ModelTarget(
+        "deepseek/deepseek-v4-pro", "deepseek-v4-pro", "deepseek"
+    )
+    assert allowlist.runs_tasks("deepseek/deepseek-v4-flash")
+    assert allowlist.runs_tasks("deepseek/deepseek-v4-pro")
+
+
+def test_deepseek_first_then_the_gateway(monkeypatch: pytest.MonkeyPatch) -> None:
+    _settings(monkeypatch, DEEPSEEK_API_KEY="ds", AI_GATEWAY_API_KEY="gw")
+    assert get_model_allowlist().target("deepseek/deepseek-v4-flash").provider == "deepseek"
+    _settings(monkeypatch, DEEPSEEK_API_KEY="", AI_GATEWAY_API_KEY="gw")
+    allowlist = get_model_allowlist()
+    for model in ("deepseek/deepseek-v4-flash", "deepseek/deepseek-v4-pro"):
+        assert allowlist.target(model) == ModelTarget(model, model, "gateway")
+
+
+def test_the_deepseek_catalog_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DeepSeek's documented behaviour: images only on `deepseek-flash`;
+    a forced `tool_choice` is a 400 in thinking mode, so structured calls
+    run on the default; `thinking` on/off is the reasoning control."""
+    _settings(monkeypatch)
+    allowlist = get_model_allowlist()
+    flash, pro = "deepseek/deepseek-v4-flash", "deepseek/deepseek-v4-pro"
+    assert flash in allowlist.vision
+    assert pro not in allowlist.vision
+    for model in (flash, pro):
+        assert allowlist.supports_tools(model)
+        assert allowlist.supports_reasoning_effort(model)
+        assert not allowlist.supports_structured_output(model)
+        assert allowlist.structured_target(model) == allowlist.default_target
+
+
+def test_minimax_m2_7_is_not_routed_to_minimaxs_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """H21: Minimax's Anthropic-format endpoint serves only M3.1-Flash and M3."""
+    _settings(
+        monkeypatch,
+        MINIMAX_CN_API_KEY="mm",
+        MINIMAX_CN_BASE_URL="https://api.minimaxi.com/anthropic/v1",
+    )
+    assert not get_model_allowlist().available("minimax/minimax-m2.7")
+    _settings(monkeypatch, AI_GATEWAY_API_KEY="gw")
+    assert get_model_allowlist().target("minimax/minimax-m2.7").provider == "gateway"
+
+
 # --- clients ----------------------------------------------------------------
 
 
@@ -263,6 +336,19 @@ def test_a_minimax_client_sends_its_key(monkeypatch: pytest.MonkeyPatch) -> None
     client = client_for(MM)
     assert client.auth_headers == {"X-Api-Key": "m"}
     assert str(client.base_url).rstrip("/") == "https://api.minimaxi.com/anthropic"
+
+
+def test_a_deepseek_client_sends_its_key_to_its_anthropic_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DeepSeek takes `x-api-key` or `Authorization: Bearer`; agent-py sends
+    `x-api-key`, as for every `anthropic`-type provider, and never the
+    environment's own Anthropic credentials."""
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "other-secret")
+    settings = _settings(monkeypatch, DEEPSEEK_API_KEY="ds", ANTHROPIC_API_KEY="sk-ant-secret")
+    client = client_for(configured_providers(PROVIDERS_JSON, settings)["deepseek"])
+    assert client.auth_headers == {"X-Api-Key": "ds"}
+    assert str(client.base_url).rstrip("/") == "https://api.deepseek.com/anthropic"
 
 
 def test_one_client_per_provider() -> None:
