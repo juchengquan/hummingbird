@@ -28,7 +28,7 @@ Set **at minimum**:
 
 ```bash
 NEXT_PUBLIC_AGENT_PY_URL=/            # apps/web/.env — the browser calls /v1/... on the proxy's origin
-ANTHROPIC_API_KEY=<your key>          # services/agent-py/.env — or AI_GATEWAY_API_KEY / OPENROUTER_API_KEY / MINIMAX_CN_* / OLLAMA_BASE_URL
+ANTHROPIC_API_KEY=<your key>          # services/agent-py/.env — or AI_GATEWAY_API_KEY / OPENROUTER_API_KEY / DEEPSEEK_API_KEY / MINIMAX_CN_* / OLLAMA_BASE_URL
 ```
 
 **Upgrading from one root `.env`?** Neither app reads it any more, and
@@ -139,7 +139,7 @@ read — `bun run env:split` moves one into the two files.
 | `NEXT_PUBLIC_SUPABASE_URL` | Next (`apps/web/.env`) | Only with Supabase | Browser client target |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Next (`apps/web/.env`) | Only with Supabase | Browser client auth |
 | `CSP_MODE` | Next (`apps/web/.env`) | Optional | `report-only` (default) / `enforce` / `off` |
-| `ANTHROPIC_API_KEY`, `AI_GATEWAY_API_KEY`, `OPENROUTER_API_KEY`, `MINIMAX_CN_*`, `OLLAMA_BASE_URL` | agent-py (`services/agent-py/.env`) | At least one, for real AI | Model providers |
+| `ANTHROPIC_API_KEY`, `AI_GATEWAY_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `MINIMAX_CN_*`, `OLLAMA_BASE_URL` | agent-py (`services/agent-py/.env`) | At least one, for real AI | Model providers |
 | `SUPABASE_JWT_SECRET` (or a JWKS URL), `SUPABASE_DB_URL` | agent-py (`services/agent-py/.env`) | Only with Supabase | Verify sessions; tasks, runs, schedules |
 | `WORKER_DRY_RUN=false` | agent-py (`services/agent-py/.env`) | To run background tasks | The task worker (and the scheduler that follows it) |
 | `TAVILY_API_KEY` | agent-py (`services/agent-py/.env`) | Only for web search | Tavily-backed `webSearch` tool |

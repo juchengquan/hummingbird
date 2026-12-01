@@ -12,6 +12,7 @@ them.
 
 | Provider | Type | Auth |
 |---|---|---|
+| `deepseek` (Anthropic-compatible, `https://api.deepseek.com/anthropic`) | `anthropic` | `DEEPSEEK_API_KEY` |
 | `gateway` (Vercel AI Gateway) | `gateway` | `AI_GATEWAY_API_KEY` |
 | `minimax-cn` (Anthropic-compatible) | `anthropic` | `MINIMAX_CN_BASE_URL` + `MINIMAX_CN_API_KEY` |
 | `ollama` (local) | `openai` | Optional `OLLAMA_API_KEY`; `allowInsecureBaseUrl: true` |
@@ -43,7 +44,13 @@ fallbacks in order without re-sending.
   not to exfiltrate any header the AI SDK may attach.
 - The `minimax-cn` provider requires BOTH
   `MINIMAX_CN_BASE_URL` AND `MINIMAX_CN_API_KEY` to activate.
-  Either var unset -> falls through to the gateway.
+  Either var unset -> falls through to the gateway. It serves only
+  MiniMax M3.1 Flash and M3; MiniMax M2.7 runs on the gateway only.
+- The `deepseek` provider is tried first for the `deepseek/*` models
+  (`deepseek/deepseek-v4-flash` -> `deepseek-flash`,
+  `deepseek/deepseek-v4-pro` -> `deepseek-v4-pro`), the gateway after
+  it. Only DeepSeek v4 Flash takes images; DeepSeek v4 Pro replaces an
+  image with "[Unsupported Image]".
 - `openrouter/auto` lets OpenRouter pick the upstream per request
   based on prompt length, latency budget, and price. Use it for
   one-id-fits-all setups.

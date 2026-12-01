@@ -1,6 +1,6 @@
 # Hummingbird - User Manual
 
-> Generated TOC. Last inventory: 2026-11-30. Run `bun run docs:user-manual:build` to refresh.
+> Generated TOC. Last inventory: 2026-12-01. Run `bun run docs:user-manual:build` to refresh.
 
 ## Part 1 - Using Hummingbird
 
@@ -106,6 +106,7 @@
 | `CODE_SANDBOX_BASE_URL` | yes | [21-environment-variables.md](21-environment-variables.md) |
 | `CODE_SANDBOX_ENABLED` | yes | [21-environment-variables.md](21-environment-variables.md) |
 | `CSP_MODE` | yes | [21-environment-variables.md](21-environment-variables.md) |
+| `DEEPSEEK_API_KEY` | yes | [21-environment-variables.md](21-environment-variables.md) |
 | `EMBEDDINGS_API_KEY` | yes | [21-environment-variables.md](21-environment-variables.md) |
 | `EMBEDDINGS_BASE_URL` | yes | [21-environment-variables.md](21-environment-variables.md) |
 | `EMBEDDINGS_MODEL` | yes | [21-environment-variables.md](21-environment-variables.md) |

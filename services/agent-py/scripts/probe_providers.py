@@ -37,11 +37,13 @@ KEYS = (
     "OPENROUTER_API_KEY",
     "MINIMAX_CN_API_KEY",
     "MINIMAX_CN_BASE_URL",
+    "DEEPSEEK_API_KEY",
     "OLLAMA_BASE_URL",
     "OLLAMA_API_KEY",
     "ANTHROPIC_API_KEY",
 )
 GATEWAY_URL = "https://ai-gateway.vercel.sh"
+DEEPSEEK_URL = "https://api.deepseek.com/anthropic"
 # An 8x8 red PNG.
 PNG = base64.b64encode(
     bytes.fromhex(
@@ -94,6 +96,8 @@ def client_for(via: str, env: dict[str, str]) -> AsyncAnthropic | None:
         return AsyncAnthropic(
             base_url=strip_v1(env["MINIMAX_CN_BASE_URL"]), api_key=env["MINIMAX_CN_API_KEY"]
         )
+    if via == "deepseek" and "DEEPSEEK_API_KEY" in env:
+        return AsyncAnthropic(base_url=DEEPSEEK_URL, api_key=env["DEEPSEEK_API_KEY"])
     if via == "ollama" and "OLLAMA_BASE_URL" in env:
         return AsyncAnthropic(
             base_url=strip_v1(env["OLLAMA_BASE_URL"]), api_key=env.get("OLLAMA_API_KEY") or "ollama"
