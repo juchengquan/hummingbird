@@ -76,7 +76,7 @@ import { ShareDialog } from "@/components/share-dialog"
 import { BranchesDialog } from "@/components/branches-dialog"
 import { NO_MODEL_PROVIDER_HINT, NO_MODEL_PROVIDER_MESSAGE } from "@/shared/served-models"
 import { useAgentsForModel } from "@/client/hooks/use-run-agent"
-import { agentLabel, STANDARD_AGENT } from "@/shared/run-agents"
+import { agentLabel, effectiveAgent } from "@/shared/run-agents"
 import { cn } from "@/shared/utils"
 import {
   autoAvailableForBackend,
@@ -499,12 +499,14 @@ export function ChatHeader({
             always run Standard (H3). Saved per chat. */}
         {!renaming && !noModelProvider && !runAsTask && agents.length > 1 && (
           <Select
-            value={conversation.runAgent ?? STANDARD_AGENT}
+            value={effectiveAgent(conversation.runAgent, chatModel)}
             onValueChange={(agent) => setConversationRunAgent(conversation.id, agent)}
           >
             <SelectTrigger
               size="sm"
-              className="h-7 text-xs gap-1 border-none bg-transparent hover:bg-[var(--secondary)] shrink-0 max-w-[140px]"
+              // Shrinks (truncating) rather than widening the header past a
+              // phone's width; the other controls keep their size.
+              className="h-7 text-xs gap-1 border-none bg-transparent hover:bg-[var(--secondary)] min-w-0 shrink max-w-[140px]"
               aria-label="Agent"
             >
               <SelectValue />

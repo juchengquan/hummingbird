@@ -550,8 +550,9 @@ belongs to that harness). Adding an
 agent = a `HarnessAdapter` + a factory in `_FACTORIES` + catalog
 `agents`. The web app's **Agent** menu (`lib/shared/run-agents.ts`,
 `lib/client/hooks/use-run-agent.ts`) saves the choice per chat
-(`Conversation.runAgent`, local-only, store v38) and falls back to
-Standard with a toast when the model doesn't offer it.
+(`Conversation.runAgent`, local-only, store v38); while the model
+(one setting for every chat) doesn't offer it, the chat runs Standard
+with a toast but keeps its choice (H27).
 
 **Editor AI (`/v1/ai/command`, `/v1/ai/complete`, wave 9 / Phase 4).**
 agent-py serves the Plate editor's AI menu and ghost text, signed in or

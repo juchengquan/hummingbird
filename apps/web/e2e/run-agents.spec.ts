@@ -46,7 +46,7 @@ test("the choice is saved per chat", async ({ page }) => {
   await pickAgent(page, "stub-alt")
 
   // A new chat starts on Standard…
-  await page.getByRole("button", { name: "New chat" }).click()
+  await page.getByRole("button", { name: "New chat", exact: true }).click()
   await expect(agentMenu(page)).toHaveText("Standard")
 
   // …while the first keeps its agent, persisted with the chat (v38).
@@ -76,7 +76,7 @@ test("a model offering only Standard shows no Agent menu", async ({ page }) => {
   await expect(agentMenu(page)).toHaveCount(0)
 })
 
-test("a chat whose agent its model no longer offers falls back to Standard, with a note", async ({ page }) => {
+test("a chat whose agent its model no longer offers runs Standard, with a note, and gets it back (H27)", async ({ page }) => {
   const { starts } = await steerRuns(page, { steps: 1 })
   await openChat(page)
   await pickAgent(page, "stub-alt")
@@ -90,10 +90,18 @@ test("a chat whose agent its model no longer offers falls back to Standard, with
     await route.fulfill({ response: res, json: body })
   })
   await page.reload()
-  await expect(page.getByText("stub-alt isn't available for this model here. Switched to Standard.")).toBeVisible()
+  await expect(page.getByText("stub-alt isn't available for this model here. Running Standard for now.")).toBeVisible()
   await expect(agentMenu(page)).toHaveCount(0)
 
   await sendMessage(page, "fallback smoke")
   await expect(assistantBubbles(page).last()).toContainText("Stub reply to: fallback smoke")
   expect(starts.at(-1)?.forwardedProps?.agent).toBeUndefined()
+
+  // The deploy offers it again: the chat's own choice was kept, not overwritten.
+  await page.unroute(`${AGENT_PY_ORIGIN}/v1/models`)
+  await page.reload()
+  await expect(agentMenu(page)).toHaveText("stub-alt")
+  await sendMessage(page, "restored smoke")
+  await expect(assistantBubbles(page).last()).toContainText("Stub-alt reply to: restored smoke")
+  expect(starts.at(-1)?.forwardedProps?.agent).toBe("stub-alt")
 })

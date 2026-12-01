@@ -169,8 +169,9 @@ agent the model doesn't list here `agent_unavailable`. The chat's
 **Agent** menu (next to the model picker) offers a model's list when it
 has more than one entry; the choice is saved per chat
 (`Conversation.runAgent`, store v38), and a chat whose agent its model
-no longer offers falls back to Standard with a note
-(`apps/web/lib/shared/run-agents.ts`).
+no longer offers runs Standard meanwhile, with a note, keeping its
+choice for when the model offers it again (H27,
+`apps/web/lib/shared/run-agents.ts`).
 
 Every catalog id is still valid on agent-py's other endpoints; one
 missing here answers 503 instead of running. The browser reads it once

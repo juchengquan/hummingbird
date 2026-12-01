@@ -5,8 +5,10 @@
  * /v1/models` → `agents`, loaded into `@/shared/served-models`), keeps the
  * choice per chat (`Conversation.runAgent`), and sends a non-standard one as
  * `forwardedProps.agent`. A chat whose agent isn't offered for its model
- * (the model was switched, the deploy changed) falls back to `standard`
- * with a note, as an unserved model is switched (`@/shared/backend-models`).
+ * (the model was switched, the deploy changed) runs `standard`, with a
+ * note, but keeps its choice: it is back once the model offers it again
+ * (H27 — the model is one setting for every chat, the agent is per chat,
+ * so one chat's model switch must not wipe another's agent).
  *
  * Pure; reads the served list.
  */
@@ -52,15 +54,22 @@ export function agentForRun(chosen: string | undefined, modelId: string): string
 }
 
 /** `standard` when the chat's agent isn't offered for `modelId` on this
- *  deploy, else null (nothing to switch). Until agent-py's list arrives
- *  nothing is switched: the agent may well be served. */
+ *  deploy — what its runs use meanwhile — else null. The choice itself is
+ *  kept (H27). Until agent-py's list arrives nothing changes: the agent
+ *  may well be served. */
 export function agentSwitchFor(chosen: string | undefined, modelId: string): string | null {
   if (!chosen || chosen === STANDARD_AGENT) return null
   if (!servedModels()) return null
   return agentsForModel(modelId).includes(chosen) ? null : STANDARD_AGENT
 }
 
-/** The toast after a switch to `standard`. */
+/** The agent the menu shows and the chat's runs use: its choice, or
+ *  `standard` while the model doesn't offer it here (H27). */
+export function effectiveAgent(chosen: string | undefined, modelId: string): string {
+  return agentSwitchFor(chosen, modelId) ?? chosen ?? STANDARD_AGENT
+}
+
+/** The note while a chat's agent isn't offered (its choice is kept). */
 export function agentSwitchNote(from: string): string {
-  return `${agentLabel(from)} isn't available for this model here. Switched to ${agentLabel(STANDARD_AGENT)}.`
+  return `${agentLabel(from)} isn't available for this model here. Running ${agentLabel(STANDARD_AGENT)} for now.`
 }

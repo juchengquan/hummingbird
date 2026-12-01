@@ -3,10 +3,10 @@ import "client-only"
 
 /**
  * The chat's agent (harness trials wave 3, H2): the Agent menu's choices for
- * the chat model, and the fallback when the chat's agent isn't offered for it
- * — switched to Standard with a note, as `useModelBackendGuard` switches an
- * unserved model. The rules are `@/shared/run-agents`; the choice is stored
- * per chat (`Conversation.runAgent`).
+ * the chat model, and the note when the chat's agent isn't offered for it —
+ * its runs use Standard meanwhile, but the choice is kept and comes back
+ * with a model that offers it (H27). The rules are `@/shared/run-agents`;
+ * the choice is stored per chat (`Conversation.runAgent`).
  */
 
 import { useEffect, useRef } from "react"
@@ -25,10 +25,11 @@ export function useAgentsForModel(model: string): readonly string[] {
 }
 
 /**
- * Switch the active chat's agent to Standard once the store has hydrated and
- * agent-py's list is known, when its model (`model`) doesn't offer it here,
- * with a toast. `paused` (Task mode: tasks always run Standard, H3) leaves
- * the choice alone.
+ * Once the store has hydrated and agent-py's list is known, say so (a toast,
+ * once per chat / agent / model) when the active chat's agent isn't offered
+ * for `model` here: its runs use Standard meanwhile (`agentForRun`). The
+ * stored choice is NOT changed (H27). `paused` (Task mode: tasks always run
+ * Standard, H3) says nothing.
  */
 export function useRunAgentGuard(model: string, hydrated: boolean, paused = false): void {
   const conversationId = useStore((s) => s.activeConversationId)
@@ -44,7 +45,6 @@ export function useRunAgentGuard(model: string, hydrated: boolean, paused = fals
       lastNote.current = null
       return
     }
-    useStore.getState().setConversationRunAgent(conversationId, next)
     const note = `${conversationId}:${runAgent}→${next}@${model}`
     if (lastNote.current === note) return
     lastNote.current = note

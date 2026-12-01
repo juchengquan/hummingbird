@@ -13,6 +13,7 @@ import {
   agentSwitchFor,
   agentSwitchNote,
   agentsForModel,
+  effectiveAgent,
   STANDARD_AGENT,
 } from "./run-agents"
 import { parseServedModels, setServedModels } from "./served-models"
@@ -83,8 +84,21 @@ describe("agentSwitchFor — the per-chat fallback", () => {
     expect(agentSwitchFor("deep", HAIKU)).toBeNull()
   })
 
-  test("says what was switched", () => {
-    expect(agentSwitchNote("deep")).toBe("Deep agent isn't available for this model here. Switched to Standard.")
+  test("says what runs meanwhile", () => {
+    expect(agentSwitchNote("deep")).toBe("Deep agent isn't available for this model here. Running Standard for now.")
+  })
+})
+
+describe("effectiveAgent — what the menu shows and the runs use (H27)", () => {
+  test("the chat's choice where the model offers it, standard meanwhile where it doesn't", () => {
+    serve({ [SONNET]: ["standard", "deep"], [HAIKU]: ["standard"] })
+    expect(effectiveAgent("deep", SONNET)).toBe("deep")
+    expect(effectiveAgent("deep", HAIKU)).toBe(STANDARD_AGENT)
+    expect(effectiveAgent(undefined, SONNET)).toBe(STANDARD_AGENT)
+  })
+
+  test("before the list is known, the choice", () => {
+    expect(effectiveAgent("deep", HAIKU)).toBe("deep")
   })
 })
 

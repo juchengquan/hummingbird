@@ -45,7 +45,8 @@ the title to rename) and the controls for the next message:
   shows its id. The choice is saved per chat (a new chat starts on
   Standard; a branch keeps its source's agent). If you switch to a model
   that doesn't offer the chat's agent, or the deploy stops offering it,
-  the chat goes back to Standard and says so. Agents other than Standard
+  the chat runs on Standard meanwhile and says so; it keeps its choice,
+  which comes back when the model offers that agent again. Agents other than Standard
   answer chat messages only: a message sent as a **Task** always runs on
   Standard, so the menu is hidden in Task mode. If the server refuses the
   agent anyway, the reply shows **Agent not available** - pick Standard
