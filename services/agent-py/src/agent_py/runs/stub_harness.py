@@ -70,9 +70,12 @@ class StubHarness:
     `stub-alt` (`runs/agents.py`) is one with its own, so a run on it is
     told apart by its text (`Stub-alt reply to: …`)."""
 
-    def __init__(self, *, name: str = "stub", reply: str = "Stub reply to") -> None:
+    def __init__(
+        self, *, name: str = "stub", reply: str = "Stub reply to", resumed: str = "Resumed"
+    ) -> None:
         self.name = name
         self._reply = reply
+        self._resumed = resumed
 
     async def run(
         self, run_input: RunInput, emitter: RunEmitter, cancel: CancelSignal
@@ -95,7 +98,7 @@ class StubHarness:
             if not await run_input.apply_answers():
                 return HarnessResult(Cancelled())
         if run_input.resume:
-            first = "Resumed: " + ", ".join(
+            first = f"{self._resumed}: " + ", ".join(
                 f"{a.interrupt_id}={a.status}" for a in run_input.resume
             )
         else:

@@ -339,6 +339,12 @@ class RunRepository(Protocol):
         when the run is not `queued`."""
         ...
 
+    async def recorded_agent(self, run_id: str) -> str | None:
+        """The agent `record_agent` stamped on `run_id`, or None (a run from
+        before agents, or a background run). A resume runs on it (H26).
+        The caller has already read the run as its owner."""
+        ...
+
     async def record_agent(self, run_id: str, *, agent: str, handler: str) -> None:
         """Record which agent runs `run_id` and the harness behind it
         (`runs.metadata.agent` / `.handler`, harness trials H2): an audit
@@ -713,6 +719,12 @@ class InMemoryRunRepository:
             return False
         self._set(row, internal_status="running")
         return True
+
+    async def recorded_agent(self, run_id: str) -> str | None:
+        row = self._rows.get(run_id)
+        if row is None or "agent" not in row.extra:
+            return None
+        return str(row.extra["agent"])
 
     async def record_agent(self, run_id: str, *, agent: str, handler: str) -> None:
         row = self._rows.get(run_id)

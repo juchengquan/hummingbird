@@ -637,6 +637,15 @@ class PgRunRepository:
             )
         return row is not None
 
+    async def recorded_agent(self, run_id: str) -> str | None:
+        """`metadata.agent` (`record_agent`); the route has already read the
+        run as its owner."""
+        async with self._as_system() as conn:
+            agent = await conn.fetchval(
+                "SELECT metadata->>'agent' FROM public.runs WHERE id = $1", _uuid(run_id)
+            )
+        return None if agent is None else str(agent)
+
     async def record_agent(self, run_id: str, *, agent: str, handler: str) -> None:
         """`metadata.agent` / `metadata.handler` (0030's audit jsonb; the
         background executor stamps `handler` the same way, `store.py`)."""

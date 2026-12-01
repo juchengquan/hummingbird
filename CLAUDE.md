@@ -544,7 +544,9 @@ validated at boot). `GET /v1/models` lists each model's `agents`
 (`standard` first); `POST /v1/runs` refuses `400 unknown_agent` /
 `agent_interactive_only` (any non-standard agent on a background run,
 H3) / `agent_unavailable` before any row, and records
-`runs.metadata.agent` / `.handler` on an interactive run. Adding an
+`runs.metadata.agent` / `.handler` on an interactive run. A resume runs
+on the paused run's agent, whatever it names (H26: its stored state
+belongs to that harness). Adding an
 agent = a `HarnessAdapter` + a factory in `_FACTORIES` + catalog
 `agents`. The web app's **Agent** menu (`lib/shared/run-agents.ts`,
 `lib/client/hooks/use-run-agent.ts`) saves the choice per chat

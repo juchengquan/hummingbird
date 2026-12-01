@@ -69,6 +69,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from .. import db
+from ..agent_ids import STANDARD_AGENT
 from ..auth import get_current_user
 from ..contract import models
 from ..events import StatusEvent
@@ -386,18 +387,22 @@ async def start_run(
         validate_run_options(fp.model_dump(mode="json", exclude_none=True))
     except UnknownModelError as exc:
         raise HTTPException(status_code=400, detail=exc.to_detail()) from exc
-    # The agent that runs it (harness trials H2/H3), against that model.
-    try:
-        agent = check_agent(
-            fp.agent,
-            model=fp.model,
-            mode=mode,
-            allowlist=get_model_allowlist(),
-            served=served_agents(settings),
-            known=known_agents(settings),
-        )
-    except AgentRefused as exc:
-        raise HTTPException(status_code=400, detail=exc.to_detail()) from exc
+    # The agent that runs it (harness trials H2/H3), against that model. A
+    # resume runs on the paused run's agent instead, whatever it names
+    # (H26): that run's stored state belongs to its harness.
+    agent = STANDARD_AGENT
+    if not resume:
+        try:
+            agent = check_agent(
+                fp.agent,
+                model=fp.model,
+                mode=mode,
+                allowlist=get_model_allowlist(),
+                served=served_agents(settings),
+                known=known_agents(settings),
+            )
+        except AgentRefused as exc:
+            raise HTTPException(status_code=400, detail=exc.to_detail()) from exc
     # Likewise an attachment the model cannot be given (an unsupported
     # type, over a size or count limit): `400 invalid_attachment`.
     try:
@@ -457,6 +462,14 @@ async def start_run(
                 _raise(409, "invalid_state", str(exc))
             except ResumeInvalid as exc:
                 _raise(400, "invalid_request", str(exc))
+            assert previous is not None
+            agent = await repo.recorded_agent(previous.id) or STANDARD_AGENT
+            if agent not in served_agents(settings):
+                _raise(
+                    400,
+                    "agent_unavailable",
+                    f'The "{agent}" agent that paused this run isn\'t available on this server.',
+                )
         if mode == "background":
             model = fp.model or settings.AGENT_DEFAULT_MODEL
             messages = [m.model_dump(mode="json") for m in body.messages]

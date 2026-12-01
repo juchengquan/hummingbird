@@ -377,3 +377,69 @@ def test_the_alt_agent_is_unknown_without_the_stub_harness(monkeypatch: pytest.M
 
 def test_an_empty_agent_is_a_validation_error(client: TestClient) -> None:
     assert client.post("/v1/runs", json=_body(agent="")).status_code == 422
+
+
+# --- H26: a resume runs on the paused run's agent ------------------------------
+
+
+def _pause(client: TestClient, **fp: Any) -> tuple[str, str, str, dict[str, str]]:
+    """Start a run that pauses on one approval; its thread, id, interrupt id
+    and the headers that own it."""
+    body = _body(conformance={"outcome": "interrupt"}, **fp)
+    r = client.post("/v1/runs", json=body)
+    assert r.status_code == 200
+    finished = next(
+        json.loads(line[6:])
+        for block in r.text.strip().split("\n\n")
+        for line in block.split("\n")
+        if line.startswith("data: ") and json.loads(line[6:])["type"] == "RUN_FINISHED"
+    )
+    interrupt_id = finished["outcome"]["interrupts"][0]["id"]
+    return body["threadId"], body["runId"], interrupt_id, {"X-Run-Token": r.headers["x-run-token"]}
+
+
+def _resume(
+    client: TestClient,
+    thread: str,
+    prev: str,
+    interrupt_id: str,
+    headers: dict[str, str],
+    **fp: Any,
+) -> tuple[Any, str]:
+    body = _body(previousRunId=prev, **fp)
+    body["threadId"] = thread
+    body["resume"] = [
+        {"interruptId": interrupt_id, "status": "resolved", "payload": {"approved": True}}
+    ]
+    return client.post("/v1/runs", json=body, headers=headers), body["runId"]
+
+
+def test_a_resume_runs_on_the_paused_runs_agent(client: TestClient, services: RunServices) -> None:
+    thread, prev, interrupt_id, headers = _pause(client, agent="stub-alt")
+
+    r, run_id = _resume(client, thread, prev, interrupt_id, headers)  # no agent named
+
+    assert r.status_code == 200
+    assert _final_text(r.text).startswith("Stub-alt resumed")
+    assert services.memory_repo.agent_of(run_id) == ("stub-alt", "stub-alt")
+
+
+def test_a_resume_ignores_the_agent_it_names(client: TestClient, services: RunServices) -> None:
+    thread, prev, interrupt_id, headers = _pause(client)  # paused on standard
+
+    r, run_id = _resume(client, thread, prev, interrupt_id, headers, agent="stub-alt")
+
+    assert r.status_code == 200
+    assert _final_text(r.text).startswith("Resumed")
+    assert services.memory_repo.agent_of(run_id) == ("standard", "stub")
+
+
+def test_a_resume_ignores_an_unknown_agent_it_names(
+    client: TestClient, services: RunServices
+) -> None:
+    thread, prev, interrupt_id, headers = _pause(client, agent="stub-alt")
+
+    r, run_id = _resume(client, thread, prev, interrupt_id, headers, agent="no-such-agent")
+
+    assert r.status_code == 200
+    assert services.memory_repo.agent_of(run_id) == ("stub-alt", "stub-alt")

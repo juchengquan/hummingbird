@@ -59,7 +59,7 @@ def _standard(settings: Settings) -> HarnessAdapter:
 
 
 def _stub_alt(_settings: Settings) -> HarnessAdapter:
-    return StubHarness(name=STUB_ALT_AGENT, reply="Stub-alt reply to")
+    return StubHarness(name=STUB_ALT_AGENT, reply="Stub-alt reply to", resumed="Stub-alt resumed")
 
 
 _FACTORIES: Mapping[str, HarnessFactory] = {

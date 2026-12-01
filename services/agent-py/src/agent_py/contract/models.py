@@ -1523,7 +1523,10 @@ class RunForwardedProps(BaseModel):
     model on this backend → `400 agent_unavailable`; anything but
     `standard` with `mode: background` → `400
     agent_interactive_only`. Under `auto` the agent must be offered
-    for both models of the routing pair.
+    for both models of the routing pair. A resume (`resume[]` set)
+    ignores it and runs on the paused run's agent, whose stored
+    state only that harness can continue (H26); that agent no
+    longer served → `400 agent_unavailable`.
 
     """
     systemPrompt: Annotated[str | None, Field(max_length=20000)] = None
