@@ -188,7 +188,7 @@ async def test_extracts_and_writes_as_the_user() -> None:
     )
     call = client.messages.calls[0]
     assert call["model"] == "claude-haiku-4-5"
-    assert call["temperature"] == 0
+    assert call["extra_body"] == {"temperature": 0}
     assert call["max_tokens"] == MEMORY_EXTRACT_MAX_TOKENS
     assert call["tool_choice"] == {"type": "tool", "name": "json"}
     assert call["tools"][0]["input_schema"] == EXTRACTION_JSON_SCHEMA

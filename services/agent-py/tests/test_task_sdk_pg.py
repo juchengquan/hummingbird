@@ -8,7 +8,7 @@ import json
 from collections.abc import AsyncIterator
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 import pytest_asyncio
 from anthropic import AsyncAnthropic
@@ -75,18 +75,18 @@ async def test_the_sdk_sends_one_result_per_call(
     ]
     sent: list[dict[str, Any]] = []
 
-    def answer(request: httpx.Request) -> httpx.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
         body = json.loads(request.content)
         sent.append(body)
         blocks = turn if len(sent) == 1 else [{"type": "text", "text": "All done."}]
-        return httpx.Response(
+        return httpx2.Response(
             200, content=sse(blocks), headers={"content-type": "text/event-stream"}
         )
 
     client = AsyncAnthropic(
         api_key="test",
         base_url="http://model.test",
-        http_client=httpx.AsyncClient(transport=httpx.MockTransport(answer)),
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(answer)),
     )
     monkeypatch.setattr("agent_py.executor._resolve_anthropic_client", lambda *_: client)
     task = await world.start()

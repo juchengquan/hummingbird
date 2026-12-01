@@ -222,7 +222,9 @@ async def generate_extraction(
     async with client.messages.stream(  # type: ignore[call-arg]
         model=model,
         max_tokens=MEMORY_EXTRACT_MAX_TOKENS,
-        temperature=MEMORY_EXTRACT_TEMPERATURE,
+        # `anthropic` 1.x has no `temperature` keyword; API version 2023-06-01
+        # still takes it (harness-trials H17).
+        extra_body={"temperature": MEMORY_EXTRACT_TEMPERATURE},
         messages=[{"role": "user", "content": prompt}],
         tools=[
             {

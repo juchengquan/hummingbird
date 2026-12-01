@@ -290,7 +290,7 @@ async def generate_structured_extraction(
         {
             "model": model,
             "max_tokens": EXTRACT_TABLE_MAX_TOKENS,
-            "temperature": EXTRACT_TABLE_TEMPERATURE,
+            "extra_body": {"temperature": EXTRACT_TABLE_TEMPERATURE},  # anthropic 1.x: H17
             "messages": [{"role": "user", "content": prompt}],
             "tools": [
                 {
@@ -316,7 +316,7 @@ async def generate_text(*, client: AsyncAnthropicClient, model: str, prompt: str
         {
             "model": model,
             "max_tokens": EXTRACT_TABLE_MAX_TOKENS,
-            "temperature": EXTRACT_TABLE_TEMPERATURE,
+            "extra_body": {"temperature": EXTRACT_TABLE_TEMPERATURE},  # anthropic 1.x: H17
             "messages": [{"role": "user", "content": prompt}],
         },
     )

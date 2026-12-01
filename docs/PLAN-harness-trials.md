@@ -1,0 +1,76 @@
+# Plan: harness trials
+
+Status: **Wave 1 (the `anthropic` SDK bump) in review.** Decided in a design
+interview on 2026-12-01 (H1–H22 below). Research:
+[`RESEARCH-harness-trials.md`](RESEARCH-harness-trials.md). This is Phase 6's
+"harness trials" item of [`PLAN-frontend-backend-split.md`](PLAN-frontend-backend-split.md).
+
+## Goal
+
+Add **second harnesses** behind agent-py's `HarnessAdapter` seam
+(`services/agent-py/src/agent_py/runs/harness.py`) for some kinds of work,
+while chat keeps the native harness: LangChain **`deepagents`** and the
+**Claude Agent SDK**. A user picks one per chat from an **Agent** control
+next to the model picker; agent-py runs it; the frontend never learns what
+runs (Q8). An evaluation compares them with the native harness, and each is
+kept, extended or dropped on its results.
+
+```
+browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-py
+                                                                  │ agent → harness
+                                       ┌──────────────┬───────────┴──────────┐
+                                    "standard"      "deep"             "claude-sdk"
+                                  native harness   deepagents          Claude Agent SDK
+                                  (chat_loop)      (LangGraph,         (Claude Code
+                                                    in process)          subprocess)
+                                       └──────── internal events ─────────────┘
+                                                       │ RunEmitter → run log → AG-UI
+```
+
+## Decisions
+
+| # | Decision |
+|---|---|
+| H1 | The trial adds a **second harness for some kinds of work**; chat stays on the native harness. Replacing it would be a separate decision |
+| H2 | A deploy setting lists the agents a deploy offers (default: only the native one); which models offer which agent is catalog data |
+| H3 | **Interactive runs only** for the trials. A background run asking for a trial agent is refused with a clear error; background support is a later wave if a trial wins |
+| H4 | Must have: streamed text, the backend tools (web search, web fetch, image generation, file search), approvals and `askUser` with resume, cancel. Nice to have: MCP, attachments, thinking. A feature an agent can't do fails the run clearly (`Failed("unsupported")`) rather than silently doing less |
+| H5 | Judged by a fixed evaluation script (about 10–15 tasks, real models: latency, token cost, steps, transcripts; the owner judges quality), then daily use |
+| H6 | Ships to `dev` behind the setting, default off, as normal waves (red tests first, gates, the conformance suite against each agent); removable in one PR |
+| H7 | **Both** candidates: `deepagents` and the Claude Agent SDK |
+| H8 | For planning-heavy, multi-step work **and** as a general-chat alternative |
+| H9 | Each harness saves its pause/resume state in the run's opaque `checkpoint` (Q31) — a small custom checkpointer (deepagents) or session store (Claude SDK); no new tables |
+| H10 | deepagents keeps its planning (→ the `plan` event), in-process sub-agents (→ inline `handoff` enter/exit) and virtual files (in run state, no disk) |
+| H11 | `anthropic` is bumped in its own wave first; each harness is an optional extra with every version pinned exactly, included in the default image, imported only when enabled |
+| H12 | Agents offered on Sonnet 4.6, Haiku 4.5, the Minimax models and the DeepSeek models, at first |
+| H13 | The browser shows an **Agent** dropdown next to the model picker (Standard / Deep agent / Claude SDK) and sends `forwardedProps.agent` (additive contract change). `GET /v1/models` lists each model's agents; the dropdown follows it. Default: Standard |
+| H14 | A direct **`deepseek`** provider (`DEEPSEEK_API_KEY`, DeepSeek's Anthropic-format endpoint), first for `deepseek/*`, the gateway as fallback |
+| H15 | Wave order below |
+| H16 | Concurrent Claude SDK sessions are capped by a setting (default 2 until measured); past it `503 harness_busy` |
+| H17 | Wave 1 moves to **`anthropic` 1.17.0** (still API version `2023-06-01`). 2.x (API version `2026-10-21`: no `temperature`, keys as `Authorization: Bearer`, one credential per client, the new version header at every Anthropic-format provider) is its own later wave, after a live check of each provider |
+| H18 | Claude SDK pause/resume: a spike first. Keep parallel tool calls wherever possible — the non-gated calls of a batch run as usual; a gated call resumes exactly through the `defer` hook where the SDK allows it, else its answers come back as a user message |
+| H19 | A stored harness state is capped (`RUNS_CHECKPOINT_MAX_BYTES`, agent-py `.env`, default 10 MB); past it the run fails with `checkpoint_too_large` |
+| H20 | DeepSeek: `deepseek/deepseek-v4-flash` routes to the direct provider (`deepseek-flash`), the gateway as fallback; add `deepseek/deepseek-v4-pro` |
+| H21 | Minimax: drop M2.7's direct route (the Anthropic-format endpoint serves only M3.1-Flash and M3) unless a live call proves it; keep `MINIMAX_CN_BASE_URL`; no international provider yet |
+| H22 | Known `langchain-anthropic` issues with DeepSeek (text before tool results; a stream without `message_stop`) are evaluation findings, not blockers |
+
+## Waves
+
+| Wave | What | Depends on |
+|---|---|---|
+| 1 | `anthropic` 0.105 → 1.17 (H17): `temperature` moves to `extra_body` (1.x dropped the keyword; the wire is unchanged); the real-SDK tests' transport moves to `httpx2` | — |
+| 2 | The `deepseek` provider (H14, H20) and the Minimax clean-up (H21) | — (parallel with 1) |
+| 3 | The agent choice: `forwardedProps.agent` in the contract, `GET /v1/models` lists each model's agents, the Agent dropdown, the refusals (unknown agent, agent not offered for the model, a background run) | — (parallel with 1, 2) |
+| 4 | deepagents adapter: text, tools, approvals / `askUser` with resume from the checkpoint, cancel | 1, 3 |
+| 5 | deepagents planning and sub-agents (H10) | 4 |
+| 6 | Claude SDK adapter: the pause/resume spike (H18), session store into the checkpoint, the lockdown (no built-in tools, no settings discovery, a per-run temp directory), the session cap (H16) | 3 |
+| 7 | The evaluation script and the first comparison (H5) | 4 (6 for the full comparison) |
+
+The heavy gates (`test:e2e`, `test:db`, `e2e-live`) share fixed ports and
+Docker on one machine, so waves written in parallel run them one at a time.
+
+## Later
+
+- `anthropic` 2.x / API version `2026-10-21` (H17).
+- Background runs on a trial agent (H3).
+- Replacing the native harness (H1).

@@ -358,7 +358,9 @@ async def complete_text(
         async with client.messages.stream(
             model=model,
             max_tokens=COMPLETE_MAX_TOKENS + thinking_room,
-            temperature=COMPLETE_TEMPERATURE,
+            # `anthropic` 1.x has no `temperature` keyword; API version 2023-06-01
+            # still takes it (harness-trials H17).
+            extra_body={"temperature": COMPLETE_TEMPERATURE},
             messages=[
                 {"role": "user", "content": complete_prompt(block_text=block_text, prefix=prefix)}
             ],

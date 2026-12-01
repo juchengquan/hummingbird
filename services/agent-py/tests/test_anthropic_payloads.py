@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any, get_args, get_type_hints
 
-import httpx
+import httpx2
 import pytest
 from anthropic import AsyncAnthropic
 from anthropic.types import (
@@ -100,16 +100,16 @@ def _sdk() -> tuple[AsyncAnthropic, list[dict[str, Any]]]:
         [{"type": "text", "text": "Done."}],
     ]
 
-    def answer(request: httpx.Request) -> httpx.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
         sent.append(json.loads(request.content))
-        return httpx.Response(
+        return httpx2.Response(
             200, content=_sse(turns[len(sent) - 1]), headers={"content-type": "text/event-stream"}
         )
 
     client = AsyncAnthropic(
         api_key="test",
         base_url="http://model.test",
-        http_client=httpx.AsyncClient(transport=httpx.MockTransport(answer)),
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(answer)),
     )
     return client, sent
 
