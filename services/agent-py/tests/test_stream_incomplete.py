@@ -1,4 +1,8 @@
-"""A model stream that ends before `message_stop` is incomplete (H20).
+"""A model stream that ends before it says it's done is incomplete (H20, H28).
+
+"Done" is its `message_stop`, or a `message_delta` carrying a stop reason
+(H28: a provider that leaves out only the terminator still finished; a cut
+stream loses both).
 
 DeepSeek's Anthropic endpoint documents it (a connection closed before
 `message_stop` is an incomplete response), and it holds for any provider:
@@ -137,12 +141,9 @@ CALL = [
 # --- the interactive loop ----------------------------------------------------------
 
 
-@pytest.mark.parametrize("cut", ["message_stop", "content"])
 @pytest.mark.parametrize("with_tools", [False, True])
-async def test_the_chat_loop_fails_a_stream_cut_before_message_stop(
-    cut: Cut, with_tools: bool
-) -> None:
-    client, _ = _client(_sse(ANSWER, cut=cut))
+async def test_the_chat_loop_fails_a_stream_cut_before_it_is_done(with_tools: bool) -> None:
+    client, _ = _client(_sse(ANSWER, cut="content"))
     answered: list[str] = []
 
     async def on_answer(text: str) -> None:
@@ -163,10 +164,9 @@ async def test_the_chat_loop_fails_a_stream_cut_before_message_stop(
     assert result.step_open
 
 
-@pytest.mark.parametrize("cut", ["message_stop", "content"])
-async def test_the_chat_loop_runs_no_tool_call_from_a_cut_stream(cut: Cut) -> None:
+async def test_the_chat_loop_runs_no_tool_call_from_a_cut_stream() -> None:
     ran: list[dict[str, Any]] = []
-    client, sent = _client(_sse(CALL, cut=cut))
+    client, sent = _client(_sse(CALL, cut="content"))
     messages: list[dict[str, Any]] = [{"role": "user", "content": "go"}]
     result = await run_turn_loop(
         client=client,
@@ -181,9 +181,12 @@ async def test_the_chat_loop_runs_no_tool_call_from_a_cut_stream(cut: Cut) -> No
     assert messages == [{"role": "user", "content": "go"}]  # the cut turn isn't kept
 
 
-async def test_the_chat_loop_still_takes_a_complete_stream() -> None:
+@pytest.mark.parametrize("cut", ["none", "message_stop"], ids=["message_stop", "stop_reason_only"])
+async def test_the_chat_loop_still_takes_a_complete_stream(cut: Cut) -> None:
+    """`stop_reason_only`: a provider that sends the stop reason but leaves
+    out `message_stop` (H28) still finished."""
     ran: list[dict[str, Any]] = []
-    client, sent = _client(_sse(CALL), _sse([{"type": "text", "text": "Done."}]))
+    client, sent = _client(_sse(CALL, cut=cut), _sse([{"type": "text", "text": "Done."}], cut=cut))
     result = await run_turn_loop(
         client=client,
         emitter=_emitter(),
@@ -212,13 +215,12 @@ def _step(client: AsyncAnthropic, messages: list[dict[str, Any]], ran: list[dict
     )
 
 
-@pytest.mark.parametrize("cut", ["message_stop", "content"])
 @pytest.mark.parametrize("blocks", [ANSWER, CALL], ids=["answer", "call"])
-async def test_the_step_fn_raises_on_a_stream_cut_before_message_stop(
-    cut: Cut, blocks: list[dict[str, Any]]
+async def test_the_step_fn_raises_on_a_stream_cut_before_it_is_done(
+    blocks: list[dict[str, Any]],
 ) -> None:
     ran: list[dict[str, Any]] = []
-    client, _ = _client(_sse(blocks, cut=cut))
+    client, _ = _client(_sse(blocks, cut="content"))
     messages: list[dict[str, Any]] = [{"role": "user", "content": "go"}]
     emitter = _emitter()
     await emitter.start_step()
@@ -228,9 +230,10 @@ async def test_the_step_fn_raises_on_a_stream_cut_before_message_stop(
     assert messages == [{"role": "user", "content": "go"}]
 
 
-async def test_the_step_fn_still_settles_a_complete_stream() -> None:
+@pytest.mark.parametrize("cut", ["none", "message_stop"], ids=["message_stop", "stop_reason_only"])
+async def test_the_step_fn_still_settles_a_complete_stream(cut: Cut) -> None:
     ran: list[dict[str, Any]] = []
-    client, _ = _client(_sse(ANSWER))
+    client, _ = _client(_sse(ANSWER, cut=cut))
     emitter = _emitter()
     await emitter.start_step()
     outcome = await _step(client, [{"role": "user", "content": "go"}], ran)(

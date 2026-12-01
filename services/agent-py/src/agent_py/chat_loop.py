@@ -49,6 +49,7 @@ from .providers.anthropic_provider import (
     _make_tool_result_block,
     emit_code_result,
     sendable_messages,
+    stream_says_done,
 )
 from .tools import (
     McpAppPayload,
@@ -624,7 +625,7 @@ async def run_turn_loop(
                         except StopAsyncIteration:
                             break
                         step_usage.observe(event)
-                        if getattr(event, "type", None) == "message_stop":
+                        if stream_says_done(event):
                             stopped = True
                         pair = _delta_pair_from_event(event)
                         if pair is None:
@@ -634,8 +635,8 @@ async def run_turn_loop(
                             text_parts.append(delta)
                         await emitter.token(delta, channel=channel)
                     if not stopped:
-                        # Cut before `message_stop`: incomplete, never an
-                        # answer, and a tool call in it may be cut too.
+                        # Cut before it said it was done (H28): incomplete,
+                        # never an answer, and a tool call in it may be cut.
                         raise IncompleteStreamError(model)
                     if tools_param is not None:
                         final_message = await race_cancel(stream.get_final_message(), waiter)

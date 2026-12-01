@@ -98,6 +98,18 @@ class AsyncAnthropicClient(Protocol):
     def messages(self) -> _AnthropicMessages: ...
 
 
+def stream_says_done(event: Any) -> bool:
+    """Whether a raw stream event ends the response: `message_stop`, or a
+    `message_delta` carrying a stop reason (H28: a provider that leaves out
+    only the terminator still finished; a cut stream loses both)."""
+    kind = getattr(event, "type", None)
+    if kind == "message_stop":
+        return True
+    if kind == "message_delta":
+        return getattr(getattr(event, "delta", None), "stop_reason", None) is not None
+    return False
+
+
 class IncompleteStreamError(RuntimeError):
     """A model stream ended before its `message_stop` event: the response
     is incomplete (DeepSeek documents it; any provider's dropped
@@ -106,7 +118,8 @@ class IncompleteStreamError(RuntimeError):
 
     def __init__(self, model: str) -> None:
         super().__init__(
-            f"The model's response was cut off: the stream from {model} ended before message_stop."
+            f"The model's response was cut off: the stream from {model} ended before its "
+            "stop reason or message_stop."
         )
 
 
@@ -204,11 +217,11 @@ def make_anthropic_step_fn(config: AnthropicStepConfig) -> RunStepFn:
         try:
             async with stream_ctx as stream:
                 # The raw events, not `text_stream` (which hides the rest):
-                # a stream is complete only with its `message_stop`.
+                # a stream is complete only once it says it's done (H28).
                 stopped = False
                 async for event in stream:
                     kind = getattr(event, "type", None)
-                    if kind == "message_stop":
+                    if stream_says_done(event):
                         stopped = True
                     elif kind == "content_block_delta":
                         delta = getattr(event, "delta", None)
@@ -541,4 +554,5 @@ __all__ = [
     "IncompleteStreamError",
     "execute_tool_call",
     "make_anthropic_step_fn",
+    "stream_says_done",
 ]
