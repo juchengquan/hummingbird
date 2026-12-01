@@ -46,13 +46,16 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 | H13 | The browser shows an **Agent** dropdown next to the model picker (Standard / Deep agent / Claude SDK) and sends `forwardedProps.agent` (additive contract change). `GET /v1/models` lists each model's agents; the dropdown follows it. Default: Standard |
 | H14 | A direct **`deepseek`** provider (`DEEPSEEK_API_KEY`, DeepSeek's Anthropic-format endpoint), first for `deepseek/*`, the gateway as fallback |
 | H15 | Wave order below |
-| H16 | Concurrent Claude SDK sessions are capped by a setting (default 2 until measured); past it `503 harness_busy` |
+| H16 | Concurrent Claude SDK sessions are capped by `CLAUDE_SDK_MAX_SESSIONS` (agent-py `.env`; default 4, H24); past it `503 harness_busy` |
 | H17 | Wave 1 moves to **`anthropic` 1.17.0** (still API version `2023-06-01`). 2.x (API version `2026-10-21`: no `temperature`, keys as `Authorization: Bearer`, one credential per client, the new version header at every Anthropic-format provider) is its own later wave, after a live check of each provider |
 | H18 | Claude SDK pause/resume: a spike first. Keep parallel tool calls wherever possible — the non-gated calls of a batch run as usual; a gated call resumes exactly through the `defer` hook where the SDK allows it, else its answers come back as a user message |
 | H19 | A stored harness state is capped (`RUNS_CHECKPOINT_MAX_BYTES`, agent-py `.env`, default 10 MB); past it the run fails with `checkpoint_too_large` |
 | H20 | DeepSeek: `deepseek/deepseek-v4-flash` routes to the direct provider (`deepseek-flash`), the gateway as fallback; add `deepseek/deepseek-v4-pro` |
 | H21 | Minimax: drop M2.7's direct route (the Anthropic-format endpoint serves only M3.1-Flash and M3) unless a live call proves it; keep `MINIMAX_CN_BASE_URL`; no international provider yet |
 | H22 | Known `langchain-anthropic` issues with DeepSeek (text before tool results; a stream without `message_stop`) are evaluation findings, not blockers |
+| H23 | Claude SDK, two or more gated calls in one turn: write the answers into the stored transcript for every pending call but the last, then resume (exact; the spike showed it, also on MiniMax). The transcript is the CLI's undocumented format, so: the SDK pinned exactly, a golden edit-and-resume test against that pin, an automatic fallback to "answers as a user message" when the transcript isn't as expected, and a rejected-approval resume tested before relying on it |
+| H24 | The Claude SDK session cap defaults to 4 (the spike measured ~225 MB and ~0.5 s startup per live session) |
+| H25 | Each Claude SDK session runs with the CLI's non-essential network traffic off and bundled skills off; thinking follows the chat's reasoning effort (off unless asked — the CLI's default is on). Wave 6 checks a session still works with that traffic off |
 
 ## Waves
 
@@ -63,7 +66,7 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 | 3 | The agent choice: `forwardedProps.agent` in the contract, `GET /v1/models` lists each model's agents, the Agent dropdown, the refusals (unknown agent, agent not offered for the model, a background run) | — (parallel with 1, 2) |
 | 4 | deepagents adapter: text, tools, approvals / `askUser` with resume from the checkpoint, cancel | 1, 3 |
 | 5 | deepagents planning and sub-agents (H10) | 4 |
-| 6 | Claude SDK adapter: the pause/resume spike (H18), session store into the checkpoint, the lockdown (no built-in tools, no settings discovery, a per-run temp directory), the session cap (H16) | 3 |
+| 6 | Claude SDK adapter (the pause/resume spike is done: H18, H23–H25), session store into the checkpoint, the lockdown (no built-in tools, no settings discovery, a per-run temp directory), the session cap (H16) | 3 |
 | 7 | The evaluation script and the first comparison (H5) | 4 (6 for the full comparison) |
 
 The heavy gates (`test:e2e`, `test:db`, `e2e-live`) share fixed ports and
