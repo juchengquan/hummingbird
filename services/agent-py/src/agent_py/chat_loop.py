@@ -272,36 +272,42 @@ class UsageMeter:
         )
 
 
+_USAGE_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+)
+
+
 class _StepUsage:
-    """Usage of one streamed call, from its `message_start` (prompt side)
-    and `message_delta` (cumulative output) events."""
+    """Usage of one streamed call, from its `message_start` and
+    `message_delta` events. A `message_delta`'s counts are cumulative and
+    win field by field over `message_start`'s: Anthropic sends the prompt
+    side at the start and the output in the delta, DeepSeek every count
+    only in the final delta (its start carries placeholders)."""
 
     def __init__(self) -> None:
         self.start: Any = None
-        self.output: int | None = None
+        self.final: dict[str, int] = {}
 
     def observe(self, event: Any) -> None:
         kind = getattr(event, "type", None)
         if kind == "message_start":
             self.start = getattr(getattr(event, "message", None), "usage", None)
         elif kind == "message_delta":
-            out = _int_attr(getattr(event, "usage", None), "output_tokens")
-            if out is not None:
-                self.output = out
+            usage = getattr(event, "usage", None)
+            for key in _USAGE_KEYS:
+                if (v := _int_attr(usage, key)) is not None:
+                    self.final[key] = v
 
     def flush(self, meter: UsageMeter, model: str, final_message: Any) -> None:
-        if self.start is not None or self.output is not None:
+        if self.start is not None or self.final:
             merged: dict[str, int] = {}
-            for key in (
-                "input_tokens",
-                "output_tokens",
-                "cache_read_input_tokens",
-                "cache_creation_input_tokens",
-            ):
+            for key in _USAGE_KEYS:
                 if self.start is not None and (v := _int_attr(self.start, key)) is not None:
                     merged[key] = v
-            if self.output is not None:
-                merged["output_tokens"] = self.output
+            merged.update(self.final)
             if meter.add_anthropic(model, merged):
                 return
         if final_message is not None:
