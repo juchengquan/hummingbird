@@ -20,7 +20,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 from anthropic import AsyncAnthropic
 from fastapi.testclient import TestClient
@@ -126,12 +126,12 @@ class FakeAnthropic:
             return "choose" if "result" in props else "elements"
         return "text"
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
         body = json.loads(request.content)
         kind = self.kind(body)
         self.calls.append({"kind": kind, **body})
         if self.fail_with is not None:
-            return httpx.Response(
+            return httpx2.Response(
                 self.fail_with,
                 json={"type": "error", "error": {"type": "api_error", "message": "boom"}},
             )
@@ -156,12 +156,12 @@ class FakeAnthropic:
             }
             if body.get("stream"):
                 raise AssertionError("the tool choice is not streamed")
-            return httpx.Response(200, json=message)
+            return httpx2.Response(200, json=message)
         if kind == "elements":
-            return httpx.Response(
+            return httpx2.Response(
                 200, content=tool_stream(self.script["elements"]["chunks"]), headers=headers
             )
-        return httpx.Response(200, content=text_stream(self.script["text"]), headers=headers)
+        return httpx2.Response(200, content=text_stream(self.script["text"]), headers=headers)
 
     def prompts(self) -> list[dict[str, str]]:
         return [{"kind": c["kind"], "prompt": c["messages"][0]["content"]} for c in self.calls]
@@ -173,7 +173,7 @@ def model(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeAnthropic]:
     client = AsyncAnthropic(
         api_key="test",
         base_url="http://model.test",
-        http_client=httpx.AsyncClient(transport=httpx.MockTransport(fake)),
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(fake)),
     )
     monkeypatch.setattr(editor_ai, "resolve_anthropic_client", lambda *_: client)
     monkeypatch.setattr(editor_ai, "_text_delay", lambda _ms: 0.0)

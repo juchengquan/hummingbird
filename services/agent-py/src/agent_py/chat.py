@@ -109,7 +109,9 @@ async def generate_suggestions(
         stream_kwargs: dict[str, Any] = {
             "model": model,
             "max_tokens": 200,
-            "temperature": 0.7,
+            # `anthropic` 1.x has no `temperature` keyword; API version
+            # 2023-06-01 still takes it (harness-trials H17).
+            "extra_body": {"temperature": 0.7},
             "messages": [{"role": "user", "content": prompt}],
         }
         async with client.messages.stream(**stream_kwargs) as stream:

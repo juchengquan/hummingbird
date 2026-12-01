@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import httpx
+import httpx2
 from anthropic import AsyncAnthropic
 
 from agent_py.emitter import RunEmitter
@@ -81,17 +81,17 @@ async def test_a_reply_cut_at_max_tokens_is_continued_through_the_sdk() -> None:
         ([{"type": "text", "text": "tence. Part two."}], "end_turn"),
     ]
 
-    def answer(request: httpx.Request) -> httpx.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
         sent.append(json.loads(request.content))
         blocks, stop = replies[len(sent) - 1]
-        return httpx.Response(
+        return httpx2.Response(
             200, content=_sse(blocks, stop), headers={"content-type": "text/event-stream"}
         )
 
     client = AsyncAnthropic(
         api_key="test",
         base_url="http://model.test",
-        http_client=httpx.AsyncClient(transport=httpx.MockTransport(answer)),
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(answer)),
     )
     ran: list[dict[str, Any]] = []
     tool = _lookup()
