@@ -1,6 +1,6 @@
 # Plan: harness trials
 
-Status: **Wave 1 (the `anthropic` SDK bump) in review.** Decided in a design
+Status: **Waves 1 (#320) and 2 (#321) merged; wave 3 in review (#322); wave 6's spike done.** Decided in a design
 interview on 2026-12-01 (H1–H22 below). Research:
 [`RESEARCH-harness-trials.md`](RESEARCH-harness-trials.md). This is Phase 6's
 "harness trials" item of [`PLAN-frontend-backend-split.md`](PLAN-frontend-backend-split.md).
@@ -56,14 +56,17 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 | H23 | Claude SDK, two or more gated calls in one turn: write the answers into the stored transcript for every pending call but the last, then resume (exact; the spike showed it, also on MiniMax). The transcript is the CLI's undocumented format, so: the SDK pinned exactly, a golden edit-and-resume test against that pin, an automatic fallback to "answers as a user message" when the transcript isn't as expected, and a rejected-approval resume tested before relying on it |
 | H24 | The Claude SDK session cap defaults to 4 (the spike measured ~225 MB and ~0.5 s startup per live session) |
 | H25 | Each Claude SDK session runs with the CLI's non-essential network traffic off and bundled skills off; thinking follows the chat's reasoning effort (off unless asked — the CLI's default is on). Wave 6 checks a session still works with that traffic off |
+| H26 | A resume runs on the **paused run's agent**, whatever it names: the stored state belongs to that harness. That agent no longer served → `400 agent_unavailable` |
+| H27 | The model is one setting for every chat, the agent is per chat. While a chat's model doesn't offer its agent, the chat runs Standard with a note but **keeps its choice**, back once the model offers it again |
+| H28 | A model stream is complete at its `message_stop` **or** a `message_delta` carrying a stop reason; only one with neither (cut mid-content) fails. Send one test chat through a provider when its key is first added (the gateway, OpenRouter and Ollama aren't checked live) |
 
 ## Waves
 
 | Wave | What | Depends on |
 |---|---|---|
-| 1 | `anthropic` 0.105 → 1.17 (H17): `temperature` moves to `extra_body` (1.x dropped the keyword; the wire is unchanged); the real-SDK tests' transport moves to `httpx2` | — |
-| 2 | The `deepseek` provider (H14, H20) and the Minimax clean-up (H21) | — (parallel with 1) |
-| 3 | The agent choice: `forwardedProps.agent` in the contract, `GET /v1/models` lists each model's agents, the Agent dropdown, the refusals (unknown agent, agent not offered for the model, a background run) | — (parallel with 1, 2) |
+| 1 ✅ #320 | `anthropic` 0.105 → 1.17 (H17): `temperature` moves to `extra_body` (1.x dropped the keyword; the wire is unchanged); the real-SDK tests' transport moves to `httpx2` | — |
+| 2 ✅ #321 | The `deepseek` provider (H14, H20) and the Minimax clean-up (H21); stream fixes (H28) | — (parallel with 1) |
+| 3 (#322) | The agent choice (H26, H27): `forwardedProps.agent` in the contract, `GET /v1/models` lists each model's agents, the Agent dropdown, the refusals (unknown agent, agent not offered for the model, a background run) | — (parallel with 1, 2) |
 | 4 | deepagents adapter: text, tools, approvals / `askUser` with resume from the checkpoint, cancel | 1, 3 |
 | 5 | deepagents planning and sub-agents (H10) | 4 |
 | 6 | Claude SDK adapter (the pause/resume spike is done: H18, H23–H25), session store into the checkpoint, the lockdown (no built-in tools, no settings discovery, a per-run temp directory), the session cap (H16) | 3 |
