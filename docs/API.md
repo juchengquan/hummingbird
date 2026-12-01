@@ -96,7 +96,7 @@ description there is normative.
 | Endpoint | What |
 |---|---|
 | `POST /v1/runs`, `GET /v1/runs`, `GET /v1/runs/{id}`, `GET /v1/runs/{id}/events`, `POST /v1/runs/{id}/cancel`, `POST /v1/runs/{id}/answers`, `POST /v1/runs/{id}/delivered` | Chat (interactive runs, streamed) and tasks (background runs, `202`): start, list, read, rejoin from a cursor, cancel, answer a sub-agent run in place, mark a task delivered. Answers to a paused run are a resume: a new run with `forwardedProps.previousRunId` and `resume[]`. |
-| `GET /v1/models` | The catalog models agent-py has a provider for (below). |
+| `GET /v1/models` | The catalog models agent-py has a provider for, each with the agents it runs here (below). |
 | `POST /v1/ai/command`, `POST /v1/ai/complete` | The Plate editor's AI menu and ghost text (below). |
 | `POST /v1/extract` | Text (and, for some PDFs, a vision pass) from an uploaded file. |
 | `POST /v1/summarize` | Conversation summary / compression. |
@@ -144,11 +144,33 @@ catalog order:
 
 ```ts
 {
-  models: { id: string; tasks: boolean }[]  // tasks: background tasks run on it (it calls tools)
-  defaultModel: string                       // AGENT_DEFAULT_MODEL
-  auto: boolean                              // `auto` runs on /v1/runs (both models of the routing pair served)
+  models: {
+    id: string
+    tasks: boolean     // background tasks run on it (it calls tools)
+    agents: string[]   // 0.9.0: the agents a run on it may name here, "standard" first
+  }[]
+  defaultModel: string // AGENT_DEFAULT_MODEL
+  auto: boolean        // `auto` runs on /v1/runs (both models of the routing pair served)
 }
 ```
+
+**Agents (contract 0.9.0, harness trials wave 3).** An agent is the
+harness that runs a run; a run names one in `forwardedProps.agent`
+(absent = `standard`, the native harness) and the browser never learns
+what runs behind an id (Q8). A model lists `standard` plus the agents
+the deploy serves (agent-py's `RUNS_AGENTS`, enabled **and**
+implemented) that its catalog entry's `agents` lets it run on — `deep` /
+`claude-sdk` are reserved ids with no harness yet, so today every model
+lists `["standard"]` outside the stub suites (where the test agent
+`stub-alt` is offered on every model). `POST /v1/runs` refuses, `400`
+before anything is created: an unknown id `unknown_agent`; any agent but
+`standard` on a background run `agent_interactive_only` (H3); a known
+agent the model doesn't list here `agent_unavailable`. The chat's
+**Agent** menu (next to the model picker) offers a model's list when it
+has more than one entry; the choice is saved per chat
+(`Conversation.runAgent`, store v38), and a chat whose agent its model
+no longer offers falls back to Standard with a note
+(`apps/web/lib/shared/run-agents.ts`).
 
 Every catalog id is still valid on agent-py's other endpoints; one
 missing here answers 503 instead of running. The browser reads it once

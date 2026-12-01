@@ -20,6 +20,9 @@ harness adapter ──emits──▶ internal events ──append──▶ run e
 - **Internal events** are the source of truth (Q13): agent-py's
   `TaskEvent` union (`services/agent-py/src/agent_py/events.py`). Every
   harness adapter emits them; nothing outside the backend sees them.
+  Which harness runs a run is its **agent** (`forwardedProps.agent`,
+  contract 0.9.0; absent = `standard`): every agent's run is encoded by
+  this page alike, so a client reads them the same way.
 - **The run event log** stores them, one entry per event, `seq` 1, 2, …
   per run (`run_events`, or memory for anonymous and ephemeral runs, § 8).
 - **The encoder** is stateful per stream and deterministic: the same

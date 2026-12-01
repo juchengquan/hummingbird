@@ -1,6 +1,6 @@
 # Hummingbird - User Manual
 
-> Generated TOC. Last inventory: 2026-12-01. Run `bun run docs:user-manual:build` to refresh.
+> Generated TOC. Last inventory: 2026-12-02. Run `bun run docs:user-manual:build` to refresh.
 
 ## Part 1 - Using Hummingbird
 
@@ -27,7 +27,7 @@
 | Artifacts Tab | `apps/web/components/panels/artifacts-tab.tsx` | [11-notes-and-bookmarks.md](11-notes-and-bookmarks.md) |
 | Canvas Panel | `apps/web/components/panels/canvas.tsx` | [09-canvas.md](09-canvas.md) |
 | Chat Panel | `apps/web/components/panels/chat.tsx` | [02-chat.md](02-chat.md) |
-| Chat Header | `apps/web/components/panels/chat-header.tsx` | _unmapped_ |
+| Chat Header | `apps/web/components/panels/chat-header.tsx` | [02-chat.md](02-chat.md) |
 | Chat Message | `apps/web/components/panels/chat-message.tsx` | _unmapped_ |
 | Chat Resources Panel | `apps/web/components/panels/chat-resources-panel.tsx` | _unmapped_ |
 | Citation Cell Editor | `apps/web/components/panels/citation-cell-editor.tsx` | _unmapped_ |
@@ -191,7 +191,6 @@
 - `panel:agents-dialog` (`apps/web/components/panels/agents-dialog.tsx`) - Agents Dialog
 - `panel:artifact-diff-view` (`apps/web/components/panels/artifact-diff-view.tsx`) - Artifact Diff View
 - `panel:artifact-history-panel` (`apps/web/components/panels/artifact-history-panel.tsx`) - Artifact History Panel
-- `panel:chat-header` (`apps/web/components/panels/chat-header.tsx`) - Chat Header
 - `panel:chat-message` (`apps/web/components/panels/chat-message.tsx`) - Chat Message
 - `panel:chat-resources-panel` (`apps/web/components/panels/chat-resources-panel.tsx`) - Chat Resources Panel
 - `panel:citation-cell-editor` (`apps/web/components/panels/citation-cell-editor.tsx`) - Citation Cell Editor

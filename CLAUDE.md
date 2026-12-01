@@ -276,6 +276,10 @@ names only) — then remove the root file.
 - **Worker / scheduler / reconciler** — `WORKER_DRY_RUN`,
   `SCHEDULER_ENABLED`, `RUNS_RECONCILE_*`, `TASK_NO_WORKER_TIMEOUT_MINUTES`
   (below, § Agent service).
+- **Agents** (`RUNS_AGENTS`, default `standard`) — the agents (harnesses)
+  the deploy offers a chat run, comma-separated; served only when also
+  implemented (`deep` / `claude-sdk` reserved, `stub-alt` stub-only;
+  below, § Agent service → Agents).
 
 SQL lives under `supabase/migrations/` as numbered files applied in order (`0001_schema.sql`,
 `0002_rls_policies.sql`, `0003_storage.sql`, `0004_conversation_files.sql`,
@@ -525,6 +529,27 @@ rate limits — `services/agent-py/README.md` § Configuration).
 `RUNS_STUB_HARNESS=true` swaps the native harness (today's chat loop,
 needs `ANTHROPIC_API_KEY`) for a model-free stub — for the contract
 conformance suite (`CONTRACT_RUNS_STUB=1`) only.
+
+**Agents (harness trials wave 3, contract 0.9.0).** A run names the
+agent (harness) that runs it in `forwardedProps.agent` (absent =
+`standard`, the native harness); the frontend never knows what runs
+behind an id (Q8). `runs/agents.py` is the registry (agent id → harness
+factory): an agent is served when `RUNS_AGENTS` lists it (default
+`standard`, always served; unknown ids stop boot) **and** a harness is
+registered — `deep` / `claude-sdk` are reserved, never served yet; the
+test agent `stub-alt` exists only under `RUNS_STUB_HARNESS=true` (the
+e2e smoke sets `RUNS_AGENTS=standard,stub-alt`). Which models may run an
+agent is the catalog's per-model `agents` (`config/models.json`,
+validated at boot). `GET /v1/models` lists each model's `agents`
+(`standard` first); `POST /v1/runs` refuses `400 unknown_agent` /
+`agent_interactive_only` (any non-standard agent on a background run,
+H3) / `agent_unavailable` before any row, and records
+`runs.metadata.agent` / `.handler` on an interactive run. Adding an
+agent = a `HarnessAdapter` + a factory in `_FACTORIES` + catalog
+`agents`. The web app's **Agent** menu (`lib/shared/run-agents.ts`,
+`lib/client/hooks/use-run-agent.ts`) saves the choice per chat
+(`Conversation.runAgent`, local-only, store v38) and falls back to
+Standard with a toast when the model doesn't offer it.
 
 **Editor AI (`/v1/ai/command`, `/v1/ai/complete`, wave 9 / Phase 4).**
 agent-py serves the Plate editor's AI menu and ghost text, signed in or

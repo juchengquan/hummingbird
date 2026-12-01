@@ -1,5 +1,5 @@
-<!-- pages-for: panel:chat, slash:new, slash:clear, slash:rename, slash:model, slash:help, slash:personas -->
-<!-- related: apps/web/components/panels/chat.tsx, apps/web/lib/shared/commands/registry.ts, apps/web/lib/shared/skills/registry.ts -->
+<!-- pages-for: panel:chat, panel:chat-header, slash:new, slash:clear, slash:rename, slash:model, slash:help, slash:personas -->
+<!-- related: apps/web/components/panels/chat.tsx, apps/web/components/panels/chat-header.tsx, apps/web/lib/shared/run-agents.ts, apps/web/lib/shared/commands/registry.ts, apps/web/lib/shared/skills/registry.ts -->
 
 # Chat
 
@@ -30,6 +30,29 @@ or click the **+** next to the **Chats** group to start a new one.
   not saved to the conversation or your tasks, and closing the popover
   stops it. To keep an explanation, **Pin** it
   ([Notes & bookmarks](11-notes-and-bookmarks.md)).
+
+## The chat header
+The bar above the messages shows where you are (workspace → chat, click
+the title to rename) and the controls for the next message:
+
+- **Model** - the model that answers. It lists only the models the
+  deploy can run ([Model providers](23-model-providers.md)); a chat
+  whose model isn't available is switched to the default, with a note.
+- **Agent** - which agent runs the chat's turns. It appears only when the
+  selected model offers more than one agent on this deploy: **Standard**
+  (the usual assistant, always there), and - once the deploy enables them
+  - **Deep agent** and **Claude SDK**; an agent the app has no name for
+  shows its id. The choice is saved per chat (a new chat starts on
+  Standard; a branch keeps its source's agent). If you switch to a model
+  that doesn't offer the chat's agent, or the deploy stops offering it,
+  the chat goes back to Standard and says so. Agents other than Standard
+  answer chat messages only: a message sent as a **Task** always runs on
+  Standard, so the menu is hidden in Task mode. If the server refuses the
+  agent anyway, the reply shows **Agent not available** - pick Standard
+  and retry.
+- **Reasoning effort** - for models that think before answering.
+- **Task** - send the next message as a long-running task
+  ([Agent tasks](08-agent-tasks.md)); shown when you are signed in.
 
 ## Tips & gotchas
 - Streaming tokens render as they arrive - long replies can be
