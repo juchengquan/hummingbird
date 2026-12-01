@@ -21,6 +21,8 @@ from pathlib import Path
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .agent_ids import KNOWN_AGENTS, STANDARD_AGENT
+
 SERVICE_DIR = Path(__file__).resolve().parents[2]
 """`services/agent-py` in a checkout (`/app` in the image)."""
 
@@ -32,6 +34,11 @@ def env_file_path() -> Path | None:
     if raw is None:
         return SERVICE_DIR / ".env"
     return Path(raw) if raw.strip() else None
+
+
+def _split_agents(raw: str) -> list[str]:
+    """`RUNS_AGENTS`' ids: comma-separated, blanks dropped."""
+    return [part.strip() for part in raw.split(",") if part.strip()]
 
 
 ROOT_ENV_NAMES = (".env", ".env.local")
@@ -389,6 +396,37 @@ class Settings(BaseSettings):
     and local development. Never in production: it answers without a
     model. The stub reads `forwardedProps.conformance` (see the
     harness's docstring)."""
+
+    RUNS_AGENTS: str = "standard"
+    """Comma-separated agent ids this deploy offers (harness trials, H13):
+    a run may name one in `forwardedProps.agent`. `standard` (the native
+    harness) is always offered, listed or not. An agent is served only when
+    it is listed here AND implemented: `deep` and `claude-sdk` are reserved
+    ids with no harness yet (never served); `stub-alt` is a test agent that
+    exists only under `RUNS_STUB_HARNESS=true`. An id outside those stops
+    the service at boot. Which models offer an agent is the catalog's
+    per-model `agents` (`config/models.json`)."""
+
+    @field_validator("RUNS_AGENTS", mode="after")
+    @classmethod
+    def _known_runs_agents(cls, value: str) -> str:
+        unknown = [a for a in _split_agents(value) if a not in KNOWN_AGENTS]
+        if unknown:
+            raise ValueError(
+                f"RUNS_AGENTS names unknown agent(s) {', '.join(unknown)} "
+                f"(known: {', '.join(sorted(KNOWN_AGENTS))})"
+            )
+        return value
+
+    @property
+    def runs_agents(self) -> tuple[str, ...]:
+        """`RUNS_AGENTS` parsed: `standard` first, then the others listed,
+        once each, in order."""
+        out = [STANDARD_AGENT]
+        for agent in _split_agents(self.RUNS_AGENTS):
+            if agent not in out:
+                out.append(agent)
+        return tuple(out)
 
     RUNS_LEASE_SECONDS: float = 60.0
     """Lease an interactive run holds on its row (`runs.lease_expires_at`

@@ -49,10 +49,10 @@ def test_anthropic_and_minimax(monkeypatch: pytest.MonkeyPatch) -> None:
         MINIMAX_CN_BASE_URL="https://api.minimaxi.com/anthropic/v1",
     )
     assert body["models"] == [
-        {"id": "anthropic/claude-sonnet-4.6", "tasks": True},
-        {"id": "anthropic/claude-haiku-4.5", "tasks": True},
-        {"id": "minimax/minimax-m3.1-flash", "tasks": True},
-        {"id": "minimax/minimax-m3", "tasks": True},
+        {"id": "anthropic/claude-sonnet-4.6", "tasks": True, "agents": ["standard"]},
+        {"id": "anthropic/claude-haiku-4.5", "tasks": True, "agents": ["standard"]},
+        {"id": "minimax/minimax-m3.1-flash", "tasks": True, "agents": ["standard"]},
+        {"id": "minimax/minimax-m3", "tasks": True, "agents": ["standard"]},
     ]
     assert body["auto"] is True  # the routing pair is Sonnet + Haiku
 
@@ -80,5 +80,5 @@ def test_a_model_without_tools_is_served_but_not_for_tasks(
         MINIMAX_CN_API_KEY="m",
         MINIMAX_CN_BASE_URL="https://api.minimaxi.com/anthropic/v1",
     )
-    assert {"id": "minimax/minimax-m3", "tasks": False} in body["models"]  # type: ignore[operator]
+    assert {"id": "minimax/minimax-m3", "tasks": False, "agents": ["standard"]} in body["models"]  # type: ignore[operator]
     assert body["auto"] is False

@@ -314,6 +314,14 @@ log is `400` before any byte is sent. The driver emits through
 harness is `runs/native_harness.py` — today's chat loop
 (`chat_loop.py`) as an adapter, AG-UI history → model input by
 `runs/history.py` — or the model-free stub under `RUNS_STUB_HARNESS`.
+That is the `standard` agent; a run may name another with
+`forwardedProps.agent` (contract 0.9.0, harness trials H2/H3): the agent
+registry `runs/agents.py` maps each served agent id to a harness
+(`RUNS_AGENTS`, below), refuses an unknown / unoffered one or a
+non-standard one on a background run (`400 unknown_agent` /
+`agent_unavailable` / `agent_interactive_only`) before any row exists,
+and an interactive run records it in `runs.metadata.agent` /
+`.handler`.
 An interrupted run stores its harness checkpoint with its outcome
 (`runs.checkpoint` / memory); the run that resumes it reads it as its
 own owner and continues the turn with the full tool results. Unknown
@@ -570,6 +578,7 @@ ignored), a forced `tool_choice` refused in thinking mode (so no
 | `VISION_MODEL` | No | The catalog model `/v1/extract`'s PDF vision pass uses when it is flagged `supportsVision` and served here; else the first such model; none → no vision pass. |
 | `REQUIRE_AUTH_FOR_AI` | No | Default off. `true` / `1` (with `SUPABASE_JWT_SECRET` or a JWKS URL set) refuses anonymous runs with `401 auth_required`, and anonymous calls to the signed-out endpoints ([Signed-out calls](#signed-out-calls-wave-12-q123q134); `/v1/extract` is served without its vision pass). Strict values (`true` / `false` / `1` / `0`); anything else fails anonymous starts with 500 — never silently open. |
 | `RUNS_STUB_HARNESS` | No | Default `false` (runs use the native harness and `ANTHROPIC_API_KEY`; without a key every run fails `unavailable`). `true` runs every run on the model-free stub (`runs/stub_harness.py`, steered by `forwardedProps.conformance`) — for the contract conformance suite only. |
+| `RUNS_AGENTS` | No | Default `standard`. Comma-separated agent ids this deploy offers (harness trials, H13); a run picks one with `forwardedProps.agent` (absent = `standard`, which is always offered). An agent is served only when it is listed here **and** implemented (`runs/agents.py`): `deep` / `claude-sdk` are reserved ids with no harness yet, so never served; `stub-alt` is a test agent (a second stub, `Stub-alt reply to: …`) that exists only under `RUNS_STUB_HARNESS=true`. Which models offer an agent is each catalog model's `agents` (`config/models.json`; `stub-alt` is offered for every model). `GET /v1/models` lists each model's agents; a run naming one outside its model's list is `400 agent_unavailable`, an unknown id `400 unknown_agent`, and any agent but `standard` on a background run `400 agent_interactive_only`. An id outside `standard` / `deep` / `claude-sdk` / `stub-alt` stops the service at boot. |
 | `RUNS_LEASE_SECONDS` / `RUNS_HEARTBEAT_SECONDS` | No | Defaults `60` / `5`. An executing interactive run's lease and how often it is extended (also the latency of a cancel served by another replica). |
 | `RUNS_REAPER_INTERVAL_SECONDS` | No | Default `15`. Runs maintenance loop: reap lapsed interactive runs, drop expired in-memory runs and their logs (the Postgres retention sweep runs every 10 min regardless). |
 | `RUNS_MEMORY_TTL_SECONDS` / `RUNS_MEMORY_MAX_RUNS` | No | Defaults `900` / `2000`. How long an in-memory run is kept after it ends; how many runs memory holds at once (past it, starts answer 503). |

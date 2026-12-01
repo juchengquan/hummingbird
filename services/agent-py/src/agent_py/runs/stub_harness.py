@@ -28,6 +28,8 @@ an open `RunForwardedProps` key that every other harness ignores:
   native harness's would.
 * `stepDelayMs` — a pause after each step (cancellable), so a run stays
   live long enough to cancel it or to rejoin it mid-flight.
+* the test agent `stub-alt` (`runs/agents.py`, harness trials) is a
+  second instance answering `Stub-alt reply to: …`, steered the same way.
 * `failBeforeApplying` — a resume fails at once, before it applies its
   answers (as when no model can be called), so the interrupts stay
   answerable. A resume steered to `fail` without it fails after
@@ -64,7 +66,13 @@ def _int(raw: object, default: int, lo: int, hi: int) -> int:
 
 
 class StubHarness:
-    name = "stub"
+    """`name` / `reply` default to the standard stub's; the test agent
+    `stub-alt` (`runs/agents.py`) is one with its own, so a run on it is
+    told apart by its text (`Stub-alt reply to: …`)."""
+
+    def __init__(self, *, name: str = "stub", reply: str = "Stub reply to") -> None:
+        self.name = name
+        self._reply = reply
 
     async def run(
         self, run_input: RunInput, emitter: RunEmitter, cancel: CancelSignal
@@ -91,7 +99,7 @@ class StubHarness:
                 f"{a.interrupt_id}={a.status}" for a in run_input.resume
             )
         else:
-            first = f"Stub reply to: {last_user_text(run_input.messages)[:200]}"
+            first = f"{self._reply}: {last_user_text(run_input.messages)[:200]}"
         texts = [first] + [f" (step {i + 1})" for i in range(1, steps)]
 
         for text in texts:

@@ -637,6 +637,19 @@ class PgRunRepository:
             )
         return row is not None
 
+    async def record_agent(self, run_id: str, *, agent: str, handler: str) -> None:
+        """`metadata.agent` / `metadata.handler` (0030's audit jsonb; the
+        background executor stamps `handler` the same way, `store.py`)."""
+        async with self._as_system() as conn:
+            await conn.execute(
+                "UPDATE public.runs SET metadata = COALESCE(metadata, '{}'::jsonb) "
+                "|| jsonb_build_object('agent', $2::text, 'handler', $3::text) "
+                "WHERE id = $1",
+                _uuid(run_id),
+                agent,
+                handler,
+            )
+
     async def mark_answers_applied(self, run_id: str) -> bool:
         """0046: the column the background executor writes (0045), for a
         live interactive run, as the DSN role — under the user's task lock

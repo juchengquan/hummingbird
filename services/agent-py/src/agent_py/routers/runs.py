@@ -47,6 +47,13 @@ itself executes detached, `runs.driver`): a start answers exactly what
 before committing to `200` (`_sse_response`): `stream_run_events`
 validates the cursor and the run there, so a cursor beyond the log is
 `400 invalid_request` and a run that vanished is `404`.
+
+**The agent** (`forwardedProps.agent`, contract 0.9.0, harness trials
+H2/H3): which harness runs the run (`runs/agents.py`; absent =
+`standard`). Checked with the model, before anything is created: `400
+unknown_agent` / `agent_unavailable` / `agent_interactive_only`. An
+interactive run records it (`runs.metadata.agent` / `.handler`); a
+background run is always `standard` (the worker stamps `handler`).
 """
 
 from __future__ import annotations
@@ -65,7 +72,7 @@ from .. import db
 from ..auth import get_current_user
 from ..contract import models
 from ..events import StatusEvent
-from ..model_allowlist import UnknownModelError, resolve_api_model_id
+from ..model_allowlist import UnknownModelError, get_model_allowlist, resolve_api_model_id
 from ..rate_limit import rate_limit_key
 from ..runs.access import (
     RUN_TOKEN_HEADER,
@@ -74,6 +81,7 @@ from ..runs.access import (
     mint_run_token,
     require_auth_for_ai,
 )
+from ..runs.agents import AgentRefused, check_agent, known_agents, served_agents
 from ..runs.context import check_attachment_input
 from ..runs.credentials import split_state
 from ..runs.history import AttachmentRejected, check_attachments, last_user_text
@@ -92,6 +100,7 @@ from ..runs.repository import (
     RunIdConflict,
     RunNotAnswerable,
     RunNotDeliverable,
+    RunRepository,
     RunSpec,
     ThreadNotFound,
 )
@@ -377,6 +386,18 @@ async def start_run(
         validate_run_options(fp.model_dump(mode="json", exclude_none=True))
     except UnknownModelError as exc:
         raise HTTPException(status_code=400, detail=exc.to_detail()) from exc
+    # The agent that runs it (harness trials H2/H3), against that model.
+    try:
+        agent = check_agent(
+            fp.agent,
+            model=fp.model,
+            mode=mode,
+            allowlist=get_model_allowlist(),
+            served=served_agents(settings),
+            known=known_agents(settings),
+        )
+    except AgentRefused as exc:
+        raise HTTPException(status_code=400, detail=exc.to_detail()) from exc
     # Likewise an attachment the model cannot be given (an unsupported
     # type, over a size or count limit): `400 invalid_attachment`.
     try:
@@ -506,6 +527,8 @@ async def start_run(
             services.memory_repo.tag_client(run.id, client_key)
         if ephemeral:
             services.memory_repo.mark_unlisted(run.id)
+        harness = services.harnesses.for_agent(agent)
+        await _record_agent(repo, run.id, agent=agent, handler=harness.name)
         services.driver.start(
             run=run,
             run_input=build_run_input(
@@ -517,11 +540,19 @@ async def start_run(
             ),
             repo=repo,
             log=log,
-            harness=services.harness,
+            harness=harness,
         )
     if token is not None:
         headers[RUN_TOKEN_HEADER] = token
     return await _sse_response(_event_stream(services, owner, run, None), headers=headers)
+
+
+async def _record_agent(repo: RunRepository, run_id: str, *, agent: str, handler: str) -> None:
+    """Best-effort audit stamp: a failed write never fails the run."""
+    try:
+        await repo.record_agent(run_id, agent=agent, handler=handler)
+    except Exception as exc:
+        logger.warning("runs.record_agent_failed", run_id=run_id, error=str(exc))
 
 
 async def _background_resume(

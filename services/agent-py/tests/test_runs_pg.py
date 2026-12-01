@@ -225,6 +225,23 @@ async def test_previous_run_must_be_mine_on_the_thread(
 # --- read / settle / cancel ------------------------------------------------------------------
 
 
+async def test_record_agent_stamps_the_run_metadata(
+    pool: asyncpg.Pool, users: tuple[tuple[str, str], tuple[str, str]]
+) -> None:
+    """Harness trials H2: the agent + harness behind an interactive run,
+    merged into `runs.metadata` (0030) as the DSN role."""
+    (alice, _), _ = users
+    repo = PgRunRepository(pool)
+    run = (await repo.create(RunOwner.user(alice), _interactive(_id()))).run
+    await repo.record_agent(run.id, agent="stub-alt", handler="stub-alt")
+    async with pool.acquire() as conn:
+        metadata = await conn.fetchval(
+            "SELECT metadata FROM public.runs WHERE id = $1", uuid.UUID(run.id)
+        )
+    stamped = json.loads(metadata) if isinstance(metadata, str) else metadata
+    assert stamped["agent"] == "stub-alt" and stamped["handler"] == "stub-alt"
+
+
 async def test_get_is_owner_scoped_and_settle_writes_the_outcome(
     pool: asyncpg.Pool, users: tuple[tuple[str, str], tuple[str, str]]
 ) -> None:
