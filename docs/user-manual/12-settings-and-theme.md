@@ -8,7 +8,14 @@ Per-user preferences. Most settings live in the account menu (top
 right of the left sidebar) and persist across reloads.
 
 ## How to open it
-Click your avatar or initial at the bottom of the left sidebar.
+At the bottom of the left sidebar:
+
+- **Signed in** - click your avatar or initial.
+- **Signed out, or on a deploy without accounts ("Local only")** -
+  click **Settings**. It has everything stored in this browser: theme,
+  colour scheme, inline autocomplete, citation verification, the local
+  file cache and custom instructions. Cloud sync, file sync, memory and
+  sign-out need an account, so they appear only once you're signed in.
 
 ## What you can do
 
