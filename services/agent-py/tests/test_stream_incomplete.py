@@ -56,15 +56,23 @@ def _sse(
         }
     ]
     for index, block in enumerate(blocks):
+        deltas: list[dict[str, Any]]
         if block["type"] == "text":
             start = {"type": "text", "text": ""}
-            delta = {"type": "text_delta", "text": block["text"]}
+            deltas = [{"type": "text_delta", "text": block["text"]}]
+        elif block["type"] == "thinking":
+            # A `signature_delta` only when the block has one (DeepSeek's
+            # docs don't say its thinking blocks carry one).
+            start = {"type": "thinking", "thinking": ""}
+            deltas = [{"type": "thinking_delta", "thinking": block["thinking"]}]
+            if "signature" in block:
+                deltas.append({"type": "signature_delta", "signature": block["signature"]})
         else:
             start = {**block, "input": {}}
-            delta = {"type": "input_json_delta", "partial_json": json.dumps(block["input"])}
+            deltas = [{"type": "input_json_delta", "partial_json": json.dumps(block["input"])}]
+        events.append({"type": "content_block_start", "index": index, "content_block": start})
         events += [
-            {"type": "content_block_start", "index": index, "content_block": start},
-            {"type": "content_block_delta", "index": index, "delta": delta},
+            {"type": "content_block_delta", "index": index, "delta": delta} for delta in deltas
         ]
         if cut != "content":
             events.append({"type": "content_block_stop", "index": index})
