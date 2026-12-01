@@ -52,8 +52,11 @@ logger = structlog.get_logger(__name__)
 
 class _AnthropicStream(Protocol):
     """The streaming reader. The real SDK exposes more
-    (`until_done()`, etc.); we only need the typed text iterator and
-    the final-message accessor for tool blocks."""
+    (`until_done()`, etc.); we need its raw events (text deltas and the
+    closing `message_stop`), the typed text iterator (one-shot callers)
+    and the final-message accessor for tool blocks."""
+
+    def __aiter__(self) -> AsyncIterator[Any]: ...
 
     @property
     def text_stream(self) -> AsyncIterator[str]: ...
@@ -93,6 +96,18 @@ class AsyncAnthropicClient(Protocol):
 
     @property
     def messages(self) -> _AnthropicMessages: ...
+
+
+class IncompleteStreamError(RuntimeError):
+    """A model stream ended before its `message_stop` event: the response
+    is incomplete (DeepSeek documents it; any provider's dropped
+    connection looks the same to the SDK, which just stops iterating and
+    hands back what it accumulated). Never read as an answer."""
+
+    def __init__(self, model: str) -> None:
+        super().__init__(
+            f"The model's response was cut off: the stream from {model} ended before message_stop."
+        )
 
 
 # --- Public API ----------------------------------------------------------
@@ -188,8 +203,20 @@ def make_anthropic_step_fn(config: AnthropicStepConfig) -> RunStepFn:
 
         try:
             async with stream_ctx as stream:
-                async for delta in stream.text_stream:
-                    await coalescer.push("text", delta)
+                # The raw events, not `text_stream` (which hides the rest):
+                # a stream is complete only with its `message_stop`.
+                stopped = False
+                async for event in stream:
+                    kind = getattr(event, "type", None)
+                    if kind == "message_stop":
+                        stopped = True
+                    elif kind == "content_block_delta":
+                        delta = getattr(event, "delta", None)
+                        text = getattr(delta, "text", None)
+                        if getattr(delta, "type", None) == "text_delta" and text:
+                            await coalescer.push("text", text)
+                if not stopped:
+                    raise IncompleteStreamError(config.model)
                 final_message = await stream.get_final_message()
         finally:
             # Always flush whatever's buffered, even if the stream
@@ -511,6 +538,7 @@ __all__ = [
     "MAX_TOKENS_CONTINUE",
     "AnthropicStepConfig",
     "AsyncAnthropicClient",
+    "IncompleteStreamError",
     "execute_tool_call",
     "make_anthropic_step_fn",
 ]

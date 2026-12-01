@@ -16,6 +16,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 import asyncpg
@@ -139,6 +140,18 @@ class _Stream:
                     yield block["text"]
 
         return deltas()
+
+    def __aiter__(self) -> AsyncIterator[SimpleNamespace]:
+        """The raw events: a delta per text block, then `message_stop`."""
+
+        async def events() -> AsyncIterator[SimpleNamespace]:
+            async for text in self.text_stream:
+                yield SimpleNamespace(
+                    type="content_block_delta", delta=SimpleNamespace(type="text_delta", text=text)
+                )
+            yield SimpleNamespace(type="message_stop")
+
+        return events()
 
     async def get_final_message(self) -> dict[str, Any]:
         out: dict[str, Any] = {"content": copy.deepcopy(self._reply.blocks)}

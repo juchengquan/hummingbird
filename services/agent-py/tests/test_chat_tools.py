@@ -64,6 +64,7 @@ class _FakeStream:
             raise self._step.raises
         for d in self._step.deltas:
             yield _text_event(d)
+        yield SimpleNamespace(type="message_stop")
 
     @property
     def text_stream(self) -> AsyncIterator[str]:

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from typing import Any
 
 from agent_py.chat_loop import LoopCancelled, run_turn_loop
@@ -28,11 +29,10 @@ class _Stream:
         return None
 
     def __aiter__(self) -> AsyncIterator[Any]:
-        async def nothing() -> AsyncIterator[Any]:
-            return
-            yield
+        async def only_the_stop() -> AsyncIterator[Any]:
+            yield SimpleNamespace(type="message_stop")
 
-        return nothing()
+        return only_the_stop()
 
     async def get_final_message(self) -> dict[str, Any]:
         return {"content": [{"type": "tool_use", "id": "t1", "name": "send", "input": {"to": "x"}}]}

@@ -14,6 +14,7 @@ should:
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -63,6 +64,18 @@ class _FakeStream:
             if self._raise_on is not None and i == self._raise_on:
                 raise RuntimeError("anthropic transport error")
             yield delta
+
+    def __aiter__(self) -> AsyncIterator[SimpleNamespace]:
+        """The raw events the step fn reads: one text delta per canned
+        delta, then `message_stop`."""
+        return self._events()
+
+    async def _events(self) -> AsyncIterator[SimpleNamespace]:
+        async for delta in self._iter():
+            yield SimpleNamespace(
+                type="content_block_delta", delta=SimpleNamespace(type="text_delta", text=delta)
+            )
+        yield SimpleNamespace(type="message_stop")
 
     async def get_final_message(self) -> dict[str, Any]:
         if self._final_content is not None:

@@ -14,6 +14,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -250,12 +251,15 @@ class _RecordingStream:
         return self._events()
 
     async def _events(self) -> AsyncIterator[Any]:
+        yield SimpleNamespace(type="message_stop")
+
+    async def _no_text(self) -> AsyncIterator[str]:
         return
         yield  # pragma: no cover
 
     @property
     def text_stream(self) -> AsyncIterator[str]:
-        return self._events()
+        return self._no_text()
 
     async def get_final_message(self) -> dict[str, Any]:
         return {"content": []}

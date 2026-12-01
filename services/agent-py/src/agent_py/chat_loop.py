@@ -44,6 +44,7 @@ from .events import (
 from .input_policy import pauses_for_input
 from .providers.anthropic_provider import (
     AsyncAnthropicClient,
+    IncompleteStreamError,
     _coerce_content_blocks,
     _make_tool_result_block,
     emit_code_result,
@@ -610,12 +611,15 @@ async def run_turn_loop(
                 stream_ctx: Any = client.messages.stream(**kwargs)
                 async with stream_ctx as stream:
                     events = stream.__aiter__()
+                    stopped = False
                     while True:
                         try:
                             event = await race_cancel(events.__anext__(), waiter)
                         except StopAsyncIteration:
                             break
                         step_usage.observe(event)
+                        if getattr(event, "type", None) == "message_stop":
+                            stopped = True
                         pair = _delta_pair_from_event(event)
                         if pair is None:
                             continue
@@ -623,6 +627,10 @@ async def run_turn_loop(
                         if channel == "text":
                             text_parts.append(delta)
                         await emitter.token(delta, channel=channel)
+                    if not stopped:
+                        # Cut before `message_stop`: incomplete, never an
+                        # answer, and a tool call in it may be cut too.
+                        raise IncompleteStreamError(model)
                     if tools_param is not None:
                         final_message = await race_cancel(stream.get_final_message(), waiter)
             except CancelRequested:

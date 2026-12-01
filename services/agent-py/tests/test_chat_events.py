@@ -72,6 +72,7 @@ class _Stream:
             yield e
         if "raise" in self._step:
             raise self._step["raise"]
+        yield SimpleNamespace(type="message_stop")
 
     async def get_final_message(self) -> dict[str, Any]:
         content = [{"type": "tool_use", **t} for t in self._step.get("tools", [])]
