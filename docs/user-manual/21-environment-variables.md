@@ -42,8 +42,9 @@ deploy" and sending is blocked - there is no mock answer.
 |---|---|
 | `ANTHROPIC_API_KEY` | Direct Anthropic calls (the `anthropic/*` models). |
 | `ANTHROPIC_BASE_URL` | Override the base URL of the direct Anthropic calls (a proxy). Empty means Anthropic's own API. |
-| `AI_GATEWAY_API_KEY` | The Vercel AI Gateway: the catalog's `gateway` routes (OpenAI, Google, DeepSeek; `anthropic/*` too without `ANTHROPIC_API_KEY`). |
-| `MINIMAX_CN_BASE_URL` + `MINIMAX_CN_API_KEY` | Both set -> the `minimax/*` models run on Minimax's Anthropic-compatible endpoint (include the `/v1` suffix). The key also enables image generation. |
+| `AI_GATEWAY_API_KEY` | The Vercel AI Gateway: the catalog's `gateway` routes (OpenAI, Google, MiniMax M2.7; DeepSeek without `DEEPSEEK_API_KEY`; `anthropic/*` too without `ANTHROPIC_API_KEY`). |
+| `DEEPSEEK_API_KEY` | Set -> the `deepseek/*` models (DeepSeek v4 Flash, DeepSeek v4 Pro) run on DeepSeek's own Anthropic-compatible endpoint, `https://api.deepseek.com/anthropic`, before the AI Gateway. |
+| `MINIMAX_CN_BASE_URL` + `MINIMAX_CN_API_KEY` | Both set -> MiniMax M3.1 Flash and M3 run on Minimax's Anthropic-compatible endpoint (include the `/v1` suffix); it serves no other model, so M2.7 needs the AI Gateway. The key also enables image generation. |
 | `OLLAMA_BASE_URL` | Set (typically `http://localhost:11434/v1`) -> the `ollama/*` models run on that Ollama host. |
 | `OLLAMA_API_KEY` | Optional. Ollama doesn't enforce auth. |
 | `OPENROUTER_API_KEY` | Set -> the `openrouter/*` models run via `https://openrouter.ai/api/v1`. |

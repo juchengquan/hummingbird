@@ -2429,13 +2429,14 @@ def _translate_block(block: Any) -> dict[str, Any] | None:
 
     # Extended-thinking blocks this executor saved (a run with a
     # reasoning tier): kept verbatim, signature included — Anthropic
-    # needs them back to continue a tool-use turn with thinking on.
-    if block_type == "thinking" and isinstance(block.get("signature"), str):
-        return {
-            "type": "thinking",
-            "thinking": block.get("thinking", ""),
-            "signature": block["signature"],
-        }
+    # needs them back to continue a tool-use turn with thinking on, and so
+    # does DeepSeek, whose blocks may carry no signature (its docs name
+    # none): kept without one then.
+    if block_type == "thinking" and isinstance(block.get("thinking"), str):
+        kept: dict[str, Any] = {"type": "thinking", "thinking": block["thinking"]}
+        if isinstance(block.get("signature"), str):
+            kept["signature"] = block["signature"]
+        return kept
     if block_type == "redacted_thinking" and isinstance(block.get("data"), str):
         return {"type": "redacted_thinking", "data": block["data"]}
 

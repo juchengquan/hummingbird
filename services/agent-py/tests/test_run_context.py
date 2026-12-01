@@ -324,6 +324,24 @@ def test_add_turn_content_only_touches_the_user_message() -> None:
     assert add_turn_content(msgs, 5, [block]) is msgs
 
 
+def test_add_turn_content_keeps_the_tool_results_first() -> None:
+    """A turn's user message can open with `tool_result` blocks (the
+    unanswered calls `normalize` closes when the user writes again). They
+    must come before any other content — Anthropic and DeepSeek both
+    refuse a `tool_result` after text or an image — so the turn's media
+    go after them, before the user's own content."""
+    results = [
+        {"type": "tool_result", "tool_use_id": "t1", "content": "x", "is_error": True},
+        {"type": "tool_result", "tool_use_id": "t2", "content": "y"},
+    ]
+    text = {"type": "text", "text": "and now?"}
+    msgs: list[dict[str, Any]] = [{"role": "user", "content": [*results, text]}]
+    block = {"type": "image", "source": {}}
+    assert add_turn_content(msgs, 0, [block]) == [
+        {"role": "user", "content": [*results, block, text]}
+    ]
+
+
 # --- MCP resources ----------------------------------------------------------------------------
 
 

@@ -500,8 +500,8 @@ configured (`model_routes.py`). agent-py speaks Anthropic's Messages API
 to all of them: the providers in `config/providers.json` (the file Next
 reads) each have an Anthropic-format endpoint — the Vercel AI Gateway
 (`https://ai-gateway.vercel.sh/v1/messages`), OpenRouter
-(`/api/v1/messages`), Ollama ≥ 0.14 (`/v1/messages`) and Minimax
-(`…/anthropic`). A model takes its catalog `routes` in order, the first
+(`/api/v1/messages`), Ollama ≥ 0.14 (`/v1/messages`), Minimax
+(`…/anthropic`) and DeepSeek (`https://api.deepseek.com/anthropic`). A model takes its catalog `routes` in order, the first
 whose provider has its key; an `anthropic/*` model takes Anthropic itself
 first when `ANTHROPIC_API_KEY` is set. One SDK client per provider, with
 explicit credentials — a Gateway or OpenRouter client never carries the
@@ -511,6 +511,7 @@ Anthropic key. `GET /v1/models` lists what runs (public).
 |---|---|---|
 | Anthropic | `ANTHROPIC_API_KEY` (+ `ANTHROPIC_BASE_URL`) | yes — the Q65 smoke |
 | Minimax | `MINIMAX_CN_API_KEY` + `MINIMAX_CN_BASE_URL` (e.g. `https://api.minimaxi.com/anthropic/v1`) | yes — M3.1 Flash: stream, tools, thinking, an image, a tool round trip, a task, ghost text |
+| DeepSeek | `DEEPSEEK_API_KEY` | **no** — no key; built from DeepSeek's Anthropic-API guide, checked with real-SDK wire tests only |
 | AI Gateway | `AI_GATEWAY_API_KEY` | **no** — no key; recorded fixtures only. The Gateway documents `/v1/messages` with Anthropic models; whether it takes the others there is unverified |
 | OpenRouter | `OPENROUTER_API_KEY` | **no** — and whether it honours the `models` fallback list is unverified |
 | Ollama | `OLLAMA_BASE_URL` (+ `OLLAMA_API_KEY`) | on the real stack's scripted server only |
@@ -531,6 +532,22 @@ warning unless it is `allowInsecureBaseUrl` (Ollama), as Next's
 a forced `tool_choice` in text), `supportsReasoningEffort` (thinking),
 `supportsTools: false` (chat only, never a task), `thinksUnprompted` (room
 for the thinking in ghost text).
+
+Every provider's stream must end with `message_stop`: one that ends
+without it is incomplete (DeepSeek documents it; a dropped connection
+looks the same to the SDK) and fails the step, chat or task, rather than
+settling as an answer or running a tool call from it. A call's usage is
+its final `message_delta`'s counts, field by field over
+`message_start`'s (DeepSeek sends them only there). Thinking blocks go
+back unchanged while a tool-use turn continues, with or without a
+signature; a user turn's `tool_result` blocks always come first.
+
+DeepSeek's endpoint (its guide, `api-docs.deepseek.com/guides/anthropic_api`):
+images on `deepseek-flash` only (`deepseek-v4-pro` replaces them with
+"[Unsupported Image]"), `thinking` enabled / disabled (`budget_tokens`
+ignored), a forced `tool_choice` refused in thinking mode (so no
+`supportsStructuredOutput`), `cache_control` and
+`disable_parallel_tool_use` ignored.
 
 ## Configuration
 
@@ -571,9 +588,10 @@ for the thinking in ghost text).
 | `OLLAMA_BASE_URL` / `OLLAMA_API_KEY` | No | The `ollama/*` models (Ollama ≥ 0.14, its Anthropic-format endpoint), and the fallback embedder when `EMBEDDINGS_BASE_URL` is unset. |
 | `MEMORY_EXTRACT_MODEL` | No | Catalog id for `/v1/memory/extract`. Used when it is a `supportsStructuredOutput` model a provider serves here; otherwise (or empty) `AGENT_DEFAULT_MODEL`. Without a provider for the model extraction is skipped (still `{ok: true}`). |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_BASE_URL` | For Anthropic directly | `anthropic/*` models go to Anthropic with this key (Q115). An empty `ANTHROPIC_BASE_URL` means Anthropic's own API. |
-| `AI_GATEWAY_API_KEY` | No | The Vercel AI Gateway: the catalog's `gateway` routes (OpenAI, Google, DeepSeek; `anthropic/*` without `ANTHROPIC_API_KEY`). |
+| `AI_GATEWAY_API_KEY` | No | The Vercel AI Gateway: the catalog's `gateway` routes (OpenAI, Google, MiniMax M2.7; DeepSeek without `DEEPSEEK_API_KEY`; `anthropic/*` without `ANTHROPIC_API_KEY`). |
+| `DEEPSEEK_API_KEY` | No | DeepSeek's Anthropic-format endpoint (`https://api.deepseek.com/anthropic`, sent as `x-api-key`): the `deepseek/*` models, before the Gateway (`deepseek-flash`, `deepseek-v4-pro`). |
 | `OPENROUTER_API_KEY` | No | OpenRouter: the `openrouter/*` models. |
-| `MINIMAX_CN_API_KEY` + `MINIMAX_CN_BASE_URL` | No | Minimax's Anthropic-format endpoint: the `minimax/*` models (and `generateImage`). Both are needed for chat. |
+| `MINIMAX_CN_API_KEY` + `MINIMAX_CN_BASE_URL` | No | Minimax's Anthropic-format endpoint: MiniMax M3.1 Flash and M3, the only models it serves (and `generateImage`). Both are needed for chat. |
 | `MCP_ALLOW_PRIVATE_HOSTS` | No | Default off. `true` lets MCP traffic — the `/v1/mcp/*` proxy and save check, cloud and local MCP tools on runs — reach loopback / RFC 1918 / `.local`-style hosts (a dev MCP server on `localhost`), checked again at connect time. Link-local and cloud-metadata addresses (169.254.0.0/16, fe80::/10, `metadata.google.internal`, …) stay blocked; bookmarks and `webFetch` stay public-only. Next.js semantics: only the exact value `true` enables it; any value other than `true` / `false` / empty stops the service at boot. Never enable on a shared deployment. |
 | `MCP_ENCRYPTION_KEY` | For cloud-mode MCP | Encrypts / decrypts cloud-mode MCP credentials (`openssl rand -base64 32`); never persisted. Rotating it invalidates stored credentials. |
 

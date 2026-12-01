@@ -129,9 +129,10 @@ class _Stream:
             else:
                 yield e
         yield SimpleNamespace(type="message_delta", usage=SimpleNamespace(output_tokens=7))
+        yield SimpleNamespace(type="message_stop")
 
     @property
-    def text_stream(self) -> Any:  # the executor's provider reads text only
+    def text_stream(self) -> Any:  # the follow-up suggestions call
         async def gen() -> Any:
             for e in self._turn.events:
                 if isinstance(e, Gate):

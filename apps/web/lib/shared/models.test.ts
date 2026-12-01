@@ -42,11 +42,32 @@ describe("CHAT_MODELS — loaded from config/models.json", () => {
   })
 
   test("minimax route prefers minimax-cn over gateway", () => {
-    const mm = CHAT_MODELS.find((m) => m.id === "minimax/minimax-m2.7")
+    const mm = CHAT_MODELS.find((m) => m.id === "minimax/minimax-m3")
     expect(mm).toBeDefined()
     expect(mm?.routes[0]?.via).toBe("minimax-cn")
-    expect(mm?.routes[0]?.upstreamId).toBe("minimax-m2.7")
+    expect(mm?.routes[0]?.upstreamId).toBe("MiniMax-M3")
     expect(mm?.routes[1]?.via).toBe("gateway")
+  })
+
+  test("minimax-cn serves only M3.1-Flash and M3: M2.7 is gateway-only (H21)", () => {
+    const m27 = CHAT_MODELS.find((m) => m.id === "minimax/minimax-m2.7")
+    expect(m27?.routes).toEqual([{ via: "gateway" }])
+  })
+
+  test("deepseek/* go to DeepSeek directly first, then the gateway (H14 / H20)", () => {
+    const flash = getChatModel("deepseek/deepseek-v4-flash")
+    const pro = getChatModel("deepseek/deepseek-v4-pro")
+    expect(flash?.routes).toEqual([
+      { via: "deepseek", upstreamId: "deepseek-flash" },
+      { via: "gateway" },
+    ])
+    expect(pro?.routes).toEqual([
+      { via: "deepseek", upstreamId: "deepseek-v4-pro" },
+      { via: "gateway" },
+    ])
+    // Images work only on deepseek-flash.
+    expect(flash?.supportsVision).toBe(true)
+    expect(pro?.supportsVision).toBeUndefined()
   })
 })
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-30T01:14:18Z",
+  "generatedAt": "2026-12-01T16:18:41Z",
   "panels": [
     {
       "id": "agents-dialog",
@@ -447,7 +447,7 @@
     },
     {
       "id": "AI_GATEWAY_API_KEY",
-      "description": "AI Gateway (Vercel) — the catalog's `gateway` routes (OpenAI, Google, DeepSeek; `anthropic/*` too when ANTHROPIC_API_KEY is unset).",
+      "description": "AI Gateway (Vercel) — the catalog's `gateway` routes (OpenAI, Google, DeepSeek without DEEPSEEK_API_KEY; `anthropic/*` too when ANTHROPIC_API_KEY is unset).",
       "required": true,
       "sourceFile": "services/agent-py/.env.example"
     },
@@ -480,6 +480,12 @@
       "description": "Content-Security-Policy mode (optional). `proxy.ts` mints a per-request nonce and emits a strict nonce + 'strict-dynamic' policy (built by lib/server/security/csp.ts); violations are POSTed to agent-py's /v1/csp-report and logged there as `{\"evt\":\"csp_violation\",…}` lines. report-only (default) → Content-Security-Policy-Report-Only: nothing is blocked, violations are only reported enforce               → Content-Security-Policy: violations are blocked off                   → no CSP header at all (other security headers stay) Unset or unrecognised → report-only. Read docs/SECURITY.md before flipping to `enforce` (live-artifact / MCP-app frames inherit the policy).",
       "required": true,
       "sourceFile": "apps/web/.env.example"
+    },
+    {
+      "id": "DEEPSEEK_API_KEY",
+      "description": "DeepSeek — optional. When set, the `deepseek/*` models are served by DeepSeek's own Anthropic-format endpoint (`https://api.deepseek.com/anthropic`, fixed in config/providers.json), before the AI Gateway. Get a key from https://platform.deepseek.com.",
+      "required": true,
+      "sourceFile": "services/agent-py/.env.example"
     },
     {
       "id": "EMBEDDINGS_API_KEY",
@@ -531,7 +537,7 @@
     },
     {
       "id": "MINIMAX_CN_BASE_URL",
-      "description": "Minimax-CN — optional. When BOTH vars are set, the `minimax/*` models are served through Minimax's Anthropic-compatible endpoint. IMPORTANT: include the `/v1` suffix in the base URL. The Anthropic SDK appends `/messages` only — it doesn't add `/v1`. Example: MINIMAX_CN_BASE_URL=https://api.minimax.chat/anthropic/v1 The same key enables the `generateImage` tool (Minimax T2I / I2I via `/v1/image_generation`, derived from MINIMAX_CN_BASE_URL's origin; unset → `https://api.minimaxi.com`). Empty MINIMAX_CN_API_KEY → the tool is omitted.",
+      "description": "Minimax-CN — optional. When BOTH vars are set, MiniMax M3.1 Flash and M3 (the models its Anthropic-compatible endpoint serves) go through it; M2.7 runs on the AI Gateway only. IMPORTANT: include the `/v1` suffix in the base URL. The Anthropic SDK appends `/messages` only — it doesn't add `/v1`. Example: MINIMAX_CN_BASE_URL=https://api.minimax.chat/anthropic/v1 The same key enables the `generateImage` tool (Minimax T2I / I2I via `/v1/image_generation`, derived from MINIMAX_CN_BASE_URL's origin; unset → `https://api.minimaxi.com`). Empty MINIMAX_CN_API_KEY → the tool is omitted.",
       "required": true,
       "sourceFile": "services/agent-py/.env.example"
     },

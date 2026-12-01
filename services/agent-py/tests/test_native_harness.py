@@ -116,6 +116,7 @@ class _Stream:
             yield e
         if self._step.raises is not None:
             raise self._step.raises
+        yield SimpleNamespace(type="message_stop")
 
     async def get_final_message(self) -> dict[str, Any]:
         content: list[dict[str, Any]] = []

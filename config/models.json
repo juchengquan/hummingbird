@@ -75,7 +75,23 @@
       "label": "DeepSeek v4 Flash",
       "provider": "DeepSeek",
       "contextWindow": 1000000,
-      "routes": [{ "via": "gateway" }]
+      "supportsReasoningEffort": true,
+      "supportsVision": true,
+      "routes": [
+        { "via": "deepseek", "upstreamId": "deepseek-flash" },
+        { "via": "gateway" }
+      ]
+    },
+    {
+      "id": "deepseek/deepseek-v4-pro",
+      "label": "DeepSeek v4 Pro",
+      "provider": "DeepSeek",
+      "contextWindow": 1000000,
+      "supportsReasoningEffort": true,
+      "routes": [
+        { "via": "deepseek", "upstreamId": "deepseek-v4-pro" },
+        { "via": "gateway" }
+      ]
     },
     {
       "id": "minimax/minimax-m2.7",
@@ -83,10 +99,7 @@
       "provider": "MiniMax",
       "contextWindow": 204800,
       "thinksUnprompted": true,
-      "routes": [
-        { "via": "minimax-cn", "upstreamId": "minimax-m2.7" },
-        { "via": "gateway" }
-      ]
+      "routes": [{ "via": "gateway" }]
     },
     {
       "id": "minimax/minimax-m3.1-flash",

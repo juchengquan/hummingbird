@@ -44,6 +44,7 @@ from .events import (
 from .input_policy import pauses_for_input
 from .providers.anthropic_provider import (
     AsyncAnthropicClient,
+    IncompleteStreamError,
     _coerce_content_blocks,
     _make_tool_result_block,
     emit_code_result,
@@ -271,36 +272,42 @@ class UsageMeter:
         )
 
 
+_USAGE_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+)
+
+
 class _StepUsage:
-    """Usage of one streamed call, from its `message_start` (prompt side)
-    and `message_delta` (cumulative output) events."""
+    """Usage of one streamed call, from its `message_start` and
+    `message_delta` events. A `message_delta`'s counts are cumulative and
+    win field by field over `message_start`'s: Anthropic sends the prompt
+    side at the start and the output in the delta, DeepSeek every count
+    only in the final delta (its start carries placeholders)."""
 
     def __init__(self) -> None:
         self.start: Any = None
-        self.output: int | None = None
+        self.final: dict[str, int] = {}
 
     def observe(self, event: Any) -> None:
         kind = getattr(event, "type", None)
         if kind == "message_start":
             self.start = getattr(getattr(event, "message", None), "usage", None)
         elif kind == "message_delta":
-            out = _int_attr(getattr(event, "usage", None), "output_tokens")
-            if out is not None:
-                self.output = out
+            usage = getattr(event, "usage", None)
+            for key in _USAGE_KEYS:
+                if (v := _int_attr(usage, key)) is not None:
+                    self.final[key] = v
 
     def flush(self, meter: UsageMeter, model: str, final_message: Any) -> None:
-        if self.start is not None or self.output is not None:
+        if self.start is not None or self.final:
             merged: dict[str, int] = {}
-            for key in (
-                "input_tokens",
-                "output_tokens",
-                "cache_read_input_tokens",
-                "cache_creation_input_tokens",
-            ):
+            for key in _USAGE_KEYS:
                 if self.start is not None and (v := _int_attr(self.start, key)) is not None:
                     merged[key] = v
-            if self.output is not None:
-                merged["output_tokens"] = self.output
+            merged.update(self.final)
             if meter.add_anthropic(model, merged):
                 return
         if final_message is not None:
@@ -610,12 +617,15 @@ async def run_turn_loop(
                 stream_ctx: Any = client.messages.stream(**kwargs)
                 async with stream_ctx as stream:
                     events = stream.__aiter__()
+                    stopped = False
                     while True:
                         try:
                             event = await race_cancel(events.__anext__(), waiter)
                         except StopAsyncIteration:
                             break
                         step_usage.observe(event)
+                        if getattr(event, "type", None) == "message_stop":
+                            stopped = True
                         pair = _delta_pair_from_event(event)
                         if pair is None:
                             continue
@@ -623,6 +633,10 @@ async def run_turn_loop(
                         if channel == "text":
                             text_parts.append(delta)
                         await emitter.token(delta, channel=channel)
+                    if not stopped:
+                        # Cut before `message_stop`: incomplete, never an
+                        # answer, and a tool call in it may be cut too.
+                        raise IncompleteStreamError(model)
                     if tools_param is not None:
                         final_message = await race_cancel(stream.get_final_message(), waiter)
             except CancelRequested:

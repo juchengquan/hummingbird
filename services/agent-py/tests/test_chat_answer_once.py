@@ -87,6 +87,7 @@ class _Stream:
                     delta=SimpleNamespace(type="text_delta", text=block["text"]),
                 )
         yield SimpleNamespace(type="message_delta", usage=SimpleNamespace(output_tokens=2))
+        yield SimpleNamespace(type="message_stop")
 
     async def get_final_message(self) -> dict[str, Any]:
         tools = any(b["type"] == "tool_use" for b in self._turn.blocks)

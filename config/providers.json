@@ -1,4 +1,9 @@
 {
+  "deepseek": {
+    "type": "anthropic",
+    "baseURL": "https://api.deepseek.com/anthropic",
+    "apiKeyEnv": "DEEPSEEK_API_KEY"
+  },
   "gateway": {
     "type": "gateway",
     "apiKeyEnv": "AI_GATEWAY_API_KEY"

@@ -74,6 +74,7 @@ const AGENT_PY_ENV: Record<string, string> = {
   OPENROUTER_API_KEY: "",
   MINIMAX_CN_BASE_URL: "",
   MINIMAX_CN_API_KEY: "",
+  DEEPSEEK_API_KEY: "",
   OLLAMA_BASE_URL: "",
   OLLAMA_API_KEY: "",
   // Rate-limit key = the socket peer (no proxy in front).

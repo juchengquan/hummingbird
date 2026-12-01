@@ -14,6 +14,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -73,7 +74,8 @@ def test_every_catalog_id_is_accepted() -> None:
     """Wave 10 (Q109): the other providers' models are accepted too; without a
     provider for them here they are valid ids that can't run (503 at call)."""
     allowlist = get_model_allowlist()
-    assert resolve_api_model_id("deepseek/deepseek-v4-flash") == "deepseek/deepseek-v4-flash"
+    # With no provider configured: the id of its first route (DeepSeek's own).
+    assert resolve_api_model_id("deepseek/deepseek-v4-flash") == "deepseek-flash"
     assert resolve_api_model_id("openrouter/anthropic/claude-sonnet-4.5") == (
         "anthropic/claude-sonnet-4.5"
     )
@@ -249,12 +251,15 @@ class _RecordingStream:
         return self._events()
 
     async def _events(self) -> AsyncIterator[Any]:
+        yield SimpleNamespace(type="message_stop")
+
+    async def _no_text(self) -> AsyncIterator[str]:
         return
         yield  # pragma: no cover
 
     @property
     def text_stream(self) -> AsyncIterator[str]:
-        return self._events()
+        return self._no_text()
 
     async def get_final_message(self) -> dict[str, Any]:
         return {"content": []}

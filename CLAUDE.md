@@ -228,8 +228,10 @@ names only) — then remove the root file.
 § Configuration):
 
 - **Model providers** — `ANTHROPIC_API_KEY` (+ `ANTHROPIC_BASE_URL`),
-  `AI_GATEWAY_API_KEY`, `OPENROUTER_API_KEY`, `MINIMAX_CN_API_KEY` +
-  `MINIMAX_CN_BASE_URL` (also `generateImage`), `OLLAMA_BASE_URL` (+
+  `AI_GATEWAY_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY` (DeepSeek's
+  Anthropic-format endpoint, routed before the Gateway for `deepseek/*`),
+  `MINIMAX_CN_API_KEY` + `MINIMAX_CN_BASE_URL` (M3.1 Flash and M3 only;
+  also `generateImage`), `OLLAMA_BASE_URL` (+
   `OLLAMA_API_KEY`; the `ollama` provider's `allowInsecureBaseUrl` lets a
   loopback / private host through — only for endpoints you control). Each
   catalog model (`config/models.json`) is served by the first configured
@@ -490,9 +492,9 @@ which is on wherever its worker runs (Q130). These settings go in
 every `config/models.json` id and serves each on its provider
 (`model_routes.py`): the catalog's `routes`, first configured provider
 first, all in the Anthropic Messages format (the AI Gateway, OpenRouter,
-Ollama, Minimax), with an `anthropic/*` model sent to Anthropic directly
+Ollama, Minimax, DeepSeek), with an `anthropic/*` model sent to Anthropic directly
 (its `anthropicModelId`) when `ANTHROPIC_API_KEY` is set. Keys:
-`AI_GATEWAY_API_KEY`, `OPENROUTER_API_KEY`, `MINIMAX_CN_*`, `OLLAMA_*`. A catalog id without a provider is 503, any
+`AI_GATEWAY_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `MINIMAX_CN_*`, `OLLAMA_*`. A catalog id without a provider is 503, any
 other id 400 `unknown_model`; `GET /v1/models` lists what runs, and the
 browser's picker follows it (`lib/shared/served-models.ts`). Forced tool
 calls run on a model only if it's `supportsStructuredOutput`, else on the

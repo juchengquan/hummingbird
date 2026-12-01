@@ -81,8 +81,9 @@ class HookContext:
 #: `HookContext.scratch` key: Anthropic content blocks (images, documents)
 #: a prompt section loaded for the turn — e.g. a cloud file's image read
 #: from its `files` row (`runs/context.py`). The harness puts them at the
-#: start of the newest user message, after every prompt section has run
-#: (`add_turn_content`). A list of dicts; absent = none.
+#: start of the newest user message (after any `tool_result` blocks that
+#: open it), after every prompt section has run (`add_turn_content`). A
+#: list of dicts; absent = none.
 TURN_CONTENT_KEY = "turn_content"
 
 
@@ -90,7 +91,8 @@ def add_turn_content(
     messages: list[dict[str, Any]], user_index: int, blocks: object
 ) -> list[dict[str, Any]]:
     """`messages` with `blocks` (see `TURN_CONTENT_KEY`) before the content
-    of `messages[user_index]` — the turn's user message. Unchanged when
+    of `messages[user_index]` — the turn's user message — but after the
+    `tool_result` blocks that open it, if any. Unchanged when
     there are no blocks or that message is not the user's. Copies the one
     message it changes."""
     if not isinstance(blocks, list) or not blocks:
@@ -104,8 +106,17 @@ def add_turn_content(
         if isinstance(content, list)
         else ([{"type": "text", "text": content}] if isinstance(content, str) and content else [])
     )
+    # After any leading `tool_result` blocks: they must open the message
+    # (Anthropic; DeepSeek refuses one after text).
+    lead = 0
+    while (
+        lead < len(existing)
+        and isinstance(existing[lead], Mapping)
+        and existing[lead].get("type") == "tool_result"
+    ):
+        lead += 1
     out = list(messages)
-    out[user_index] = {**target, "content": [*blocks, *existing]}
+    out[user_index] = {**target, "content": [*existing[:lead], *blocks, *existing[lead:]]}
     return out
 
 
