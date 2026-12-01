@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow"
 
 import type { Conversation, Message } from "@/shared/types"
 import { placeRelatedNode } from "@/shared/canvas/placement"
+import { STANDARD_AGENT } from "@/shared/run-agents"
 import { uuid } from "@/shared/uuid"
 import {
   cloneAttachmentSelections,
@@ -79,6 +80,10 @@ export interface ConversationsSlice {
   /** Per-conversation memory bypass. When true, this chat neither injects
    *  remembered facts nor extracts new ones. See Slice 2 (trust & lifecycle). */
   setConversationMemoryOff: (conversationId: string, value: boolean) => void
+  /** The agent this chat's turns run on (harness trials wave 3).
+   *  `"standard"` clears it (absent = standard). Doesn't touch `updatedAt`:
+   *  it's a local preference, not an edit of the chat. */
+  setConversationRunAgent: (conversationId: string, agent: string) => void
   /** Set the per-attached-file retrieval mode. `mode === null` clears
    *  the override (back to default inline). No-op when the
    *  conversation isn't found. */
@@ -177,6 +182,8 @@ export const createConversationsSlice: SliceCreator<ConversationsSlice> = (
       systemPrompt: source.systemPrompt,
       ...cloneAttachmentSelections(source),
       skillPrefs: source.skillPrefs ? { ...source.skillPrefs } : undefined,
+      // …and the chat's agent (harness trials wave 3).
+      ...(source.runAgent ? { runAgent: source.runAgent } : {}),
       parentId: source.id,
       forkedFromMessageId: untilMessageId,
     }
@@ -332,6 +339,15 @@ export const createConversationsSlice: SliceCreator<ConversationsSlice> = (
           ? { ...c, memoryOff: value, updatedAt: new Date() }
           : c
       ),
+    })),
+  setConversationRunAgent: (conversationId, agent) =>
+    set((state) => ({
+      conversations: state.conversations.map((c) => {
+        if (c.id !== conversationId) return c
+        const { runAgent: _drop, ...rest } = c
+        void _drop
+        return agent && agent !== STANDARD_AGENT ? { ...rest, runAgent: agent } : rest
+      }),
     })),
   setConversationFileRetrievalMode: (conversationId, fileId, mode) =>
     set((state) => ({

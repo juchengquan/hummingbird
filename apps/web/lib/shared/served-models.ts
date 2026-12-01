@@ -18,6 +18,10 @@ export interface ServedModels {
   defaultModel: string
   /** Whether `auto` runs on agent-py's runs API. */
   auto: boolean
+  /** Contract 0.9.0 (harness trials H2): each served model's agents here,
+   *  `standard` first (`@/shared/run-agents`). A model an older agent-py
+   *  lists without them runs `standard` only. */
+  agents: ReadonlyMap<string, readonly string[]>
 }
 
 let current: ServedModels | null = null
@@ -95,15 +99,28 @@ export function parseServedModels(body: unknown): ServedModels | null {
   if (!Array.isArray(models) || typeof defaultModel !== "string" || typeof auto !== "boolean") return null
   const ids: string[] = []
   const tasks: string[] = []
+  const agents = new Map<string, readonly string[]>()
   for (const m of models) {
     if (typeof m !== "object" || m === null) return null
-    const { id, tasks: runsTasks } = m as Record<string, unknown>
+    const { id, tasks: runsTasks, agents: modelAgents } = m as Record<string, unknown>
     if (typeof id !== "string" || typeof runsTasks !== "boolean") return null
+    const offered = parseAgents(modelAgents)
+    if (!offered) return null
     ids.push(id)
     if (runsTasks) tasks.push(id)
+    agents.set(id, offered)
   }
   if (ids.length === 0) return null
-  return { ids: new Set(ids), tasks: new Set(tasks), defaultModel, auto }
+  return { ids: new Set(ids), tasks: new Set(tasks), defaultModel, auto, agents }
+}
+
+/** A model's `agents`: absent (an agent-py before contract 0.9.0) →
+ *  `standard` only; anything but a list of ids → null (unreadable). Always
+ *  `standard` first, each id once. */
+function parseAgents(raw: unknown): string[] | null {
+  if (raw === undefined) return ["standard"]
+  if (!Array.isArray(raw) || !raw.every((a) => typeof a === "string" && a.length > 0)) return null
+  return [...new Set(["standard", ...(raw as string[])])]
 }
 
 /** Whether `body` is a well-formed `/v1/models` answer listing no model —

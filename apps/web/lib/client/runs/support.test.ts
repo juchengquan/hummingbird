@@ -58,6 +58,16 @@ describe("errors", () => {
     expect(messageErrorFor("auth_required", { model: "m" })).toEqual({ code: "auth_required", model: "m" })
   })
 
+  test("the agent refusals (contract 0.9.0) are one bubble: agent_unavailable", () => {
+    for (const code of ["unknown_agent", "agent_unavailable", "agent_interactive_only"]) {
+      expect(messageErrorFor(code, { status: 400, detail: "x" })).toEqual({
+        code: "agent_unavailable",
+        status: 400,
+        detail: "x",
+      })
+    }
+  })
+
   test("RunsError → MessageError", () => {
     const e = new RunsError("http", "run_already_resumed", "Already answered.", 409)
     expect(e.toMessageError("m")).toEqual({

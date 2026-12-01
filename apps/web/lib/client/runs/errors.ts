@@ -87,6 +87,11 @@ const ALIASES: Readonly<Record<string, MessageErrorCode>> = {
   unavailable: "provider",
   // The question is dead: the bubble's Retry sends the turn again (Q63).
   run_answer_applied: "answer_applied",
+  // Contract 0.9.0 (harness trials H2/H3): the chat's agent can't run this
+  // turn here. One bubble; the server's message says which case.
+  unknown_agent: "agent_unavailable",
+  agent_unavailable: "agent_unavailable",
+  agent_interactive_only: "agent_unavailable",
 }
 
 /**

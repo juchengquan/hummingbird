@@ -75,6 +75,8 @@ import { ResourcesMobileDrawer } from "@/components/sidebars/resources-mobile-dr
 import { ShareDialog } from "@/components/share-dialog"
 import { BranchesDialog } from "@/components/branches-dialog"
 import { NO_MODEL_PROVIDER_HINT, NO_MODEL_PROVIDER_MESSAGE } from "@/shared/served-models"
+import { useAgentsForModel } from "@/client/hooks/use-run-agent"
+import { agentLabel, STANDARD_AGENT } from "@/shared/run-agents"
 import { cn } from "@/shared/utils"
 import {
   autoAvailableForBackend,
@@ -144,6 +146,8 @@ export function ChatHeader({
   const conversation = useActiveConversation()
   const renameConversation = useStore((s) => s.renameConversation)
   const setConversationMemoryOff = useStore((s) => s.setConversationMemoryOff)
+  const setConversationRunAgent = useStore((s) => s.setConversationRunAgent)
+  const agents = useAgentsForModel(chatModel)
   const togglePin = useStore((s) => s.togglePin)
   const setActiveView = useStore((s) => s.setActiveView)
   const activeDocumentId = useStore((s) => s.activeDocumentId)
@@ -484,6 +488,32 @@ export function ChatHeader({
                     </SelectItem>
                   ))}
                 </SelectGroup>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+
+        {/* Agent picker (harness trials wave 3) — which agent runs this
+            chat's turns. Only when the model offers more than Standard
+            here (agent-py's `/v1/models`), and not in Task mode: tasks
+            always run Standard (H3). Saved per chat. */}
+        {!renaming && !noModelProvider && !runAsTask && agents.length > 1 && (
+          <Select
+            value={conversation.runAgent ?? STANDARD_AGENT}
+            onValueChange={(agent) => setConversationRunAgent(conversation.id, agent)}
+          >
+            <SelectTrigger
+              size="sm"
+              className="h-7 text-xs gap-1 border-none bg-transparent hover:bg-[var(--secondary)] shrink-0 max-w-[140px]"
+              aria-label="Agent"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {agents.map((agent) => (
+                <SelectItem key={agent} value={agent}>
+                  {agentLabel(agent)}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>

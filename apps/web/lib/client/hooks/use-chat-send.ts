@@ -54,6 +54,7 @@ import { composeSystemPrompts } from "@/shared/agents/resolve"
 import { withUserSkillInstructions } from "@/shared/skills/user-skill-prompt"
 import type { TaskRequestInput } from "@/shared/api-schemas"
 import { modelSupportsReasoningEffort } from "@/shared/models"
+import { agentForRun } from "@/shared/run-agents"
 import { resolveEnabledSkills } from "@/shared/skills/resolve-enabled-skills"
 import type { SkillId } from "@/shared/skills/types"
 import type { Message } from "@/shared/types"
@@ -225,6 +226,8 @@ export function useChatSend(): UseChatSendResult {
             ? st.chatReasoningEffort ?? undefined
             : undefined,
           memoryBypass: conv?.memoryOff || undefined,
+          // The chat's agent, while the paused run's model offers it.
+          agent: agentForRun(conv?.runAgent, model),
           verifyCitations: st.verifyCitations || undefined,
           localFilesOnly: st.localFilesOnly || undefined,
           // The conversation's sources as they are now (nothing keeps the
@@ -417,6 +420,9 @@ export function useChatSend(): UseChatSendResult {
             ? useStore.getState().chatReasoningEffort ?? undefined
             : undefined,
           memoryBypass: conv?.memoryOff || undefined,
+          // The chat's agent (harness trials), when this turn's model
+          // offers it — else the run goes on Standard.
+          agent: agentForRun(conv?.runAgent, modelForCall),
           verifyCitations: useStore.getState().verifyCitations || undefined,
           localFilesOnly: useStore.getState().localFilesOnly || undefined,
           referenceImage: options?.referenceImage,

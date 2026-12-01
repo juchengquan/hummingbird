@@ -11,6 +11,11 @@ export type ApiErrorCode =
   | 'invalid_model'
   | 'unknown_model'
   | 'invalid_attachment'
+  /** Contract 0.9.0 (harness trials): `forwardedProps.agent` refusals on
+   *  `/v1/runs` — see `AGENT_UNAVAILABLE_MESSAGE`. */
+  | 'unknown_agent'
+  | 'agent_unavailable'
+  | 'agent_interactive_only'
   | 'provider'
   | 'aborted'
   | 'unknown'
@@ -35,6 +40,16 @@ export const AUTH_REQUIRED_MESSAGE = 'Sign in to use AI features on this server.
  */
 export const INVALID_ATTACHMENT_MESSAGE =
   "An attached file or image can't be sent to the model — it may be too large, of an unsupported type, or one too many. Remove it from this chat and retry."
+
+/**
+ * `unknown_agent` / `agent_unavailable` / `agent_interactive_only` — the
+ * chat's agent (harness trials wave 3) can't run this turn on this server:
+ * an id it doesn't know, one it doesn't offer for the model, or any agent
+ * but Standard on a background task. Always `400`, before the run exists;
+ * the chat shows them as one bubble (`agent_unavailable`).
+ */
+export const AGENT_UNAVAILABLE_MESSAGE =
+  "This agent can't run this message on this server — pick Standard in the Agent menu, or another model, and retry."
 
 /** True when an error envelope (or SSE error frame) carries `auth_required`. */
 export function isAuthRequiredError(

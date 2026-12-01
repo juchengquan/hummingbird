@@ -422,6 +422,10 @@ export type MessageErrorCode =
    *  turn's question and then ended, so it can't be answered again
    *  (409 `run_answer_applied`) — the turn is sent again instead. */
   | 'answer_applied'
+  /** Contract 0.9.0 (harness trials): the chat's agent can't run this turn
+   *  here — `400 unknown_agent` / `agent_unavailable` /
+   *  `agent_interactive_only` on `/v1/runs`. */
+  | 'agent_unavailable'
   | 'unknown'
 
 export interface MessageError {
@@ -703,6 +707,12 @@ export interface Conversation {
    *  remembered facts nor extracts new ones (a "memory off" chat). Absent
    *  / false = normal (memory applies for opted-in users). */
   memoryOff?: boolean
+  /** The agent (harness) this chat's turns run on — an id agent-py lists
+   *  for the model in `GET /v1/models` (harness trials wave 3, v38).
+   *  Absent = `standard`; never stored as `"standard"`. Sent as
+   *  `forwardedProps.agent` only while the model offers it
+   *  (`@/shared/run-agents`). Local-only, like `memoryOff`. */
+  runAgent?: string
   /** Workspace file IDs attached as context for the next message in this conversation. */
   selectedFileIds: string[]
   /** Per-attached-file retrieval mode override. Absence of an entry =

@@ -9,7 +9,7 @@ import { isInlineDataUrl, messageBlobKey, messageBlobRef } from "@/shared/messag
  * step in `runMigrations`. Wired into the `version` field of the persist
  * config in `use-store.ts`.
  */
-export const STORE_VERSION = 37
+export const STORE_VERSION = 38
 
 /**
  * Sequential schema migrations from older persisted shapes to the
@@ -699,6 +699,23 @@ export function runMigrations(
     delete state.chatBackendExplicit
     delete state.chatBackendMoved
     if (note) state.backendSettingRemoved = true
+  }
+  if (fromVersion < 38) {
+    // Harness trials wave 3: a conversation may carry `runAgent`, the
+    // agent its turns run on (absent = `standard`). No build wrote it
+    // before, so this only normalises: a value that isn't a non-empty
+    // agent id, or is `standard` itself, goes — absence means standard.
+    // The bump exists so an older build never reads a value it doesn't know.
+    const convs = state.conversations
+    if (Array.isArray(convs)) {
+      state.conversations = convs.map((c) => {
+        if (!c || typeof c !== "object" || !("runAgent" in c)) return c
+        const { runAgent, ...rest } = c as Record<string, unknown>
+        return typeof runAgent === "string" && runAgent !== "" && runAgent !== "standard"
+          ? c
+          : rest
+      })
+    }
   }
   return persistedState
 }

@@ -44,3 +44,22 @@ describe("forkConversation synchronous visibility", () => {
     expect(fork!.messages.at(-1)?.content).toBe("hi")
   })
 })
+
+describe("setConversationRunAgent (harness trials wave 3)", () => {
+  test("stores the chat's agent; standard clears it (absent = standard)", () => {
+    const conv = useStore.getState().createConversation()
+    const find = () => useStore.getState().conversations.find((c) => c.id === conv.id)!
+    useStore.getState().setConversationRunAgent(conv.id, "deep")
+    expect(find().runAgent).toBe("deep")
+    useStore.getState().setConversationRunAgent(conv.id, "standard")
+    expect("runAgent" in find()).toBe(false)
+  })
+
+  test("a fork keeps its source's agent", () => {
+    const conv = useStore.getState().createConversation()
+    useStore.getState().setConversationRunAgent(conv.id, "stub-alt")
+    const msg = useStore.getState().addMessage({ role: "user", content: "hi" }, conv.id)
+    const fork = useStore.getState().forkConversation(conv.id, msg.id)
+    expect(fork?.runAgent).toBe("stub-alt")
+  })
+})
