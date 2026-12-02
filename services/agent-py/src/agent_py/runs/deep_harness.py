@@ -522,7 +522,7 @@ class _Bridge(AgentMiddleware):
         call = request.tool_call
         call_id, name = str(call["id"]), str(call["name"])
         args = dict(call.get("args") or {})
-        context = RunToolContext(**{**turn.run_tools.__dict__, "tainted_by": turn.tainted_by})
+        context = replace(turn.run_tools, tainted_by=turn.tainted_by)
         if name in turn.gated:
             # Pauses the run (GraphInterrupt) until a resume answers it;
             # then returns that answer: `{"status", "payload"}`.
