@@ -143,7 +143,9 @@ describe("partializeState — frozen persisted shape", () => {
     // trials wave 3) — inside `conversations`, so the key set is unchanged.
     // v39: `resourcesSidebarTab` 'files' / 'links' / 'mcp' → 'sources'
     // (right rail wave 1, D4). Same key set.
-    expect(STORE_VERSION).toBe(39)
+    // v40: `resourcesSidebarTab` 'skills' → 'tools' (right rail wave 3, D4;
+    // 'skills' now names the user skills tab). Same key set.
+    expect(STORE_VERSION).toBe(40)
   })
 
   test("v38: a conversation's agent persists with it", () => {

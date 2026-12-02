@@ -302,9 +302,11 @@ describe("v<39 — Files / Links / MCP tabs became Sources (right rail D4)", () 
   })
 
   test("every other tab id is left alone", () => {
-    for (const tab of ["notes", "artifacts", "pins", "skills", "project", "sources"]) {
+    for (const tab of ["notes", "artifacts", "pins", "project", "sources"]) {
       expect(runMigrations({ resourcesSidebarTab: tab }, 38)).toEqual({ resourcesSidebarTab: tab })
     }
+    // v39 leaves 'skills' alone too; v40, run in the same pass, moves it.
+    expect(runMigrations({ resourcesSidebarTab: "skills" }, 38)).toEqual({ resourcesSidebarTab: "tools" })
   })
 
   test("no saved tab: nothing is added", () => {
@@ -318,5 +320,28 @@ describe("v<39 — Files / Links / MCP tabs became Sources (right rail D4)", () 
 
   test("already-v39 state is not touched", () => {
     expect(runMigrations({ resourcesSidebarTab: "files" }, 39)).toEqual({ resourcesSidebarTab: "files" })
+  })
+})
+
+describe("v<40 — the old Skills tab (tool switches) became Tools (right rail D4)", () => {
+  test("a saved 'skills' tab lands on 'tools'", () => {
+    expect(runMigrations({ resourcesSidebarTab: "skills", theme: "dark" }, 39)).toEqual({
+      resourcesSidebarTab: "tools",
+      theme: "dark",
+    })
+  })
+
+  test("every other tab id is left alone", () => {
+    for (const tab of ["sources", "notes", "artifacts", "pins", "project", "tools"]) {
+      expect(runMigrations({ resourcesSidebarTab: tab }, 39)).toEqual({ resourcesSidebarTab: tab })
+    }
+  })
+
+  test("no saved tab: nothing is added", () => {
+    expect(runMigrations({ theme: "dark" }, 39)).toEqual({ theme: "dark" })
+  })
+
+  test("already-v40 state is not touched: 'skills' is the user skills tab", () => {
+    expect(runMigrations({ resourcesSidebarTab: "skills" }, 40)).toEqual({ resourcesSidebarTab: "skills" })
   })
 })

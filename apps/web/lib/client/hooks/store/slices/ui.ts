@@ -23,12 +23,16 @@ export type ColorScheme = "default" | "anthropic"
 /**
  * Tab ids for the right resources sidebar. `sources` (files, web pages and
  * MCP resources — what the AI reads in this chat) replaced `files` /
- * `links` / `mcp` at store v38 (docs/PLAN-right-rail.md, wave 1).
+ * `links` / `mcp` at store v39 (docs/PLAN-right-rail.md, wave 1). At v40
+ * the built-in tool switches moved from `skills` to `tools` (with the MCP
+ * server switches), and `skills` became the user skills (SKILL.md) tab
+ * (wave 3).
  */
 export type ResourcesSidebarTab =
   | "sources"
   | "notes"
   | "artifacts"
+  | "tools"
   | "skills"
   | "pins"
   | "project"

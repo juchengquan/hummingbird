@@ -19,10 +19,11 @@ interface ActiveSkillsChipsProps {
 }
 
 /**
- * One chip per effectively-enabled skill, rendered above the chat input.
+ * One chip per effectively-enabled built-in tool (a `skill` in code),
+ * rendered above the chat input.
  *
  * Two interactions:
- *   - Click the chip body → opens the Skills tab in the right sidebar
+ *   - Click the chip body → opens the Tools tab in the right sidebar
  *     (full toggle UI, conversation/workspace scope).
  *   - Click the × → mutes this skill for the *next* message only. The
  *     chip stays in the row, greyed, with a + to re-enable. Send clears
@@ -43,8 +44,8 @@ export function ActiveSkillsChips({
   )
   if (active.length === 0) return null
 
-  const openSkillsTab = () => {
-    setResourcesSidebarTab("skills")
+  const openToolsTab = () => {
+    setResourcesSidebarTab("tools")
     setResourcesSidebarOpen(true)
   }
 
@@ -65,10 +66,10 @@ export function ActiveSkillsChips({
           >
             <button
               type="button"
-              onClick={openSkillsTab}
+              onClick={openToolsTab}
               title={
                 muted
-                  ? `${skill.name} is paused for the next message only. Manage in the Skills tab.`
+                  ? `${skill.name} is paused for the next message only. Manage in the Tools tab.`
                   : `${skill.name} is on. Click to manage.`
               }
               className={cn(

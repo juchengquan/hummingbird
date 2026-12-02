@@ -1,21 +1,20 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { PanelRightClose, PanelRightOpen, FolderOpen, StickyNote, Archive, Sparkles, FileText, Pin, MessagesSquare, KanbanSquare } from "lucide-react"
+import { PanelRightClose, PanelRightOpen, FolderOpen, StickyNote, Archive, Sparkles, FileText, Pin, MessagesSquare, KanbanSquare, Wrench } from "lucide-react"
 import { cn } from "@/shared/utils"
 import {
   useStore,
   useWorkspaceNotes,
   useWorkspaceArtifacts,
   useActiveWorkspace,
-  useActiveConversation,
   useConversationPinnedExplanations,
   useWorkspaceProjectTasks,
 } from "@/client/hooks/use-store"
 import { ChatResourcesPanel } from "@/components/panels/chat-resources-panel"
 import { useSourcesCount } from "@/components/panels/sources-tab"
-import { SKILLS } from "@/shared/skills/registry"
-import { resolveSkill } from "@/shared/skills/types"
+import { useToolsOnCount } from "@/components/panels/tools-tab"
+import { useSkillsOnCount } from "@/components/panels/skills-tab"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 
 /**
@@ -35,13 +34,15 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
  */
 // Rail tab order (docs/PLAN-right-rail.md): Sources — what the AI reads
 // in this chat — first, then the per-conversation content tabs (Notes /
-// Artifacts / Pins), then Skills. Project workspaces put Tasks ahead of
+// Artifacts / Pins), then Tools — what the AI can do — and Skills — the
+// standing instructions it follows. Project workspaces put Tasks ahead of
 // them all. The same list drives the phone drawer.
 export const ALL_RAIL_TABS = [
   { id: "sources" as const, label: "Sources", Icon: FolderOpen },
   { id: "notes" as const, label: "Notes", Icon: StickyNote },
   { id: "artifacts" as const, label: "Artifacts", Icon: Archive },
   { id: "pins" as const, label: "Pins", Icon: Pin },
+  { id: "tools" as const, label: "Tools", Icon: Wrench },
   { id: "skills" as const, label: "Skills", Icon: Sparkles },
 ]
 
@@ -85,10 +86,8 @@ export function ResourcesSidebar({ mode = "chat" }: ResourcesSidebarProps = {}) 
   const pinsCount = useConversationPinnedExplanations().length
   const projectTasksCount = useWorkspaceProjectTasks().length
   const workspace = useActiveWorkspace()
-  const conversation = useActiveConversation()
-  const skillsActive = SKILLS.filter((s) =>
-    resolveSkill(s, workspace?.skillPrefs, conversation?.skillPrefs)
-  ).length
+  const toolsOn = useToolsOnCount()
+  const skillsOn = useSkillsOnCount()
 
   // Project-mode workspaces get the Tasks board tab at the head of the
   // rail; everyone gets the standard set.
@@ -134,7 +133,8 @@ export function ResourcesSidebar({ mode = "chat" }: ResourcesSidebarProps = {}) 
     notes: notesCount,
     artifacts: artifactsCount,
     pins: pinsCount,
-    skills: skillsActive,
+    tools: toolsOn,
+    skills: skillsOn,
     project: projectTasksCount,
   }
 
