@@ -1,7 +1,7 @@
 # Plan: the right sidebar
 
 Status: **Decided, not started.** Decided in a design interview on
-2026-12-02 (R1–R9 below); R10 is open.
+2026-12-02 (R1–R10 below).
 
 ## Goal
 
@@ -53,7 +53,7 @@ tab id (D4), one notes column (R8) and the dead tick's field (R1).
 | R7 | **Use in chat** is a **live link, this chat only**. The item appears in this chat's Sources, already ticked, labelled "from Saved". Each turn sends its **latest** version as an `inlineFile` attachment (an existing `RunAttachment` kind, so no contract or backend change). Unticking or removing it leaves the saved item alone. Other chats aren't affected |
 | R8 | Pinning an explanation **saves it as a note** of kind "Explained": the answer plus its web sources as links, anchored to its message (`Note.messageId`). It's kept, synced and editable like any note. The session-only `pinnedExplanations` slice and the Pins tab go |
 | R9 | **Saved** shows the **whole workspace**, newest first. Each item shows the chat it came from ("from *Q3 plan*"), which jumps there. A **This chat** switch narrows it to the current conversation. Filters are All / Code & docs / Notes / Explained |
-| R10 | **Open.** The left sidebar's **Library** panel (`components/panels/library.tsx`) is also a workspace-wide index of artifacts and generated images, which overlaps with Saved |
+| R10 | The left sidebar's **Library** panel (`components/panels/library.tsx`), a workspace-wide index of artifacts and generated images, overlaps with Saved. **Left alone for now**; decided after Saved ships, by whether Library is still used |
 
 **Defaults** (assumed in the interview, not asked):
 
@@ -140,3 +140,4 @@ plus its check. A wave that touches SQL also runs `bun run test:db`.
   upgrade.
 - **Use in chat** for image and file artifacts (D5).
 - Merging Skills into Tools (R4, "for now").
+- Keep or drop the Library panel (R10), after wave 2.
