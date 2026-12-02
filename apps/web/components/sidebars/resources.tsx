@@ -1,21 +1,19 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { PanelRightClose, PanelRightOpen, FolderOpen, StickyNote, Archive, Sparkles, FileText, Pin, Plug, Globe, MessagesSquare, KanbanSquare } from "lucide-react"
+import { PanelRightClose, PanelRightOpen, FolderOpen, StickyNote, Archive, Sparkles, FileText, Pin, MessagesSquare, KanbanSquare } from "lucide-react"
 import { cn } from "@/shared/utils"
 import {
   useStore,
-  useWorkspaceResources,
   useWorkspaceNotes,
   useWorkspaceArtifacts,
   useActiveWorkspace,
   useActiveConversation,
   useConversationPinnedExplanations,
-  useWorkspaceMcpResources,
-  useWorkspaceUrlBookmarks,
   useWorkspaceProjectTasks,
 } from "@/client/hooks/use-store"
 import { ChatResourcesPanel } from "@/components/panels/chat-resources-panel"
+import { useSourcesCount } from "@/components/panels/sources-tab"
 import { SKILLS } from "@/shared/skills/registry"
 import { resolveSkill } from "@/shared/skills/types"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
@@ -35,23 +33,21 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
  * - Collapse / expand chevron at the *top* of the icon bar — single
  *   affordance regardless of state.
  */
-// Rail tab order: per-conversation content (Files / Notes / Artifacts /
-// Pins) first, then capability / integration tabs (Links / MCP / Skills)
-// at the tail — they get reached for less often, so putting them last
-// keeps the most-used icons within easy thumb reach at the top.
-const ALL_RAIL_TABS = [
-  { id: "files" as const, label: "Files", Icon: FolderOpen },
-  { id: "links" as const, label: "Links", Icon: Globe },
+// Rail tab order (docs/PLAN-right-rail.md): Sources — what the AI reads
+// in this chat — first, then the per-conversation content tabs (Notes /
+// Artifacts / Pins), then Skills. Project workspaces put Tasks ahead of
+// them all. The same list drives the phone drawer.
+export const ALL_RAIL_TABS = [
+  { id: "sources" as const, label: "Sources", Icon: FolderOpen },
   { id: "notes" as const, label: "Notes", Icon: StickyNote },
   { id: "artifacts" as const, label: "Artifacts", Icon: Archive },
   { id: "pins" as const, label: "Pins", Icon: Pin },
-  { id: "mcp" as const, label: "MCP", Icon: Plug },
   { id: "skills" as const, label: "Skills", Icon: Sparkles },
 ]
 
 // Project-board tab — only shown for project-mode workspaces, prepended
 // ahead of the everyday tabs (it's the primary surface for a project).
-const PROJECT_TAB = { id: "project" as const, label: "Tasks", Icon: KanbanSquare }
+export const PROJECT_TAB = { id: "project" as const, label: "Tasks", Icon: KanbanSquare }
 
 // Width tokens picked so the open total (icon bar + content) equals the
 // previous w-80 (320px), keeping the chat column width unchanged for users.
@@ -59,13 +55,14 @@ const RAIL_WIDTH_CLASS = "w-12" // 48px
 
 interface ResourcesSidebarProps {
   /**
-   * `chat` (default): all four tabs (Files/Notes/Artifacts/Skills),
-   * conversation-scoped Files behavior, persisted active tab.
+   * `chat` (default): every tab, Sources ticking what the AI reads in the
+   * active conversation, persisted active tab.
    *
-   * `workspaces`: Files-only rail. `ChatResourcesPanel` runs in `manage`
-   * mode (no attach checkboxes, per-row delete, no conversation footer).
-   * Used by `WorkspacesPanel` so users can manage workspace files without
-   * leaving the workspaces grid.
+   * `workspaces`: Sources is the workspace's file library —
+   * `ChatResourcesPanel` runs in `manage` mode (no ticks, per-row delete,
+   * no conversation footer; PLAN-right-rail D3). Used by `WorkspacesPanel`
+   * so users can manage workspace files without leaving the workspaces
+   * grid.
    */
   mode?: "chat" | "workspaces"
 }
@@ -82,12 +79,10 @@ export function ResourcesSidebar({ mode = "chat" }: ResourcesSidebarProps = {}) 
   const setPanelWidth = useStore((s) => s.setResourcesSidebarWidth)
   const activeView = useStore((s) => s.activeView)
   const setActiveView = useStore((s) => s.setActiveView)
-  const resourcesCount = useWorkspaceResources().length
+  const sourcesCount = useSourcesCount()
   const notesCount = useWorkspaceNotes().length
   const artifactsCount = useWorkspaceArtifacts().length
   const pinsCount = useConversationPinnedExplanations().length
-  const mcpCount = useWorkspaceMcpResources().length
-  const linksCount = useWorkspaceUrlBookmarks().length
   const projectTasksCount = useWorkspaceProjectTasks().length
   const workspace = useActiveWorkspace()
   const conversation = useActiveConversation()
@@ -135,11 +130,9 @@ export function ResourcesSidebar({ mode = "chat" }: ResourcesSidebarProps = {}) 
   }, [toggleOpen])
 
   const counts: Record<typeof tab, number> = {
-    files: resourcesCount,
-    links: linksCount,
+    sources: sourcesCount,
     notes: notesCount,
     artifacts: artifactsCount,
-    mcp: mcpCount,
     pins: pinsCount,
     skills: skillsActive,
     project: projectTasksCount,

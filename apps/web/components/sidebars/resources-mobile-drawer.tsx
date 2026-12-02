@@ -1,10 +1,8 @@
 "use client"
 
-import { FolderOpen, StickyNote, Archive, Sparkles, Pin, Plug, Globe, KanbanSquare } from "lucide-react"
 import { cn } from "@/shared/utils"
 import { SKILLS } from "@/shared/skills/registry"
 import { resolveSkill } from "@/shared/skills/types"
-import { useActiveConversation, useActiveWorkspace } from "@/client/hooks/use-store"
 import {
   Sheet,
   SheetContent,
@@ -13,17 +11,16 @@ import {
 } from "@/components/ui/sheet"
 import {
   useStore,
-  useWorkspaceResources,
+  useActiveConversation,
+  useActiveWorkspace,
   useConversationNotes,
   useConversationArtifacts,
   useConversationPinnedExplanations,
-  useWorkspaceMcpResources,
-  useConversationPrivateMcpResources,
-  useWorkspaceUrlBookmarks,
-  useConversationPrivateUrlBookmarks,
   useWorkspaceProjectTasks,
 } from "@/client/hooks/use-store"
 import { ChatResourcesPanel } from "@/components/panels/chat-resources-panel"
+import { useSourcesCount } from "@/components/panels/sources-tab"
+import { ALL_RAIL_TABS, PROJECT_TAB } from "@/components/sidebars/resources"
 
 /**
  * Mobile counterpart to <ResourcesSidebar/>. Desktop renders the
@@ -33,7 +30,8 @@ import { ChatResourcesPanel } from "@/components/panels/chat-resources-panel"
  * Tab selection comes from the same store key (`resourcesSidebarTab`),
  * so picking a tab on desktop and shrinking to mobile lands you on the
  * same content. Open/close state is local to the trigger — drawers
- * shouldn't persist open across reloads, that's modal behaviour.
+ * shouldn't persist open across reloads, that's modal behaviour. The tabs
+ * are the rail's own list (PLAN-right-rail D2).
  */
 
 interface ResourcesMobileDrawerProps {
@@ -41,32 +39,16 @@ interface ResourcesMobileDrawerProps {
   onOpenChange: (open: boolean) => void
 }
 
-const TABS = [
-  { id: "files" as const, label: "Files", Icon: FolderOpen },
-  { id: "links" as const, label: "Links", Icon: Globe },
-  { id: "notes" as const, label: "Notes", Icon: StickyNote },
-  { id: "artifacts" as const, label: "Artifacts", Icon: Archive },
-  { id: "mcp" as const, label: "MCP", Icon: Plug },
-  { id: "pins" as const, label: "Pins", Icon: Pin },
-  { id: "skills" as const, label: "Skills", Icon: Sparkles },
-]
-
-const PROJECT_TAB = { id: "project" as const, label: "Tasks", Icon: KanbanSquare }
-
 export function ResourcesMobileDrawer({
   open,
   onOpenChange,
 }: ResourcesMobileDrawerProps) {
   const tab = useStore((s) => s.resourcesSidebarTab)
   const setTab = useStore((s) => s.setResourcesSidebarTab)
-  const filesCount = useWorkspaceResources().length
+  const sourcesCount = useSourcesCount()
   const notesCount = useConversationNotes().length
   const artifactsCount = useConversationArtifacts().length
   const pinsCount = useConversationPinnedExplanations().length
-  const mcpCount =
-    useWorkspaceMcpResources().length + useConversationPrivateMcpResources().length
-  const linksCount =
-    useWorkspaceUrlBookmarks().length + useConversationPrivateUrlBookmarks().length
   const projectTasksCount = useWorkspaceProjectTasks().length
   const workspace = useActiveWorkspace()
   const conversation = useActiveConversation()
@@ -74,14 +56,12 @@ export function ResourcesMobileDrawer({
     resolveSkill(s, workspace?.skillPrefs, conversation?.skillPrefs)
   ).length
 
-  const tabs = workspace?.isProject ? [PROJECT_TAB, ...TABS] : TABS
+  const tabs = workspace?.isProject ? [PROJECT_TAB, ...ALL_RAIL_TABS] : ALL_RAIL_TABS
 
   const counts: Record<typeof tab, number> = {
-    files: filesCount,
-    links: linksCount,
+    sources: sourcesCount,
     notes: notesCount,
     artifacts: artifactsCount,
-    mcp: mcpCount,
     pins: pinsCount,
     skills: skillsActive,
     project: projectTasksCount,
@@ -95,8 +75,10 @@ export function ResourcesMobileDrawer({
         </SheetHeader>
 
         {/* Tab strip — only used by the mobile drawer. The desktop sidebar
-            uses the activity bar in <ResourcesSidebar/>. */}
-        <div className="shrink-0 flex border-b border-[var(--border)]">
+            uses the activity bar in <ResourcesSidebar/>. Icon over label so
+            up to six tabs fit a phone; it scrolls rather than widen the
+            sheet if they ever don't. */}
+        <div className="shrink-0 flex overflow-x-auto border-b border-[var(--border)]">
           {tabs.map(({ id, label, Icon }) => {
             const active = tab === id
             const count = counts[id]
@@ -105,20 +87,24 @@ export function ResourcesMobileDrawer({
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
+                aria-label={label}
+                aria-pressed={active}
                 className={cn(
-                  "flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors",
+                  "relative flex-1 min-w-12 inline-flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-medium transition-colors",
                   active
                     ? "text-[var(--foreground)] border-b-2 border-[var(--primary)] -mb-px"
                     : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                 )}
               >
-                <Icon size={13} />
+                <span className="relative">
+                  <Icon size={14} />
+                  {count > 0 && (
+                    <span className="absolute -top-1 left-full ml-0.5 text-[9px] leading-none text-[var(--muted-foreground)] tabular-nums">
+                      {count > 99 ? "99+" : count}
+                    </span>
+                  )}
+                </span>
                 {label}
-                {count > 0 && (
-                  <span className="text-[10px] text-[var(--muted-foreground)]">
-                    {count}
-                  </span>
-                )}
               </button>
             )
           })}
