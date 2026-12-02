@@ -392,7 +392,8 @@ else the tool is simply absent (no mock), and the reason is logged once.
 
 - **Install:** the SDK is an optional extra pinned to `microsandbox==0.8.2`
   (Q95): `uv sync --extra sandbox`, or build the image with
-  `--build-arg AGENT_PY_EXTRAS=sandbox`. The dev group includes it.
+  `--build-arg AGENT_PY_EXTRAS="deep sandbox"` (the default `deep` kept).
+  The dev group includes it.
 - **`MSB_HOME`:** give agent-py its own (Next's Node SDK is 0.5.7 and keeps
   its own), and keep it **short** — the runtime's Unix socket paths derive
   from it and must stay under 104 bytes (`~/.msb-py` works; a deep temp
@@ -403,7 +404,7 @@ else the tool is simply absent (no mock), and the reason is logged once.
   user use it —
   ```yaml
   agent-py:
-    build: { args: { AGENT_PY_EXTRAS: sandbox } }
+    build: { args: { AGENT_PY_EXTRAS: "deep sandbox" } }
     devices: ["/dev/kvm:/dev/kvm"]
     group_add: ["${KVM_GID}"]   # stat -c %g /dev/kvm
     environment: { CODE_SANDBOX_ENABLED: "1", MSB_HOME: /msb }

@@ -38,13 +38,34 @@ dependencies = [
 # `runCode` (wave 8, Q92/Q95): the microsandbox SDK, embedded. Pinned
 # exactly: 0.8 replaced 0.7's APIs. ~55 MB with its runtime and kernel, so
 # the default image leaves it out (`uv sync --extra sandbox` / the
-# Dockerfile's `AGENT_PY_EXTRAS=sandbox`); without it `runCode` is absent.
+# Dockerfile's `AGENT_PY_EXTRAS="deep sandbox"`); without it `runCode` is absent.
 sandbox = ["microsandbox==0.8.2"]
+# The `deep` agent (harness trials wave 4, H11): LangChain deepagents
+# behind `runs/deep_harness.py`, imported only when `RUNS_AGENTS` enables
+# it. Every package pinned exactly — deepagents releases several times a
+# week. In the default image (`AGENT_PY_EXTRAS` defaults to `deep`).
+deep = [
+    "deepagents==0.7.44",
+    "langchain==1.5.2",
+    "langchain-core==1.8.5",
+    "langchain-anthropic==1.7.13",
+    "langgraph==1.2.25",
+    "langgraph-checkpoint==4.3.2",
+    "langgraph-prebuilt==1.1.3",
+]
 
 [dependency-groups]
 dev = [
     # The tests and mypy see the real SDK (a fake sandbox runs the tests).
     "microsandbox==0.8.2",
+    # …and the `deep` agent's stack (the `deep` extra's pins).
+    "deepagents==0.7.44",
+    "langchain==1.5.2",
+    "langchain-core==1.8.5",
+    "langchain-anthropic==1.7.13",
+    "langgraph==1.2.25",
+    "langgraph-checkpoint==4.3.2",
+    "langgraph-prebuilt==1.1.3",
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
     "httpx>=0.27.0",
