@@ -178,14 +178,14 @@ test("a saved Links tab opens on Sources after the upgrade (D4)", async ({ page 
   await composer(page).waitFor()
   await expect(page.getByRole("button", { name: "Sources", exact: true })).toHaveAttribute("aria-pressed", "true")
   await expect(page.getByText(EXPLANATION)).toBeVisible()
-  for (const gone of ["Files", "Links", "MCP"]) {
+  for (const gone of ["Files", "Links", "MCP", "Notes", "Artifacts", "Pins"]) {
     await expect(page.getByRole("button", { name: gone, exact: true })).toHaveCount(0)
   }
 })
 
 test("phone: the drawer shows Sources and fits the screen", async ({ page }, info) => {
   await open(page)
-  // A project workspace: the drawer's widest strip (Tasks + five tabs).
+  // A project workspace: the drawer's widest strip (Tasks + three tabs).
   await page.waitForTimeout(300) // the store's debounced write
   await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem("hummingbird-storage")!)
@@ -209,7 +209,7 @@ test("phone: the drawer shows Sources and fits the screen", async ({ page }, inf
   const tab = drawer.getByRole("button", { name: "Sources", exact: true })
   await expect(tab).toHaveAttribute("aria-pressed", "true")
   await expect(drawer.getByText(EXPLANATION)).toBeVisible()
-  for (const name of ["Tasks", "Sources", "Notes", "Artifacts", "Pins", "Skills"]) {
+  for (const name of ["Tasks", "Sources", "Saved", "Tools", "Skills"]) {
     const box = (await drawer.getByRole("button", { name, exact: true }).boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width + 1)

@@ -28,6 +28,7 @@ import {
   Search,
   Server,
   Sparkles,
+  Star,
   X,
   Bookmark as BookmarkIcon,
 } from "lucide-react"
@@ -48,8 +49,10 @@ import {
   type AttachedBookmark,
   type AttachedFile,
   type AttachedMcpResource,
+  type AttachedSavedItem,
   type AttachedSkill,
 } from "@/client/hooks/use-attached-context"
+import { openSavedTab } from "@/client/saved/open-saved"
 import type { SkillId } from "@/shared/skills/types"
 
 export interface ContextPickerProps {
@@ -175,6 +178,7 @@ function PickerBody({
       )
     )
   )
+  const toggleSavedItemInChat = useStore((s) => s.toggleSavedItemInChat)
 
   // Jump to a right-rail tab — open the rail if it isn't already and
   // switch tab. The chat view stays active so the user can keep
@@ -338,6 +342,31 @@ function PickerBody({
           </Section>
         </>
       ) : null}
+
+      <Divider />
+      {/* Saved items in use (Use in chat) — untick here, as in Sources. */}
+      <Section
+        title="From Saved"
+        emptyHint={ctx.savedItems.length === 0 ? "none in use" : undefined}
+      >
+        {ctx.savedItems.map((item) => (
+          <SavedRow
+            key={item.id}
+            item={item}
+            onDetach={() => {
+              if (activeConversationId) toggleSavedItemInChat(activeConversationId, item.id)
+            }}
+          />
+        ))}
+        <AddRow
+          onClick={() => {
+            setActiveView("chat")
+            openSavedTab()
+            onClose()
+          }}
+          label="Browse saved"
+        />
+      </Section>
     </div>
   )
 }
@@ -578,6 +607,31 @@ function McpRow({
           {resource.name}
         </span>
         <DetachButton onClick={onDetach} label={`Detach ${resource.name}`} />
+      </div>
+    </li>
+  )
+}
+
+function SavedRow({
+  item,
+  onDetach,
+}: {
+  item: AttachedSavedItem
+  onDetach: () => void
+}) {
+  return (
+    <li>
+      <div
+        className={cn(
+          "group/row flex items-center gap-2 rounded-md px-1.5 py-1",
+          "hover:bg-[var(--accent)] transition-colors"
+        )}
+      >
+        <Star size={14} className="shrink-0 text-[var(--muted-foreground)]" />
+        <span className="text-xs flex-1 min-w-0 truncate" title="From Saved">
+          {item.title}
+        </span>
+        <DetachButton onClick={onDetach} label={`Untick ${item.title}`} />
       </div>
     </li>
   )

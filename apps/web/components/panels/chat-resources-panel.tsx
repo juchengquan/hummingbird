@@ -15,9 +15,7 @@ import {
 } from "@/client/hooks/use-store"
 import { useWorkspaceFileUpload } from "@/client/hooks/use-workspace-file-upload"
 import { useMounted } from "@/client/hooks/use-mounted"
-import { NotesTab } from "@/components/panels/notes-tab"
-import { ArtifactsTab } from "@/components/panels/artifacts-tab"
-import { PinsTab } from "@/components/panels/pins-tab"
+import { SavedTab } from "@/components/panels/saved-tab"
 import { ToolsTab } from "@/components/panels/tools-tab"
 import { SkillsTab } from "@/components/panels/skills-tab"
 import { ProjectTasksPanel } from "@/components/panels/project-tasks-panel"
@@ -50,12 +48,8 @@ export function ChatResourcesPanel({ mode = "chat" }: ChatResourcesPanelProps = 
           the tab switcher; this renders the active tab's body. */}
       {tab === "project" ? (
         <ProjectTasksPanel />
-      ) : tab === "notes" ? (
-        <NotesTab />
-      ) : tab === "artifacts" ? (
-        <ArtifactsTab />
-      ) : tab === "pins" ? (
-        <PinsTab />
+      ) : tab === "saved" ? (
+        <SavedTab />
       ) : tab === "tools" ? (
         <ToolsTab />
       ) : tab === "skills" ? (

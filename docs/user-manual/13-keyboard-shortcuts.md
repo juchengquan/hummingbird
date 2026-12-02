@@ -52,7 +52,7 @@ text is highlighted; the active one is shown in a stronger colour with a
 | Shortcut | Action |
 |---|---|
 | `Cmd+E` / `Ctrl+E` | Explain the current selection (from the command palette) |
-| `Cmd+Enter` / `Ctrl+Enter` | Pin an explanation (from the explain popover) |
+| `Cmd+Enter` / `Ctrl+Enter` | Pin an explanation (from the explain popover): it is saved to **Saved**, under Explained |
 
 ## Tips & gotchas
 - The editor has its own keymap (Plate.js): `Cmd+B` / `Ctrl+B` bold,

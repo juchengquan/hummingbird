@@ -13,24 +13,31 @@ import "client-only"
  * lanes is listed once, as this chat's (it is read either way). Rows a
  * search doesn't match drop out.
  *
+ * Wave 2 adds a third lane: saved items this chat uses (**Use in chat**,
+ * R7 — `Conversation.savedItemIds`), labelled "from Saved", ticked or not
+ * (`selectedSavedItemIds`); their × removes the link, never the item.
+ *
  * Pure.
  */
 
+import { savedItemText, savedItemTitle, type LinkedSavedItem, type SavedItem } from "@/shared/saved-items"
 import type { McpResource, UploadedFile, UrlBookmark } from "@/shared/types"
 
-export type SourceKind = "file" | "webPage" | "mcpResource"
+export type SourceKind = "file" | "webPage" | "mcpResource" | "saved"
 
 /** The label each row carries (R1: kinds visible). */
 export const SOURCE_KIND_LABEL: Record<SourceKind, string> = {
   file: "file",
   webPage: "web page",
   mcpResource: "MCP resource",
+  saved: "from Saved",
 }
 
 export interface SourceItem<T> {
   kind: SourceKind
-  /** `chat`: belongs to this conversation only — always read. */
-  lane: "workspace" | "chat"
+  /** `chat`: belongs to this conversation only — always read. `saved`: a
+   *  saved item linked to this chat (Use in chat) — tickable, removable. */
+  lane: "workspace" | "chat" | "saved"
   /** Read by the AI on this chat's next turn. */
   ticked: boolean
   row: T
@@ -47,6 +54,8 @@ export interface SourceItemsInput {
   files: Lane<UploadedFile>
   webPages: Lane<UrlBookmark>
   mcpResources: Lane<McpResource>
+  /** Saved items this chat uses (`linkedSavedItems`). */
+  saved?: readonly LinkedSavedItem[]
   /** MCP server names by id — a search matches the server too. */
   serverNames?: ReadonlyMap<string, string>
   query?: string
@@ -56,6 +65,7 @@ export interface SourceItems {
   files: SourceItem<UploadedFile>[]
   webPages: SourceItem<UrlBookmark>[]
   mcpResources: SourceItem<McpResource>[]
+  saved: SourceItem<SavedItem>[]
 }
 
 function lane<T extends { id: string }>(
@@ -89,10 +99,13 @@ export function sourceItems(input: SourceItemsInput): SourceItems {
     mcpResources: lane("mcpResource", input.mcpResources, (r) =>
       has(r.name, r.uri, input.serverNames?.get(r.serverId)),
     ),
+    saved: (input.saved ?? [])
+      .filter((l) => has(savedItemTitle(l.item), savedItemText(l.item)))
+      .map((l) => ({ kind: "saved" as const, lane: "saved" as const, ticked: l.ticked, row: l.item })),
   }
 }
 
 /** How many items the tab lists (the rail's badge). */
 export function sourceItemCount(items: SourceItems): number {
-  return items.files.length + items.webPages.length + items.mcpResources.length
+  return items.files.length + items.webPages.length + items.mcpResources.length + items.saved.length
 }

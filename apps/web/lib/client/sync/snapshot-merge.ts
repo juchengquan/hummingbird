@@ -78,6 +78,8 @@ export const CONVERSATION_SYNCED_KEYS = [
   "fileRetrievalModes",
   "selectedMcpResourceIds",
   "selectedUrlBookmarkIds",
+  "savedItemIds",
+  "selectedSavedItemIds",
   "skillPrefs",
   "parentId",
   "forkedFromMessageId",
@@ -90,7 +92,6 @@ export const CONVERSATION_LOCAL_ONLY_KEYS = [
   // The chat's agent (harness trials wave 3): no cloud column; a pull
   // keeps the local choice.
   "runAgent",
-  "selectedArtifactIds",
   "webSearchConfig",
   "webFetchConfig",
   "imageGenConfig",

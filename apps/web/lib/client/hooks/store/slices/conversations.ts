@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow"
 
 import type { Conversation, Message } from "@/shared/types"
 import { placeRelatedNode } from "@/shared/canvas/placement"
+import { addSavedLink, removeSavedLink, toggleSavedLinkTick } from "@/shared/saved-items"
 import { STANDARD_AGENT } from "@/shared/run-agents"
 import { uuid } from "@/shared/uuid"
 import {
@@ -50,7 +51,7 @@ export const getDefaultConversations = (): Conversation[] => {
  * pointer. Owns `forkConversation` (deep-copies messages, re-ids them,
  * inherits the source's private joins) and `deleteConversation` (drops
  * the conversation's three private-join lanes, GCs orphaned attachments,
- * nulls notes/artifacts backrefs, drops session pins). Per-message
+ * nulls notes/artifacts backrefs). Per-message
  * edits live in the messages slice; the workspace-delete cascade
  * (workspaces slice) prunes a workspace's conversations.
  */
@@ -119,6 +120,14 @@ export interface ConversationsSlice {
   ) => void
   togglePin: (conversationId: string) => void
   setActiveConversation: (conversationId: string | null) => void
+  /** **Use in chat** (docs/PLAN-right-rail.md R7): a saved artifact or
+   *  note joins the conversation's Sources, ticked — a live link, so each
+   *  turn sends the item's latest text. No-op for an unknown conversation. */
+  addSavedItemToChat: (conversationId: string, itemId: string) => void
+  /** Tick / untick a saved item in the conversation's Sources. */
+  toggleSavedItemInChat: (conversationId: string, itemId: string) => void
+  /** The Sources row's ×: the link goes, the saved item stays. */
+  removeSavedItemFromChat: (conversationId: string, itemId: string) => void
 }
 
 export const createConversationsSlice: SliceCreator<ConversationsSlice> = (
@@ -271,26 +280,29 @@ export const createConversationsSlice: SliceCreator<ConversationsSlice> = (
         (cub) => cub.conversationId !== conversationId
       )
 
-      // Notes/artifacts are workspace-scoped, but bookmarks (notes with
-      // messageId !== null) anchor to a specific message that no longer
-      // exists once the conversation is gone — drop those. Free-form
-      // notes and all artifacts are orphaned (conversationId → null) so
-      // they remain visible at the workspace level.
+      // Notes/artifacts are workspace-scoped, but bookmarks (plain notes
+      // with messageId !== null) anchor to a specific message that no
+      // longer exists once the conversation is gone — drop those.
+      // Free-form notes, explained notes (the answer stands on its own)
+      // and all artifacts are orphaned (conversationId → null, an
+      // explained note's messageId too) so they remain visible at the
+      // workspace level.
       const newNotes = state.notes
         .filter(
-          (n) => !(n.conversationId === conversationId && n.messageId !== null)
+          (n) =>
+            !(
+              n.conversationId === conversationId &&
+              n.messageId !== null &&
+              n.kind !== "explained"
+            )
         )
         .map((n) =>
-          n.conversationId === conversationId ? { ...n, conversationId: null } : n
+          n.conversationId === conversationId
+            ? { ...n, conversationId: null, messageId: null }
+            : n
         )
       const newArtifacts = state.artifacts.map((a) =>
         a.conversationId === conversationId ? { ...a, conversationId: null } : a
-      )
-      // Pins are session-only and conversation-scoped — drop them
-      // when the conversation goes away so we don't keep dangling
-      // references that would never render again.
-      const newPins = state.pinnedExplanations.filter(
-        (p) => p.conversationId !== conversationId
       )
 
       // GC each orphaned attachment against the post-drop state.
@@ -303,7 +315,6 @@ export const createConversationsSlice: SliceCreator<ConversationsSlice> = (
         conversationUrlBookmarks: remainingUrlJoins,
         notes: newNotes,
         artifacts: newArtifacts,
-        pinnedExplanations: newPins,
         activeConversationId:
           state.activeConversationId === conversationId
             ? newConversations[0]?.id || null
@@ -434,7 +445,32 @@ export const createConversationsSlice: SliceCreator<ConversationsSlice> = (
     })),
   setActiveConversation: (conversationId) =>
     set({ activeConversationId: conversationId }),
+  addSavedItemToChat: (conversationId, itemId) =>
+    set((state) => withConversation(state, conversationId, (c) => addSavedLink(c, itemId))),
+  toggleSavedItemInChat: (conversationId, itemId) =>
+    set((state) =>
+      withConversation(state, conversationId, (c) => toggleSavedLinkTick(c, itemId))
+    ),
+  removeSavedItemFromChat: (conversationId, itemId) =>
+    set((state) => withConversation(state, conversationId, (c) => removeSavedLink(c, itemId))),
 })
+
+/** `{ conversations }` with one conversation changed, or `{}` when it is
+ *  unknown or `change` returned it as it was (identity kept). */
+function withConversation(
+  state: StoreState,
+  conversationId: string,
+  change: (c: Conversation) => Conversation
+): Partial<StoreState> {
+  let changed = false
+  const conversations = state.conversations.map((c) => {
+    if (c.id !== conversationId) return c
+    const next = change(c)
+    if (next !== c) changed = true
+    return next
+  })
+  return changed ? { conversations } : {}
+}
 
 /** The active conversation, or null when no id is set OR the id no
  *  longer resolves (e.g. cleared by a cascade). The `.find` runs

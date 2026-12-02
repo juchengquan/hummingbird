@@ -26,14 +26,16 @@ interface SelectionTriggerProps {
    *  decides what to do — typically: append a blockquote to the input,
    *  focus the textarea. */
   onQuote: (text: string) => void
-  /** Called when the user pins an explanation from the popover. Host
-   *  forwards to `pinExplanation` on the store (which knows the active
-   *  conversation id). */
+  /** Called when the user pins an explanation from the popover. The
+   *  host saves it as an explained note (docs/PLAN-right-rail.md R8),
+   *  anchored to `messageId` — the message the selection is in, or null
+   *  when the scope isn't a message. */
   onPin: (input: {
     selection: string
     content: string
     model: string
     results: ToolCallResult[]
+    messageId: string | null
   }) => void
 }
 
@@ -69,13 +71,14 @@ export function SelectionTrigger({
     text: string
     rect: DOMRect
     context: Message[]
+    scope: string
   } | null>(null)
 
   const startExplain = useCallback(
     (sel: ActiveSelection) => {
       const ctx = resolveContext(sel.scope)
       if (!ctx) return
-      setExplainTarget({ text: sel.text, rect: sel.rect, context: ctx })
+      setExplainTarget({ text: sel.text, rect: sel.rect, context: ctx, scope: sel.scope })
     },
     [resolveContext]
   )
@@ -94,7 +97,7 @@ export function SelectionTrigger({
       if (ctx) {
         const r = pendingAction.rect
         const rect = new DOMRect(r.left, r.top, r.width, r.height)
-        setExplainTarget({ text: pendingAction.text, rect, context: ctx })
+        setExplainTarget({ text: pendingAction.text, rect, context: ctx, scope: pendingAction.scope })
       }
     } else if (pendingAction.type === "quote") {
       onQuote(pendingAction.text)
@@ -139,6 +142,9 @@ export function SelectionTrigger({
       content,
       model: chatModel,
       results,
+      messageId: explainTarget.scope.startsWith("message-")
+        ? explainTarget.scope.slice("message-".length)
+        : null,
     })
   }
 

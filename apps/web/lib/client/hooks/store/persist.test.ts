@@ -108,7 +108,8 @@ describe("partializeState — frozen persisted shape", () => {
       streamingContent: "leaked?",
       typingConversationIds: ["leaked?"],
       streamingConversationIds: ["leaked?"],
-      pinnedExplanations: [{ id: "leaked?" }],
+      savedFilter: "explained",
+      savedFocusId: "leaked?",
       pendingSelectionAction: { type: "quote", text: "leaked?" },
       editorReloadToken: 7,
       sessionModelOverridden: true,
@@ -119,7 +120,8 @@ describe("partializeState — frozen persisted shape", () => {
 
     // Spot-check the explicit exclusions.
     expect("pendingChatInput" in persisted).toBe(false)
-    expect("pinnedExplanations" in persisted).toBe(false)
+    expect("savedFilter" in persisted).toBe(false)
+    expect("savedFocusId" in persisted).toBe(false)
     expect("streamingContent" in persisted).toBe(false)
     expect("streamingConversationIds" in persisted).toBe(false)
     expect("editorReloadToken" in persisted).toBe(false)
@@ -145,7 +147,20 @@ describe("partializeState — frozen persisted shape", () => {
     // (right rail wave 1, D4). Same key set.
     // v40: `resourcesSidebarTab` 'skills' → 'tools' (right rail wave 3, D4;
     // 'skills' now names the user skills tab). Same key set.
-    expect(STORE_VERSION).toBe(40)
+    // v41: `resourcesSidebarTab` 'notes' / 'artifacts' / 'pins' → 'saved';
+    // a conversation's `selectedArtifactIds` goes and it may carry
+    // `savedItemIds` / `selectedSavedItemIds` (right rail wave 2) — inside
+    // `conversations`, so the key set is unchanged.
+    expect(STORE_VERSION).toBe(41)
+  })
+
+  test("v41: a conversation's Use in chat links persist with it", () => {
+    const conversations = [
+      { id: "c", messages: [], savedItemIds: ["a", "n"], selectedSavedItemIds: ["n"] },
+    ]
+    const persisted = partializeState({ conversations, files: [], artifacts: [] } as unknown as AppState)
+    expect(persisted.conversations[0].savedItemIds).toEqual(["a", "n"])
+    expect(persisted.conversations[0].selectedSavedItemIds).toEqual(["n"])
   })
 
   test("v38: a conversation's agent persists with it", () => {

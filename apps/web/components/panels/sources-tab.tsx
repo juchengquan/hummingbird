@@ -14,6 +14,7 @@ import {
   Plug,
   RefreshCw,
   Search,
+  Star,
   Upload,
   X,
 } from "lucide-react"
@@ -34,6 +35,7 @@ import {
 } from "@/components/right-panel-slot"
 import {
   useStore,
+  useActiveConversation,
   useConversationPrivateFiles,
   useConversationPrivateMcpResources,
   useConversationPrivateUrlBookmarks,
@@ -46,6 +48,9 @@ import {
   useWorkspaceUrlBookmarks,
 } from "@/client/hooks/use-store"
 import { useWorkspaceFileUpload } from "@/client/hooks/use-workspace-file-upload"
+import { openSavedTab } from "@/client/saved/open-saved"
+import { linkedSavedItems, savedItemTitle, type LinkedSavedItem, type SavedItem } from "@/shared/saved-items"
+import { artifactKindIcon } from "@/components/panels/artifact-preview-dialog"
 import { useMounted } from "@/client/hooks/use-mounted"
 import { apiClient } from "@/client/api-client"
 import { formatFileSize, getFileIcon } from "@/client/file-utils"
@@ -75,6 +80,11 @@ export const SOURCES_EXPLANATION = "Ticked items are read by the AI in this chat
  * conversation-private lanes, D1) carry a "this chat" label and are always
  * read; their × removes them from the chat. What a turn sends is
  * unchanged (`context-sources.ts`, `build-attachments.ts`).
+ *
+ * Saved items this chat uses (**Use in chat** in the Saved tab, R7, wave
+ * 2) are rows "from Saved": ticked when added, untickable, and × removes
+ * the link — never the saved item. A ticked one's latest text goes with
+ * each turn (`runAttachmentsFor`'s `savedItems`).
  */
 export function SourcesTab() {
   const activeWorkspaceId = useStore((s) => s.activeWorkspaceId)
@@ -95,6 +105,7 @@ export function SourcesTab() {
   const servers = useWorkspaceMcpServers()
   const allServers = useStore((s) => s.mcpServers)
   const bindings = useStore((s) => s.mcpResourceBindings)
+  const savedLinks = useConversationSavedLinks()
 
   // --- actions ---
   const toggleFile = useStore((s) => s.toggleConversationFileSelection)
@@ -109,6 +120,8 @@ export function SourcesTab() {
   const addMcpResourceBinding = useStore((s) => s.addMcpResourceBinding)
   const removeMcpResourceBinding = useStore((s) => s.removeMcpResourceBinding)
   const removeChatResource = useStore((s) => s.removeConversationMcpResource)
+  const toggleSavedInChat = useStore((s) => s.toggleSavedItemInChat)
+  const removeSavedFromChat = useStore((s) => s.removeSavedItemFromChat)
   const { upload, error } = useWorkspaceFileUpload()
 
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -138,10 +151,10 @@ export function SourcesTab() {
       ticked: tickedResources,
     },
   }
-  const all = sourceItems({ ...lanes, serverNames })
-  const shown = sourceItems({ ...lanes, serverNames, query })
+  const all = sourceItems({ ...lanes, saved: savedLinks, serverNames })
+  const shown = sourceItems({ ...lanes, saved: savedLinks, serverNames, query })
   const total = sourceItemCount(all)
-  const tickedCount = [...all.files, ...all.webPages, ...all.mcpResources].filter(
+  const tickedCount = [...all.files, ...all.webPages, ...all.mcpResources, ...all.saved].filter(
     (i) => i.ticked
   ).length
 
@@ -367,6 +380,20 @@ export function SourcesTab() {
                 />
               ))}
             </SourceSection>
+            <SourceSection title="From Saved" Icon={Star} items={shown.saved}>
+              {shown.saved.map((item) => (
+                <SavedSourceRow
+                  key={item.row.id}
+                  item={item}
+                  onToggle={() => {
+                    if (activeConversationId) toggleSavedInChat(activeConversationId, item.row.id)
+                  }}
+                  onRemove={() => {
+                    if (activeConversationId) removeSavedFromChat(activeConversationId, item.row.id)
+                  }}
+                />
+              ))}
+            </SourceSection>
           </div>
         )}
 
@@ -460,6 +487,18 @@ function SourceSection({
 
 /** "file" / "web page" / "MCP resource", plus "this chat" on a private item. */
 function SourceLabels({ kind, lane }: { kind: SourceKind; lane: SourceItem<unknown>["lane"] }) {
+  if (kind === "saved") {
+    return (
+      <span
+        data-source-kind={kind}
+        title="A saved item used in this chat. Each message sends its latest version."
+        className="shrink-0 inline-flex items-center gap-0.5 px-1 rounded-sm bg-amber-500/10 text-[9px] leading-[14px] text-amber-600 dark:text-amber-400"
+      >
+        <Star size={8} aria-hidden />
+        {SOURCE_KIND_LABEL[kind]}
+      </span>
+    )
+  }
   return (
     <>
       <span
@@ -483,8 +522,8 @@ function SourceLabels({ kind, lane }: { kind: SourceKind; lane: SourceItem<unkno
 
 /**
  * One source row: the tick, an icon, the name and a line of labels. A
- * workspace item is a toggle button (`aria-pressed`); this chat's item is
- * always ticked and has no toggle. `actions` show on hover / focus at the
+ * workspace item or a saved one is a toggle button (`aria-pressed`); this
+ * chat's item is always ticked and has no toggle. `actions` show on hover / focus at the
  * right edge; `actionsWidth` reserves their room.
  */
 function SourceRow({
@@ -511,7 +550,7 @@ function SourceRow({
   actionsWidth: "pr-8" | "pr-14" | "pr-20"
   onToggle: () => void
 }) {
-  const toggles = item.lane === "workspace"
+  const toggles = item.lane !== "chat"
   const ticked = item.ticked
   return (
     <li className="group/source-row relative" data-source-lane={item.lane}>
@@ -865,6 +904,74 @@ function McpSourceRow({
   )
 }
 
+function SavedSourceRow({
+  item,
+  onToggle,
+  onRemove,
+}: {
+  item: SourceItem<SavedItem>
+  onToggle: () => void
+  onRemove: () => void
+}) {
+  const saved = item.row
+  const title = savedItemTitle(saved)
+  return (
+    <SourceRow
+      item={item}
+      icon={
+        saved.type === "artifact" ? (
+          <span className="text-[var(--muted-foreground)]">{artifactKindIcon(saved.row)}</span>
+        ) : (
+          <FileText size={12} className="text-[var(--muted-foreground)]" />
+        )
+      }
+      title={title}
+      hint={`${title} (from Saved). Each message sends its latest version.`}
+      meta={
+        saved.type === "artifact"
+          ? saved.row.kind === "code" && saved.row.language
+            ? saved.row.language
+            : saved.row.kind
+          : saved.row.kind === "explained"
+            ? "explained"
+            : "note"
+      }
+      actionsWidth="pr-14"
+      onToggle={onToggle}
+      actions={
+        <>
+          <RowAction
+            label={`Show ${title} in Saved`}
+            title="Show in Saved"
+            onClick={() => openSavedTab({ focusId: saved.id })}
+          >
+            <Eye size={12} />
+          </RowAction>
+          <RowAction
+            label={`Remove ${title} from this chat`}
+            title="Remove from this chat (the saved item stays)"
+            destructive
+            onClick={onRemove}
+          >
+            <X size={12} />
+          </RowAction>
+        </>
+      }
+    />
+  )
+}
+
+/** This chat's Use in chat links, resolved against the saved items. */
+function useConversationSavedLinks(): LinkedSavedItem[] {
+  const conversation = useActiveConversation()
+  const artifacts = useStore((s) => s.artifacts)
+  const notes = useStore((s) => s.notes)
+  return useMemo(
+    () => linkedSavedItems(conversation, { artifacts, notes }),
+    [conversation, artifacts, notes]
+  )
+}
+
 /** The rail's Sources badge: how many items the tab lists. */
 export function useSourcesCount(): number {
   const files = { workspace: useWorkspaceResources(), chat: useConversationPrivateFiles(), ticked: [] }
@@ -878,5 +985,6 @@ export function useSourcesCount(): number {
     chat: useConversationPrivateMcpResources(),
     ticked: [],
   }
-  return sourceItemCount(sourceItems({ files, webPages, mcpResources }))
+  const saved = useConversationSavedLinks()
+  return sourceItemCount(sourceItems({ files, webPages, mcpResources, saved }))
 }

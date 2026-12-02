@@ -7,8 +7,8 @@ interface TabEmptyStateProps {
   icon: LucideIcon
   children: React.ReactNode
   /** When set, the empty state renders as a button. Used by the Files
-   *  tab where clicking "Upload files…" opens the picker; the Notes
-   *  and Artifacts tabs leave this unset because their "create" entry
+   *  tab where clicking "Upload files…" opens the picker; the Saved
+   *  tab leaves this unset because its "create" entry
    *  point lives elsewhere (a "+" button in the tab's own header). */
   onClick?: () => void
   className?: string

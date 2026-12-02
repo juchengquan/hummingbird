@@ -60,7 +60,7 @@ this tab open — the next steps use it.
 ## Step 2 — Run the schema migrations
 
 The SQL lives in the repo under `supabase/migrations/`, one numbered
-file per change (`0001_schema.sql` … `0052_runs_rename.sql`). Run
+file per change (`0001_schema.sql` … `0053_saved_items.sql`). Run
 every file in numerical order via the **SQL Editor** in the Supabase
 dashboard (left sidebar → **SQL Editor** → **New query**).
 

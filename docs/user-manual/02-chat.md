@@ -21,15 +21,16 @@ or click the **+** next to the **Chats** group to start a new one.
 - Use `#` to mention a file, bookmark, or other resource from your
   workspace. The mention is auto-attached to the message.
 - Hover an assistant message to see the **archive** and **bookmark**
-  actions.
+  actions. What you save lands in the right rail's **Saved** tab
+  ([Saved](11-notes-and-bookmarks.md)).
 - Switch the model on the fly with `/model <name>`. With no name it
   opens the picker.
 - Select text in a message and pick **Explain** (or `Ctrl+E`) for a
   short explanation in a popover. It uses the conversation so far, the
   chat model and the workspace prompt. It is a throwaway run: it uses no tools (no web search, no questions), it is
   not saved to the conversation or your tasks, and closing the popover
-  stops it. To keep an explanation, **Pin** it
-  ([Notes & bookmarks](11-notes-and-bookmarks.md)).
+  stops it. To keep an explanation, **Pin** it: it's saved as an
+  **Explained** note in Saved ([Saved](11-notes-and-bookmarks.md)).
 
 ## The chat header
 The bar above the messages shows where you are (workspace → chat, click

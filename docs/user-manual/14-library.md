@@ -30,6 +30,11 @@ selector).
   explicitly archive a model output, it won't appear here even if
   it was generated in a chat.
 
+- The right rail's **Saved** tab lists the same artifacts, with your
+  notes and explanations, and can give one to the AI in a chat (**Use
+  in chat**). See [Saved](11-notes-and-bookmarks.md).
+
 ## Related
+- [Saved: notes, explanations & artifacts](11-notes-and-bookmarks.md)
 - [Chat](02-chat.md)
 - [Files & attachments](04-files-and-attachments.md)

@@ -3,6 +3,7 @@ import "client-only"
 import { stripDurableBlobFieldsAll } from "@/client/files/blob-fields"
 import { persistableArtifacts, stripDurableMessageBlobs } from "@/client/messages/message-blobs"
 import { reviveDates } from "@/client/store/revive-dates"
+import { pruneSavedLinks } from "@/shared/saved-items"
 
 import type { AppState } from "../use-store"
 
@@ -12,7 +13,7 @@ import type { AppState } from "../use-store"
  * Wired into the zustand-persist `partialize` field. Keys not listed
  * here are runtime-only — e.g. `pendingChatInput` (a one-shot bus),
  * `streamingContent` / `typingConversationIds` (mid-stream state), and
- * `pinnedExplanations` / `pendingSelectionAction` (intentionally
+ * `savedFilter` / `savedFocusId` / `pendingSelectionAction` (intentionally
  * session-scoped).
  *
  * **Frozen shape** — every key here is part of the persisted contract
@@ -108,7 +109,10 @@ export function reviveAndPruneState(state: AppState): void {
   const liveUrlBookmarkIds = new Set(
     state.urlBookmarks.filter((b) => !b.deletedAt).map((b) => b.id)
   )
-  const liveArtifactIds = new Set(state.artifacts.map((a) => a.id))
+  const liveSavedIds = new Set([
+    ...state.artifacts.map((a) => a.id),
+    ...state.notes.map((n) => n.id),
+  ])
   state.resources = state.resources.filter((r) => liveFileIds.has(r.fileId))
   state.conversationFiles = state.conversationFiles.filter((cf) =>
     liveFileIds.has(cf.fileId)
@@ -130,23 +134,19 @@ export function reviveAndPruneState(state: AppState): void {
     const urlSel = (c.selectedUrlBookmarkIds ?? []).filter((id) =>
       liveUrlBookmarkIds.has(id)
     )
-    const artifactSel = (c.selectedArtifactIds ?? []).filter((id) =>
-      liveArtifactIds.has(id)
-    )
     const fileChanged = fileSel.length !== c.selectedFileIds.length
     const mcpChanged =
       mcpSel.length !== (c.selectedMcpResourceIds ?? []).length
     const urlChanged =
       urlSel.length !== (c.selectedUrlBookmarkIds ?? []).length
-    const artifactChanged =
-      artifactSel.length !== (c.selectedArtifactIds ?? []).length
-    if (!fileChanged && !mcpChanged && !urlChanged && !artifactChanged) return c
+    // Use in chat links to a saved item that is gone.
+    const saved = pruneSavedLinks(c, (id) => liveSavedIds.has(id))
+    if (!fileChanged && !mcpChanged && !urlChanged && saved === c) return c
     return {
-      ...c,
+      ...saved,
       selectedFileIds: fileSel,
       selectedMcpResourceIds: mcpSel.length > 0 ? mcpSel : undefined,
       selectedUrlBookmarkIds: urlSel.length > 0 ? urlSel : undefined,
-      selectedArtifactIds: artifactSel.length > 0 ? artifactSel : undefined,
     }
   })
 }

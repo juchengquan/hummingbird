@@ -32,7 +32,7 @@ const TIPS: { title: string; detail: string }[] = [
   },
   {
     title: "Bookmark a reply",
-    detail: "Hover → bookmark icon. Bookmarks live in the Notes tab.",
+    detail: "Hover → bookmark icon. Bookmarks live in the Saved tab.",
   },
   {
     title: "Per-workspace persona",

@@ -7,7 +7,8 @@ import { uuid } from "@/shared/uuid"
 import { placeRelatedNode } from "@/shared/canvas/placement"
 import { pushArtifactVersion } from "@/shared/artifacts/versioning"
 
-import { useStore, useActiveConversation } from "../../use-store"
+import { useStore } from "../../use-store"
+import { stripSavedLinks } from "../saved-links"
 import type { SliceCreator } from "../types"
 
 /**
@@ -57,9 +58,6 @@ export interface ArtifactsSlice {
    *  the id is missing or the value is unchanged. */
   updateArtifactStoragePath: (artifactId: string, storagePath: string) => void
   requestEditorReload: () => void
-  /** Toggle an artifact's selection for the active conversation
-   *  (mirrors the file + URL-bookmark selection pattern). */
-  toggleConversationArtifactSelection: (artifactId: string) => void
 }
 
 export const createArtifactsSlice: SliceCreator<ArtifactsSlice> = (set, get) => {
@@ -126,33 +124,11 @@ export const createArtifactsSlice: SliceCreator<ArtifactsSlice> = (set, get) => 
     createArtifactWithId: (id, input) =>
       get().artifacts.find((a) => a.id === id) ?? insertArtifact(id, input),
     deleteArtifact: (artifactId) =>
-      set((state) => {
-        // Atomic cascade: drop selection ids that reference the artifact
-        // so a deleted artifact doesn't linger as a tick in any
-        // conversation. Mirrors the file/MCP/url-bookmark pattern, but
-        // only allocates a new `conversations` array when at least one
-        // row actually carries this id — keeps the ref stable for
-        // selectors that subscribe to `state.conversations` whole.
-        const touchesAnyConv = state.conversations.some((c) =>
-          c.selectedArtifactIds?.includes(artifactId)
-        )
-        return {
-          artifacts: state.artifacts.filter((a) => a.id !== artifactId),
-          ...(touchesAnyConv
-            ? {
-                conversations: state.conversations.map((c) => {
-                  const sel = c.selectedArtifactIds
-                  if (!sel || !sel.includes(artifactId)) return c
-                  const next = sel.filter((id) => id !== artifactId)
-                  return {
-                    ...c,
-                    selectedArtifactIds: next.length > 0 ? next : undefined,
-                  }
-                }),
-              }
-            : {}),
-        }
-      }),
+      set((state) => ({
+        artifacts: state.artifacts.filter((a) => a.id !== artifactId),
+        // A chat that used it in Sources (Use in chat) loses the link.
+        ...stripSavedLinks(state.conversations, artifactId),
+      })),
     togglePinArtifact: (artifactId) =>
       set((state) => ({
         artifacts: state.artifacts.map((a) =>
@@ -195,23 +171,6 @@ export const createArtifactsSlice: SliceCreator<ArtifactsSlice> = (set, get) => 
       })),
     requestEditorReload: () =>
       set((state) => ({ editorReloadToken: state.editorReloadToken + 1 })),
-    toggleConversationArtifactSelection: (artifactId) =>
-      set((state) => {
-        const id = state.activeConversationId
-        if (!id) return state
-        return {
-          conversations: state.conversations.map((c) => {
-            if (c.id !== id) return c
-            const selected = c.selectedArtifactIds ?? []
-            return {
-              ...c,
-              selectedArtifactIds: selected.includes(artifactId)
-                ? selected.filter((x) => x !== artifactId)
-                : [...selected, artifactId],
-            }
-          }),
-        }
-      }),
   }
 }
 
@@ -254,9 +213,3 @@ export const useWorkspaceArtifacts = () =>
  *  returns a stable reference (otherwise every render would yield a
  *  fresh `[]` and break the shallow-equality check in useShallow). */
 const EMPTY_ARTIFACTS: readonly Artifact[] = Object.freeze([])
-
-/** Workspace artifacts ticked on for the active conversation. */
-export const useConversationSelectedArtifactIds = (): string[] => {
-  const conv = useActiveConversation()
-  return conv?.selectedArtifactIds ?? []
-}

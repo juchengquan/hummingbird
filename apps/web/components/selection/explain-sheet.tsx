@@ -151,10 +151,9 @@ export function ExplainSheet({
                 <button
                   type="button"
                   className="hover:text-[var(--foreground)] transition-colors inline-flex items-center gap-1"
-                  onClick={() => {
-                    handlePin()
-                    toast.success("Pinned")
-                  }}
+                  // The host saves it as an explained note and says so.
+                  onClick={handlePin}
+                  title="Save to Saved, under Explained"
                 >
                   <Pin size={12} />
                   Pin

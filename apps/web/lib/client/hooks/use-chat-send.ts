@@ -63,6 +63,7 @@ import {
   attachedUrlBookmarks,
 } from "@/client/chat/context-sources"
 import { runAttachmentsFor } from "@/client/runs/attachments"
+import { savedItemsToSend } from "@/shared/saved-items"
 import { latestTurnPersona, resolveTurnPersona } from "@/shared/agents/turn-persona"
 import { buildRunInput, fitSandboxFilesToRun } from "@/client/runs/build-input"
 import { localMcpForRun } from "@/client/runs/local-mcp"
@@ -238,6 +239,7 @@ export function useChatSend(): UseChatSendResult {
             retrievalModes: conv?.fileRetrievalModes,
             mcpResources: attachedMcpResources(conv, st),
             bookmarks: attachedUrlBookmarks(conv, st),
+            savedItems: savedItemsToSend(conv, st),
             cloud: !turn.anonymous,
           }),
           // The local MCP servers + their credentials, re-read for the same
@@ -414,6 +416,8 @@ export function useChatSend(): UseChatSendResult {
             retrievalModes: conv?.fileRetrievalModes,
             mcpResources: attachedMcpResources(conv, useStore.getState()),
             bookmarks: attachedUrlBookmarks(conv, useStore.getState()),
+            // Use in chat: each ticked saved item's text as it is now.
+            savedItems: savedItemsToSend(conv, useStore.getState()),
             cloud: runsTarget.authToken !== null,
           }),
           reasoningEffort: modelSupportsReasoningEffort(modelForCall)

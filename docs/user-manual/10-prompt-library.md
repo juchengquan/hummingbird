@@ -30,4 +30,4 @@ use, and the filled prompt seeds the chat composer.
 
 ## Related
 - [Chat](02-chat.md)
-- [Notes & bookmarks](11-notes-and-bookmarks.md)
+- [Saved: notes, explanations & artifacts](11-notes-and-bookmarks.md)

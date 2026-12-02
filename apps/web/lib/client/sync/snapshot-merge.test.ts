@@ -76,7 +76,8 @@ function fullConversation(id = "c1", messages: Message[] = [fullMessage()]): Req
     fileRetrievalModes: { f1: "rag" },
     selectedMcpResourceIds: ["r1"],
     selectedUrlBookmarkIds: ["b1"],
-    selectedArtifactIds: ["a1"],
+    savedItemIds: ["a1", "n1"],
+    selectedSavedItemIds: ["n1"],
     skillPrefs: { webSearch: false },
     webSearchConfig: { maxResults: 3 } as unknown as Required<Conversation>["webSearchConfig"],
     webFetchConfig: { enabled: true } as unknown as Required<Conversation>["webFetchConfig"],
@@ -279,7 +280,7 @@ describe("mergeCloudSnapshot: local-only fields", () => {
     expect(c.title).toBe("Cloud title")
     expect(c.pinned).toBe(false)
     expect(c.memoryOff).toBe(true)
-    expect(c.selectedArtifactIds).toEqual(["a1"])
+    expect(c.runAgent).toBe("deep")
     expect(c.webSearchConfig).toEqual(fullConversation().webSearchConfig)
 
     const [m] = c.messages

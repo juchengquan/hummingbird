@@ -301,12 +301,16 @@ describe("v<39 — Files / Links / MCP tabs became Sources (right rail D4)", () 
     }
   })
 
-  test("every other tab id is left alone", () => {
-    for (const tab of ["notes", "artifacts", "pins", "project", "sources"]) {
+  test("every other tab id is left alone by v39", () => {
+    for (const tab of ["project", "sources"]) {
       expect(runMigrations({ resourcesSidebarTab: tab }, 38)).toEqual({ resourcesSidebarTab: tab })
     }
-    // v39 leaves 'skills' alone too; v40, run in the same pass, moves it.
+    // v39 leaves these alone too; v40 and v41, run in the same pass, move
+    // them ('skills' → 'tools', 'notes' / 'artifacts' / 'pins' → 'saved').
     expect(runMigrations({ resourcesSidebarTab: "skills" }, 38)).toEqual({ resourcesSidebarTab: "tools" })
+    for (const tab of ["notes", "artifacts", "pins"]) {
+      expect(runMigrations({ resourcesSidebarTab: tab }, 38)).toEqual({ resourcesSidebarTab: "saved" })
+    }
   })
 
   test("no saved tab: nothing is added", () => {
@@ -331,9 +335,13 @@ describe("v<40 — the old Skills tab (tool switches) became Tools (right rail D
     })
   })
 
-  test("every other tab id is left alone", () => {
-    for (const tab of ["sources", "notes", "artifacts", "pins", "project", "tools"]) {
+  test("every other tab id is left alone by v40", () => {
+    for (const tab of ["sources", "project", "tools"]) {
       expect(runMigrations({ resourcesSidebarTab: tab }, 39)).toEqual({ resourcesSidebarTab: tab })
+    }
+    // v40 leaves these alone too; v41, run in the same pass, moves them.
+    for (const tab of ["notes", "artifacts", "pins"]) {
+      expect(runMigrations({ resourcesSidebarTab: tab }, 39)).toEqual({ resourcesSidebarTab: "saved" })
     }
   })
 
@@ -343,5 +351,58 @@ describe("v<40 — the old Skills tab (tool switches) became Tools (right rail D
 
   test("already-v40 state is not touched: 'skills' is the user skills tab", () => {
     expect(runMigrations({ resourcesSidebarTab: "skills" }, 40)).toEqual({ resourcesSidebarTab: "skills" })
+  })
+})
+
+describe("v<41 — Notes / Artifacts / Pins became Saved; the artifact tick goes (right rail wave 2)", () => {
+  test("each retired tab id lands on 'saved'", () => {
+    for (const tab of ["notes", "artifacts", "pins"]) {
+      expect(runMigrations({ resourcesSidebarTab: tab, theme: "dark" }, 40)).toEqual({
+        resourcesSidebarTab: "saved",
+        theme: "dark",
+      })
+    }
+  })
+
+  test("every other tab id is left alone", () => {
+    for (const tab of ["sources", "tools", "skills", "project", "saved"]) {
+      expect(runMigrations({ resourcesSidebarTab: tab }, 40)).toEqual({ resourcesSidebarTab: tab })
+    }
+  })
+
+  test("an older browser's Links tab still ends on 'sources', its Skills tab on 'tools', its Pins tab on 'saved'", () => {
+    expect(runMigrations({ resourcesSidebarTab: "links" }, 38)).toEqual({ resourcesSidebarTab: "sources" })
+    expect(runMigrations({ resourcesSidebarTab: "skills" }, 38)).toEqual({ resourcesSidebarTab: "tools" })
+    expect(runMigrations({ resourcesSidebarTab: "pins" }, 38)).toEqual({ resourcesSidebarTab: "saved" })
+  })
+
+  test("selectedArtifactIds is cleared, and nothing starts being sent", () => {
+    const out = runMigrations(
+      {
+        conversations: [
+          { id: "a", selectedArtifactIds: ["art-1", "art-2"], selectedFileIds: ["f"] },
+          { id: "b", selectedFileIds: [] },
+        ],
+      },
+      40,
+    ) as { conversations: Record<string, unknown>[] }
+    expect(out.conversations).toEqual([
+      { id: "a", selectedFileIds: ["f"] },
+      { id: "b", selectedFileIds: [] },
+    ])
+    // The old ticks are not carried into Use in chat's links.
+    for (const c of out.conversations) {
+      expect("savedItemIds" in c).toBe(false)
+      expect("selectedSavedItemIds" in c).toBe(false)
+    }
+  })
+
+  test("a stray persisted pins key goes; no saved tab adds nothing", () => {
+    expect(runMigrations({ pinnedExplanations: [{ id: "p" }], theme: "dark" }, 40)).toEqual({ theme: "dark" })
+  })
+
+  test("already-v41 state is not touched", () => {
+    const state = { resourcesSidebarTab: "notes", conversations: [{ id: "a", selectedArtifactIds: ["x"] }] }
+    expect(runMigrations(structuredClone(state), 41)).toEqual(state)
   })
 })

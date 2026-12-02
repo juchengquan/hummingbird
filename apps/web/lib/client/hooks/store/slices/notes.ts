@@ -2,10 +2,11 @@ import "client-only"
 
 import { useShallow } from "zustand/react/shallow"
 
-import type { Note } from "@/shared/types"
+import type { Note, NoteKind } from "@/shared/types"
 import { uuid } from "@/shared/uuid"
 
 import { useStore } from "../../use-store"
+import { stripSavedLinks } from "../saved-links"
 import type { SliceCreator } from "../types"
 
 /** Frozen empty-array sentinel so the "no active selection" branches
@@ -13,11 +14,13 @@ import type { SliceCreator } from "../types"
 const EMPTY_NOTES: readonly Note[] = Object.freeze([])
 
 /**
- * Notes slice — free-form notes & message bookmarks. Scoped to a
+ * Notes slice — free-form notes, message bookmarks and explained notes
+ * (an Explain answer pinned as a note, `kind: "explained"`). Scoped to a
  * workspace (and optionally a conversation/message). Notes survive
  * conversation deletion: the conversation-delete cascade in the
  * conversations slice nulls their `conversationId` rather than dropping
- * them, so this slice owns no cross-entity cascade of its own.
+ * them. Deleting a note drops it from every chat that used it
+ * (`savedItemIds`).
  */
 export interface NotesSlice {
   notes: Note[]
@@ -26,17 +29,20 @@ export interface NotesSlice {
     conversationId: string | null
     messageId?: string | null
     body?: string
+    /** Absent = a plain note. */
+    kind?: NoteKind
   }) => Note
   updateNoteBody: (noteId: string, body: string) => void
   deleteNote: (noteId: string) => void
-  /** Returns the resulting bookmark note if created, or null if removed. */
+  /** Returns the resulting bookmark note if created, or null if removed.
+   *  An explained note anchored to the same message isn't a bookmark. */
   toggleMessageBookmark: (conversationId: string, messageId: string) => Note | null
 }
 
 export const createNotesSlice: SliceCreator<NotesSlice> = (set, get) => ({
   notes: [],
 
-  createNote: ({ conversationId, messageId = null, body = "" }) => {
+  createNote: ({ conversationId, messageId = null, body = "", kind }) => {
     const conv = conversationId
       ? get().conversations.find((c) => c.id === conversationId)
       : undefined
@@ -48,6 +54,7 @@ export const createNotesSlice: SliceCreator<NotesSlice> = (set, get) => ({
       conversationId,
       messageId,
       body,
+      ...(kind === "explained" ? { kind } : {}),
       createdAt: now,
       updatedAt: now,
     }
@@ -63,14 +70,16 @@ export const createNotesSlice: SliceCreator<NotesSlice> = (set, get) => ({
   deleteNote: (noteId) =>
     set((state) => ({
       notes: state.notes.filter((n) => n.id !== noteId),
+      ...stripSavedLinks(state.conversations, noteId),
     })),
   toggleMessageBookmark: (conversationId, messageId) => {
     const existing = get().notes.find(
-      (n) => n.conversationId === conversationId && n.messageId === messageId
+      (n) => isBookmark(n) && n.conversationId === conversationId && n.messageId === messageId
     )
     if (existing) {
       set((state) => ({
         notes: state.notes.filter((n) => n.id !== existing.id),
+        ...stripSavedLinks(state.conversations, existing.id),
       }))
       return null
     }
@@ -102,7 +111,7 @@ export const useConversationNotes = () =>
   )
 
 /** Notes visible in the active workspace. Replaces the per-conversation
- *  view in the right rail's Notes tab — notes now survive conversation
+ *  view in the right rail's Saved tab — notes now survive conversation
  *  deletion and accumulate at the workspace level. */
 export const useWorkspaceNotes = () =>
   useStore(
@@ -123,7 +132,13 @@ export const useMessageBookmark = (messageId: string) =>
     (state) =>
       state.notes.find(
         (n) =>
+          isBookmark(n) &&
           n.conversationId === state.activeConversationId &&
           n.messageId === messageId,
       ) ?? null,
   )
+
+/** A bookmark: a plain note anchored to a message. */
+function isBookmark(n: Note): boolean {
+  return n.messageId !== null && (n.kind ?? "note") === "note"
+}

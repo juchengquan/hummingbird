@@ -223,7 +223,7 @@ test("a saved Skills tab (the old tool switches) opens on Tools after the upgrad
 
 test("phone: the drawer shows Tools and Skills and fits the screen", async ({ page }, info) => {
   await open(page)
-  // A project workspace: the drawer's widest strip (Tasks + six tabs).
+  // A project workspace: the drawer's widest strip (Tasks + four tabs).
   await page.waitForTimeout(300) // the store's debounced write
   await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem("hummingbird-storage")!)
@@ -244,7 +244,7 @@ test("phone: the drawer shows Tools and Skills and fits the screen", async ({ pa
     })
     .toBeLessThanOrEqual(PHONE.width + 1)
 
-  for (const name of ["Tasks", "Sources", "Notes", "Artifacts", "Pins", "Tools", "Skills"]) {
+  for (const name of ["Tasks", "Sources", "Saved", "Tools", "Skills"]) {
     const box = (await drawer.getByRole("button", { name, exact: true }).boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width + 1)

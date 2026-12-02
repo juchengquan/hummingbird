@@ -385,6 +385,8 @@ export type ConversationSelectionFields = Pick<
   | "selectedMcpResourceIds"
   | "selectedUrlBookmarkIds"
   | "fileRetrievalModes"
+  | "savedItemIds"
+  | "selectedSavedItemIds"
 >
 
 export function cloneAttachmentSelections(
@@ -404,6 +406,11 @@ export function cloneAttachmentSelections(
     // the source's map.
     fileRetrievalModes: source.fileRetrievalModes
       ? { ...source.fileRetrievalModes }
+      : undefined,
+    // Saved items in use (Use in chat) go with the branch too.
+    savedItemIds: source.savedItemIds ? [...source.savedItemIds] : undefined,
+    selectedSavedItemIds: source.selectedSavedItemIds
+      ? [...source.selectedSavedItemIds]
       : undefined,
   }
 }
