@@ -94,6 +94,7 @@ from ..runs.model import ContractStatus, RunCursor, RunMode, RunOwner, RunRecord
 from ..runs.native_harness import validate_run_options
 from ..runs.repository import (
     AnswerInvalid,
+    CreateResult,
     InvalidPageToken,
     PreviousRunAlreadyAnswered,
     PreviousRunAlreadyResumed,
@@ -513,36 +514,33 @@ async def start_run(
             reservation = reserve_harness(services.harnesses.for_agent(agent))
             if reservation is None:
                 _raise(503, "harness_busy", CappedHarness.BUSY_MESSAGE)
+        created_result: CreateResult | None = None
         try:
-            try:
-                result = await repo.create(owner, spec)
-            except RunIdConflict:
-                _run_id_conflict()
-            except ThreadNotFound:
-                _raise(404, "not_found", "Thread not found.")
-            except PreviousRunNotFound:
-                _raise(409, "invalid_state", "The previous run is not one of yours on this thread.")
-            except PreviousRunAlreadyResumed:
-                _raise(409, "run_already_resumed", _RUN_ALREADY_RESUMED)
-            except PreviousRunAlreadyAnswered:
-                _raise(409, "run_already_answered", _RUN_ALREADY_ANSWERED)
-            except PreviousRunAnswerApplied:
-                _raise(409, "run_answer_applied", _RUN_ANSWER_APPLIED)
-            except PreviousRunNotWaiting:
-                _raise(409, "invalid_state", _RUN_NOT_WAITING)
-            except RunWriteError as exc:
-                # A refused enqueue: the create rolled back with it.
-                _raise(exc.status, exc.code, exc.message)
-            except MemoryStoreFull:
-                _raise(
-                    503, "unavailable", "Too many runs in progress on this server. Retry shortly."
-                )
-            except ValueError as exc:
-                _raise(400, "invalid_request", str(exc))
-        except BaseException:
-            if reservation is not None:
-                reservation.release()
-            raise
+            result = created_result = await repo.create(owner, spec)
+        except RunIdConflict:
+            _run_id_conflict()
+        except ThreadNotFound:
+            _raise(404, "not_found", "Thread not found.")
+        except PreviousRunNotFound:
+            _raise(409, "invalid_state", "The previous run is not one of yours on this thread.")
+        except PreviousRunAlreadyResumed:
+            _raise(409, "run_already_resumed", _RUN_ALREADY_RESUMED)
+        except PreviousRunAlreadyAnswered:
+            _raise(409, "run_already_answered", _RUN_ALREADY_ANSWERED)
+        except PreviousRunAnswerApplied:
+            _raise(409, "run_answer_applied", _RUN_ANSWER_APPLIED)
+        except PreviousRunNotWaiting:
+            _raise(409, "invalid_state", _RUN_NOT_WAITING)
+        except RunWriteError as exc:
+            # A refused enqueue: the create rolled back with it.
+            _raise(exc.status, exc.code, exc.message)
+        except MemoryStoreFull:
+            _raise(503, "unavailable", "Too many runs in progress on this server. Retry shortly.")
+        except ValueError as exc:
+            _raise(400, "invalid_request", str(exc))
+        finally:
+            if created_result is None and reservation is not None:
+                reservation.release()  # refused: the run was not created
         run, created = result.run, result.created
 
     headers = {"Location": _location(run.id)}
