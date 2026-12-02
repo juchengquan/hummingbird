@@ -159,10 +159,11 @@ harness that runs a run; a run names one in `forwardedProps.agent`
 (absent = `standard`, the native harness) and the browser never learns
 what runs behind an id (Q8). A model lists `standard` plus the agents
 the deploy serves (agent-py's `RUNS_AGENTS`, enabled **and**
-implemented) that its catalog entry's `agents` lets it run on — `deep` /
-`claude-sdk` are reserved ids with no harness yet, so today every model
-lists `["standard"]` outside the stub suites (where the test agent
-`stub-alt` is offered on every model). `POST /v1/runs` refuses, `400`
+implemented) that its catalog entry's `agents` lets it run on — `deep`
+(LangChain deepagents, wave 4) where `RUNS_AGENTS` enables it;
+`claude-sdk` is a reserved id with no harness yet. By default every model
+lists `["standard"]` (the stub suites also offer the test agent
+`stub-alt` on every model). `POST /v1/runs` refuses, `400`
 before anything is created: an unknown id `unknown_agent`; any agent but
 `standard` on a background run `agent_interactive_only` (H3); a known
 agent the model doesn't list here `agent_unavailable`. The chat's

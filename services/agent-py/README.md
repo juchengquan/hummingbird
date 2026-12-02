@@ -322,6 +322,25 @@ non-standard one on a background run (`400 unknown_agent` /
 `agent_unavailable` / `agent_interactive_only`) before any row exists,
 and an interactive run records it in `runs.metadata.agent` /
 `.handler`.
+
+#### The `deep` agent (harness trials wave 4)
+
+`runs/deep_harness.py` runs an interactive run on LangChain
+**deepagents** (`create_deep_agent`, pinned exactly in the `deep` extra,
+imported only when `RUNS_AGENTS` lists `deep`). The model is a
+`ChatAnthropic` on the route's own SDK client, so every configured
+provider serves it; the system prompt, the tools (skills, cloud and local
+MCP, memory, `askUser` / `renderUI`, the client's tools), the taint rules
+and the result hooks are the native harness's, and so are the events
+(`tool_output`, image / file parts, steps). Planning and sub-agents are
+off this wave; deepagents' filesystem is cut to `read_file` on its
+in-state backend (never disk). A gated call pauses through LangGraph
+`interrupt()`; the run's LangGraph thread is stored in `runs.checkpoint`
+(capped by `RUNS_CHECKPOINT_MAX_BYTES`) and a resume continues from it —
+without it (an anonymous run's expired state) the resume fails
+`invalid_state`. Interactive runs only (`400 agent_interactive_only`).
+The module docstring has the details; `tests/test_deep_harness.py` drives
+it over a scripted Anthropic wire.
 An interrupted run stores its harness checkpoint with its outcome
 (`runs.checkpoint` / memory); the run that resumes it reads it as its
 own owner and continues the turn with the full tool results. Unknown
@@ -579,7 +598,8 @@ ignored), a forced `tool_choice` refused in thinking mode (so no
 | `VISION_MODEL` | No | The catalog model `/v1/extract`'s PDF vision pass uses when it is flagged `supportsVision` and served here; else the first such model; none → no vision pass. |
 | `REQUIRE_AUTH_FOR_AI` | No | Default off. `true` / `1` (with `SUPABASE_JWT_SECRET` or a JWKS URL set) refuses anonymous runs with `401 auth_required`, and anonymous calls to the signed-out endpoints ([Signed-out calls](#signed-out-calls-wave-12-q123q134); `/v1/extract` is served without its vision pass). Strict values (`true` / `false` / `1` / `0`); anything else fails anonymous starts with 500 — never silently open. |
 | `RUNS_STUB_HARNESS` | No | Default `false` (runs use the native harness and `ANTHROPIC_API_KEY`; without a key every run fails `unavailable`). `true` runs every run on the model-free stub (`runs/stub_harness.py`, steered by `forwardedProps.conformance`) — for the contract conformance suite only. |
-| `RUNS_AGENTS` | No | Default `standard`. Comma-separated agent ids this deploy offers (harness trials, H13); a run picks one with `forwardedProps.agent` (absent = `standard`, which is always offered). An agent is served only when it is listed here **and** implemented (`runs/agents.py`): `deep` / `claude-sdk` are reserved ids with no harness yet, so never served; `stub-alt` is a test agent (a second stub, `Stub-alt reply to: …`) that exists only under `RUNS_STUB_HARNESS=true`. Which models offer an agent is each catalog model's `agents` (`config/models.json`; `stub-alt` is offered for every model). `GET /v1/models` lists each model's agents; a run naming one outside its model's list is `400 agent_unavailable`, an unknown id `400 unknown_agent`, and any agent but `standard` on a background run `400 agent_interactive_only`. An id outside `standard` / `deep` / `claude-sdk` / `stub-alt` stops the service at boot. |
+| `RUNS_AGENTS` | No | Default `standard`. Comma-separated agent ids this deploy offers (harness trials, H13); a run picks one with `forwardedProps.agent` (absent = `standard`, which is always offered). An agent is served only when it is listed here **and** implemented (`runs/agents.py`): `deep` is LangChain deepagents ([The `deep` agent](#the-deep-agent-harness-trials-wave-4)), served when the `deep` extra is installed (the default image has it; without it the service boots without `deep` and logs `runs.agent_not_installed`); `claude-sdk` is a reserved id with no harness yet, so never served; `stub-alt` is a test agent (a second stub, `Stub-alt reply to: …`) that exists only under `RUNS_STUB_HARNESS=true`, where `deep` runs its real graph over a model-free transport (`Deep stub reply to: …`). Which models offer an agent is each catalog model's `agents` (`config/models.json`; `stub-alt` is offered for every model). `GET /v1/models` lists each model's agents; a run naming one outside its model's list is `400 agent_unavailable`, an unknown id `400 unknown_agent`, and any agent but `standard` on a background run `400 agent_interactive_only`. An id outside `standard` / `deep` / `claude-sdk` / `stub-alt` stops the service at boot. |
+| `RUNS_CHECKPOINT_MAX_BYTES` | No | Default `10485760` (10 MiB; at least `1024`). The most a trial agent may store as a paused turn's state (`runs.checkpoint`, as JSON; harness trials H19). Past it the run fails `checkpoint_too_large` instead of pausing. Today: the `deep` agent's LangGraph thread (the whole turn, attachments included). |
 | `RUNS_LEASE_SECONDS` / `RUNS_HEARTBEAT_SECONDS` | No | Defaults `60` / `5`. An executing interactive run's lease and how often it is extended (also the latency of a cancel served by another replica). |
 | `RUNS_REAPER_INTERVAL_SECONDS` | No | Default `15`. Runs maintenance loop: reap lapsed interactive runs, drop expired in-memory runs and their logs (the Postgres retention sweep runs every 10 min regardless). |
 | `RUNS_MEMORY_TTL_SECONDS` / `RUNS_MEMORY_MAX_RUNS` | No | Defaults `900` / `2000`. How long an in-memory run is kept after it ends; how many runs memory holds at once (past it, starts answer 503). |

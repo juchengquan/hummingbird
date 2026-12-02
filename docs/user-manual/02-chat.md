@@ -41,9 +41,10 @@ the title to rename) and the controls for the next message:
   whose model isn't available is switched to the default, with a note.
 - **Agent** - which agent runs the chat's turns. It appears only when the
   selected model offers more than one agent on this deploy: **Standard**
-  (the usual assistant, always there), and - once the deploy enables them
-  - **Deep agent** and **Claude SDK**; an agent the app has no name for
-  shows its id. The choice is saved per chat (a new chat starts on
+  (the usual assistant, always there), and - where the deploy enables it
+  - **Deep agent** (LangChain deepagents: the same tools, approvals and
+  questions as Standard, on a different agent loop; a trial). **Claude
+  SDK** is coming; an agent the app has no name for shows its id. The choice is saved per chat (a new chat starts on
   Standard; a branch keeps its source's agent). If you switch to a model
   that doesn't offer the chat's agent, or the deploy stops offering it,
   the chat runs on Standard meanwhile and says so; it keeps its choice,

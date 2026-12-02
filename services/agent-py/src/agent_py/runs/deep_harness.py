@@ -70,7 +70,7 @@ declined one tells the model so, an answer becomes the result
 a resume — the thread is the state. Without a usable checkpoint (none
 stored, an anonymous run's expired, another harness's) the resume fails
 `invalid_state`: unlike the native harness this one does not rebuild a
-turn from the browser's history. State over `RUNS_CHECKPOINT_MAX_BYTES`
+turn from the browser's history (H29). State over `RUNS_CHECKPOINT_MAX_BYTES`
 (H19) fails the run `checkpoint_too_large` instead of pausing.
 
 **Cancel.** The task driving `astream` is cancelled the moment the
