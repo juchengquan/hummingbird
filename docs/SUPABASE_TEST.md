@@ -109,8 +109,8 @@ node /tmp/drive.mjs
 - Console prints `badge: 'Truncated · +924 KB indexed'`
 - The right-rail file row shows the scissors icon + amber-coloured
   `Truncated · +924 KB indexed` text underneath `large.txt · 1.1 MB`
-- The Skills tab (sparkles icon, right activity bar) lists four
-  skills, with **File search** at the bottom and the description
+- The Tools tab (wrench icon, right activity bar) lists the built-in
+  tools, with **File search** among them and the description
   starting with "Let the model pull additional sections from your
   attached files…"
 
@@ -194,7 +194,7 @@ bun dev
    — the local email inbox the Supabase stack ships)
 3. Upload `/tmp/large.txt` from the prerequisites step
 4. Wait for the badge to read `Truncated · +924 KB indexed`
-5. Open the Skills tab (sparkles icon) → toggle **File search** on
+5. Open the Tools tab (wrench icon) → toggle **File search** on
 6. Open a new chat and ask:
    > In the attached large.txt, find the paragraph mentioning
    > "PINEAPPLE_SUBMARINE_42" and quote it.

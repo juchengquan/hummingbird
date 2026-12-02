@@ -560,7 +560,7 @@ After restart, with localStorage cleared so you're "anonymous":
    select id, title, skill_prefs from public.conversations where user_id = auth.uid();
    ```
    Both should show your rows. `skill_prefs` should be `{}` until you
-   toggle something in the Skills panel.
+   toggle something in the Tools tab.
 
 ### Verify file uploads
 

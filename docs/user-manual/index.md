@@ -10,6 +10,7 @@
 - [Files And Attachments](04-files-and-attachments.md)
 - [Conversations And Workspaces](05-conversations-and-workspaces.md)
 - [Slash Commands](06-slash-commands.md)
+- [Skills And Tools](07-skills-and-tools.md)
 - [Agent Tasks](08-agent-tasks.md)
 - [Canvas](09-canvas.md)
 
@@ -59,15 +60,16 @@
 | Reasoning Block | `apps/web/components/panels/reasoning-block.tsx` | _unmapped_ |
 | Save Artifact Dialog | `apps/web/components/panels/save-artifact-dialog.tsx` | _unmapped_ |
 | Schedule Section | `apps/web/components/panels/schedule-section.tsx` | [15-schedules.md](15-schedules.md) |
-| Skills Dialog | `apps/web/components/panels/skills-dialog.tsx` | _unmapped_ |
-| Skills Tab | `apps/web/components/panels/skills-tab.tsx` | _unmapped_ |
+| Skills Dialog | `apps/web/components/panels/skills-dialog.tsx` | [07-skills-and-tools.md](07-skills-and-tools.md) |
+| Skills Tab | `apps/web/components/panels/skills-tab.tsx` | [07-skills-and-tools.md](07-skills-and-tools.md) |
 | Slash Autocomplete | `apps/web/components/panels/slash-autocomplete.tsx` | _unmapped_ |
 | Slash Help Dialog | `apps/web/components/panels/slash-help-dialog.tsx` | _unmapped_ |
 | Resource Panel | `apps/web/components/panels/sources.tsx` | [04-files-and-attachments.md](04-files-and-attachments.md) |
 | Sources Strip | `apps/web/components/panels/sources-strip.tsx` | _unmapped_ |
 | Sources Tab | `apps/web/components/panels/sources-tab.tsx` | [04-files-and-attachments.md](04-files-and-attachments.md) |
 | Tab Empty State | `apps/web/components/panels/tab-empty-state.tsx` | _unmapped_ |
-| Workspace Detail Sheet | `apps/web/components/panels/workspace-detail-sheet.tsx` | _unmapped_ |
+| Tools Tab | `apps/web/components/panels/tools-tab.tsx` | [07-skills-and-tools.md](07-skills-and-tools.md) |
+| Workspace Settings Host | `apps/web/components/panels/workspace-detail-sheet.tsx` | _unmapped_ |
 | Workspace Mcp Section | `apps/web/components/panels/workspace-mcp-section.tsx` | [24-mcp-server-config.md](24-mcp-server-config.md) |
 | Workspace Row | `apps/web/components/panels/workspace-row.tsx` | _unmapped_ |
 | Workspaces Panel | `apps/web/components/panels/workspaces.tsx` | [01-getting-started.md](01-getting-started.md) |
@@ -94,7 +96,7 @@
 | `/new` | Start a fresh chat in this workspace | [06-slash-commands.md](06-slash-commands.md) |
 | `/personas` | Create, edit, and pin custom AI personas (`PLAN-custom-agents.md`) | [06-slash-commands.md](06-slash-commands.md) |
 | `/rename` | Set this chat's title | [06-slash-commands.md](06-slash-commands.md) |
-| `/skills` | Author, import, and toggle portable SKILL.md skills (`PLAN-portable-skills.md`) | _unmapped_ |
+| `/skills` | Author, import, and toggle portable SKILL.md skills (`PLAN-portable-skills.md`) | [07-skills-and-tools.md](07-skills-and-tools.md) |
 
 ### Environment variables
 
@@ -213,15 +215,12 @@
 - `panel:prompt-variable-fill` (`apps/web/components/panels/prompt-variable-fill.tsx`) - Prompt Variable Fill
 - `panel:reasoning-block` (`apps/web/components/panels/reasoning-block.tsx`) - Reasoning Block
 - `panel:save-artifact-dialog` (`apps/web/components/panels/save-artifact-dialog.tsx`) - Save Artifact Dialog
-- `panel:skills-dialog` (`apps/web/components/panels/skills-dialog.tsx`) - Skills Dialog
-- `panel:skills-tab` (`apps/web/components/panels/skills-tab.tsx`) - Skills Tab
 - `panel:slash-autocomplete` (`apps/web/components/panels/slash-autocomplete.tsx`) - Slash Autocomplete
 - `panel:slash-help-dialog` (`apps/web/components/panels/slash-help-dialog.tsx`) - Slash Help Dialog
 - `panel:sources-strip` (`apps/web/components/panels/sources-strip.tsx`) - Sources Strip
 - `panel:tab-empty-state` (`apps/web/components/panels/tab-empty-state.tsx`) - Tab Empty State
-- `panel:workspace-detail-sheet` (`apps/web/components/panels/workspace-detail-sheet.tsx`) - Workspace Detail Sheet
+- `panel:workspace-detail-sheet` (`apps/web/components/panels/workspace-detail-sheet.tsx`) - Workspace Settings Host
 - `panel:workspace-row` (`apps/web/components/panels/workspace-row.tsx`) - Workspace Row
 - `sidebar:resources-mobile-drawer` (`apps/web/components/sidebars/resources-mobile-drawer.tsx`) - Resources Mobile Drawer
 - `sidebar:tasks` (`apps/web/components/sidebars/tasks.tsx`) - Tasks Sidebar
 - `skill:codeInterpreter` (`apps/web/lib/shared/skills/registry.ts`) - Code interpreter
-- `slash:skills` (`apps/web/lib/shared/commands/registry.ts`) - `/skills` Manage skills
