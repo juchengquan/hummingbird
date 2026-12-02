@@ -34,7 +34,7 @@ COPY services/agent-py/pyproject.toml services/agent-py/uv.lock* ./
 # `deep` agent's LangChain deepagents stack (harness trials H11: in the
 # default image, imported only when `RUNS_AGENTS` enables it).
 # `claude-sdk` (the `claude-sdk` agent: the Claude Agent SDK and the Claude
-# Code CLI it bundles, ~367 MB — the image goes from ~578 MB to ~1.15 GB) is
+# Code CLI it bundles, ~367 MB — the image goes from ~670 MB to ~1.24 GB) is
 # opt-in: `--build-arg AGENT_PY_EXTRAS="deep claude-sdk"`. Listing
 # `claude-sdk` in `RUNS_AGENTS` on an image without it stops the service at
 # boot. `--build-arg AGENT_PY_EXTRAS="deep sandbox"` adds the code

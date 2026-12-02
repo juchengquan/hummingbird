@@ -595,7 +595,7 @@ and the same events as the native harness.
 
 - **Install (H11).** The `claude-sdk` extra is **opt-in in the image**:
   the default build (`AGENT_PY_EXTRAS="deep"`) leaves it out, because
-  its bundled CLI roughly doubles the image (~578 MB → ~1.15 GB). Build
+  its bundled CLI (~367 MB) nearly doubles the image (~670 MB → ~1.24 GB). Build
   with it:
   `docker build -f services/agent-py/Dockerfile --build-arg AGENT_PY_EXTRAS="deep claude-sdk" .`
   (space- or comma-separated; compose: `build: { args: { AGENT_PY_EXTRAS: "deep claude-sdk" } }`).
