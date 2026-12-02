@@ -501,7 +501,8 @@ async def answer_call(
     against `waiter` (None: not raced); a declined or cancelled one tells
     the model the user declined; `choice` / `input` / `ui-part` /
     client-tool answers become the result text. Shared with the `deep`
-    agent (`deep_harness.py`)."""
+    agent (`deep_harness.py`) and the `claude-sdk` agent
+    (`claude_sdk_harness.py`)."""
     resolved = answer is not None and answer.status == "resolved"
     payload = answer.payload if answer is not None else None
     p: Mapping[str, object] = payload if resolved and isinstance(payload, Mapping) else {}

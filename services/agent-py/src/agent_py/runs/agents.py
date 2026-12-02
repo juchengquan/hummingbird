@@ -5,14 +5,17 @@ A run names its **agent** in `forwardedProps.agent` (absent =
 never learns what runs behind an id (Q8). Three sets decide what a run
 may name:
 
-* **known** — the catalog ids (`standard`, `deep`, and `claude-sdk`,
-  reserved for a later wave), plus the test agent `stub-alt` under
-  `RUNS_STUB_HARNESS=true`. Anything else is `400 unknown_agent`.
+* **known** — the catalog ids (`standard`, `deep`, `claude-sdk`), plus
+  the test agent `stub-alt` under `RUNS_STUB_HARNESS=true`. Anything
+  else is `400 unknown_agent`.
 * **served** — enabled by `RUNS_AGENTS` AND implemented (a factory is
   registered and what it imports is installed). `standard` always is.
   `deep` (LangChain deepagents, `deep_harness.py`) needs the `deep` extra:
   without it a deploy still boots, with `deep` unserved and a warning.
-  `claude-sdk` has no factory yet, so it is never served.
+  `claude-sdk` (the Claude Agent SDK, `claude_sdk_harness.py`, wave 6)
+  needs the `claude-sdk` extra, which the default image leaves out
+  (harness trials H11): listed without it, the service stops at boot
+  with how to build the image with it.
 * **offered for a model** — `standard`, the model's catalog `agents`
   (`config/models.json`) that are served, and a served test agent
   (offered for every model). Under `auto`, what both models of the
@@ -47,6 +50,7 @@ import structlog
 
 from ..agent_ids import (
     CATALOG_AGENTS,
+    CLAUDE_SDK_AGENT,
     DEEP_AGENT,
     STANDARD_AGENT,
     STUB_ALT_AGENT,
@@ -96,12 +100,22 @@ def _deep(settings: Settings, budgets: BudgetPolicy) -> HarnessAdapter:
     return build_deep_harness(settings, consume_budget=budgets)
 
 
+def _claude_sdk(settings: Settings, budgets: BudgetPolicy) -> HarnessAdapter:
+    """The Claude Agent SDK, capped at `CLAUDE_SDK_MAX_SESSIONS` (H16).
+    Imported only here, so the SDK (the `claude-sdk` extra) loads only
+    when `RUNS_AGENTS` lists the agent."""
+    from .claude_sdk_harness import build_claude_sdk_harness
+
+    return build_claude_sdk_harness(settings, consume_budget=budgets)
+
+
 _FACTORIES: Mapping[str, HarnessFactory] = {
     STANDARD_AGENT: _standard,
     DEEP_AGENT: _deep,
+    CLAUDE_SDK_AGENT: _claude_sdk,
     STUB_ALT_AGENT: _stub_alt,
 }
-"""Agent id → harness factory. `claude-sdk` gets its own in a later wave."""
+"""Agent id → harness factory."""
 
 _DEEP_MODULES = ("deepagents", "langchain", "langchain_anthropic", "langgraph")
 
@@ -116,7 +130,9 @@ def deep_installed() -> bool:
 
 
 _INSTALLED: Mapping[str, Callable[[], bool]] = {DEEP_AGENT: deep_installed}
-"""Agents whose harness needs an optional extra: id → whether it is there."""
+"""Agents whose harness needs an optional extra and is left unserved
+without it: id → whether it is there. (`claude-sdk` is not here: its
+factory refuses to boot without the SDK instead.)"""
 
 
 def known_agents(settings: Settings) -> frozenset[str]:
