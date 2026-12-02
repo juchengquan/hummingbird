@@ -91,9 +91,8 @@ const PAGE_MAP: PageMap = {
   "panel:prompt-dialog": "10-prompt-library.md",
 
   // 11-notes-and-bookmarks.md
-  "panel:notes-tab": "11-notes-and-bookmarks.md",
-  "panel:pins-tab": "11-notes-and-bookmarks.md",
-  "panel:artifacts-tab": "11-notes-and-bookmarks.md",
+  "panel:saved-tab": "11-notes-and-bookmarks.md",
+  "panel:artifact-preview-dialog": "11-notes-and-bookmarks.md",
 
   // 24-mcp-server-config.md
   "panel:workspace-mcp-section": "24-mcp-server-config.md",

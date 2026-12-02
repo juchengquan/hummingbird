@@ -37,5 +37,5 @@ history of a single chat.
 
 ## Related
 - [Prompt library](10-prompt-library.md)
-- [Notes & bookmarks](11-notes-and-bookmarks.md)
+- [Saved: notes, explanations & artifacts](11-notes-and-bookmarks.md)
 - [Settings & theme](12-settings-and-theme.md)

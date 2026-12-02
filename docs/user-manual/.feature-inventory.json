@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-02T13:04:07Z",
+  "generatedAt": "2026-12-02T13:27:54Z",
   "panels": [
     {
       "id": "add-web-page-dialog",
@@ -23,9 +23,9 @@
       "sourceFile": "apps/web/components/panels/artifact-history-panel.tsx"
     },
     {
-      "id": "artifacts-tab",
-      "title": "Artifacts Tab",
-      "sourceFile": "apps/web/components/panels/artifacts-tab.tsx"
+      "id": "artifact-preview-dialog",
+      "title": "Artifact Preview Dialog",
+      "sourceFile": "apps/web/components/panels/artifact-preview-dialog.tsx"
     },
     {
       "id": "canvas",
@@ -148,16 +148,6 @@
       "sourceFile": "apps/web/components/panels/message-verification.tsx"
     },
     {
-      "id": "notes-tab",
-      "title": "Notes Tab",
-      "sourceFile": "apps/web/components/panels/notes-tab.tsx"
-    },
-    {
-      "id": "pins-tab",
-      "title": "Pins Tab",
-      "sourceFile": "apps/web/components/panels/pins-tab.tsx"
-    },
-    {
       "id": "project-tasks-panel",
       "title": "Project Tasks Panel",
       "sourceFile": "apps/web/components/panels/project-tasks-panel.tsx"
@@ -181,6 +171,11 @@
       "id": "save-artifact-dialog",
       "title": "Save Artifact Dialog",
       "sourceFile": "apps/web/components/panels/save-artifact-dialog.tsx"
+    },
+    {
+      "id": "saved-tab",
+      "title": "Saved Tab",
+      "sourceFile": "apps/web/components/panels/saved-tab.tsx"
     },
     {
       "id": "schedule-section",

@@ -27,7 +27,7 @@
 | Agents Dialog | `apps/web/components/panels/agents-dialog.tsx` | _unmapped_ |
 | Artifact Diff View | `apps/web/components/panels/artifact-diff-view.tsx` | _unmapped_ |
 | Artifact History Panel | `apps/web/components/panels/artifact-history-panel.tsx` | _unmapped_ |
-| Artifacts Tab | `apps/web/components/panels/artifacts-tab.tsx` | [11-notes-and-bookmarks.md](11-notes-and-bookmarks.md) |
+| Artifact Preview Dialog | `apps/web/components/panels/artifact-preview-dialog.tsx` | [11-notes-and-bookmarks.md](11-notes-and-bookmarks.md) |
 | Canvas Panel | `apps/web/components/panels/canvas.tsx` | [09-canvas.md](09-canvas.md) |
 | Chat Panel | `apps/web/components/panels/chat.tsx` | [02-chat.md](02-chat.md) |
 | Chat Header | `apps/web/components/panels/chat-header.tsx` | [02-chat.md](02-chat.md) |
@@ -52,13 +52,12 @@
 | Mcp Resource Picker Dialog | `apps/web/components/panels/mcp-resource-picker-dialog.tsx` | [04-files-and-attachments.md](04-files-and-attachments.md) |
 | Message Attachments | `apps/web/components/panels/message-attachments.tsx` | _unmapped_ |
 | Message Verification | `apps/web/components/panels/message-verification.tsx` | _unmapped_ |
-| Notes Tab | `apps/web/components/panels/notes-tab.tsx` | [11-notes-and-bookmarks.md](11-notes-and-bookmarks.md) |
-| Pins Tab | `apps/web/components/panels/pins-tab.tsx` | [11-notes-and-bookmarks.md](11-notes-and-bookmarks.md) |
 | Project Tasks Panel | `apps/web/components/panels/project-tasks-panel.tsx` | _unmapped_ |
 | Prompt Dialog | `apps/web/components/panels/prompt-dialog.tsx` | [10-prompt-library.md](10-prompt-library.md) |
 | Prompt Variable Fill | `apps/web/components/panels/prompt-variable-fill.tsx` | _unmapped_ |
 | Reasoning Block | `apps/web/components/panels/reasoning-block.tsx` | _unmapped_ |
 | Save Artifact Dialog | `apps/web/components/panels/save-artifact-dialog.tsx` | _unmapped_ |
+| Saved Tab | `apps/web/components/panels/saved-tab.tsx` | [11-notes-and-bookmarks.md](11-notes-and-bookmarks.md) |
 | Schedule Section | `apps/web/components/panels/schedule-section.tsx` | [15-schedules.md](15-schedules.md) |
 | Skills Dialog | `apps/web/components/panels/skills-dialog.tsx` | [07-skills-and-tools.md](07-skills-and-tools.md) |
 | Skills Tab | `apps/web/components/panels/skills-tab.tsx` | [07-skills-and-tools.md](07-skills-and-tools.md) |

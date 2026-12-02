@@ -44,6 +44,11 @@ that belongs to one chat only carries a small **this chat** label.
   resource*.
 - Sources labelled **this chat** are always read in that chat; their
   **x** removes them from the chat.
+- Sources labelled **from Saved** are notes and artifacts you gave
+  this chat with **Use in chat** in the Saved tab. Each message sends
+  the item's latest version. Untick one to pause it; its **x** stops
+  using it in this chat and leaves the saved item alone. See
+  [Saved](11-notes-and-bookmarks.md).
 - Search all sources by name, title, URL or server from the search
   box.
 - Hover a file to preview it (PDF, image, Word, CSV, text). Each file
@@ -67,7 +72,7 @@ that belongs to one chat only carries a small **this chat** label.
   referenced it. This is permanent.
 
 ## Related
-- [Notes, pins & artifacts](11-notes-and-bookmarks.md)
+- [Saved: notes, explanations & artifacts](11-notes-and-bookmarks.md) - **Use in chat** adds a saved item to Sources
 - [MCP server config](24-mcp-server-config.md)
 - [Skills & tools](07-skills-and-tools.md)
 - [Chat](02-chat.md)
