@@ -666,29 +666,6 @@ export interface ToolCallResult {
   snippet: string
 }
 
-/**
- * Pinned explanation produced by the selection-driven Explain action.
- * Stored in session-only state (not persisted to localStorage or
- * Supabase) — pins survive view changes within a session but vanish
- * on reload, by design. Scoped to a conversation so switching
- * conversations swaps the visible pins.
- */
-export interface PinnedExplanation {
-  id: string
-  conversationId: string
-  /** The selected passage that was explained. Stored as-is for the
-   *  card header; truncate at render time. */
-  selection: string
-  /** The model's full streamed answer (markdown). */
-  content: string
-  /** Model id used to produce the explanation, e.g. "anthropic/claude-sonnet-4-6". */
-  model: string
-  /** Tool-call results captured during the explain stream (currently
-   *  webSearch only). Renders the Sources strip inside the pin card. */
-  results?: ToolCallResult[]
-  createdAt: number
-}
-
 export interface Conversation {
   id: string
   workspaceId: string
@@ -730,8 +707,15 @@ export interface Conversation {
   /** Workspace URL-bookmark IDs ticked on for this conversation.
    *  Empty / absent on conversations created before v18. */
   selectedUrlBookmarkIds?: string[]
-  /** Artifact IDs ticked on for this conversation. */
-  selectedArtifactIds?: string[]
+  /** Saved items (artifact or note ids) this chat uses — **Use in chat**
+   *  in the Saved tab (docs/PLAN-right-rail.md R7). Each shows in the
+   *  chat's Sources, labelled "from Saved"; a ticked one's latest text goes
+   *  with every turn (`runAttachmentsFor`). Column `saved_item_ids` (0053).
+   *  Absent / empty = none. See `@/shared/saved-items`. */
+  savedItemIds?: string[]
+  /** The ticked subset of `savedItemIds` (added ticked; unticking keeps
+   *  the row in Sources). Column `selected_saved_item_ids` (0053). */
+  selectedSavedItemIds?: string[]
   /**
    * Per-conversation skill overrides. Presence of a key = override
    * (true = on, false = off); absence = inherit from the workspace.
@@ -784,9 +768,17 @@ export interface Note {
    *  conversation is deleted (the anchor message no longer exists). */
   messageId: string | null
   body: string
+  /** `explained`: an answer from the Explain popover, pinned as a note
+   *  (docs/PLAN-right-rail.md R8) — its body the quoted passage, the
+   *  answer and its web sources (`explainedNoteBody`), anchored to the
+   *  message it explains (`messageId`). Absent = `note` (column
+   *  `notes.kind`, 0053). */
+  kind?: NoteKind
   createdAt: Date
   updatedAt: Date
 }
+
+export type NoteKind = "note" | "explained"
 
 export type ArtifactKind = 'code' | 'markdown' | 'json' | 'table' | 'image' | 'file' | 'other'
 

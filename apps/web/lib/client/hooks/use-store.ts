@@ -34,7 +34,6 @@ import {
 import {
   createArtifactsSlice,
   useConversationArtifacts,
-  useConversationSelectedArtifactIds,
   useWorkspaceArtifacts,
   type ArtifactsSlice,
 } from "./store/slices/artifacts"
@@ -59,7 +58,6 @@ import {
 } from "./store/slices/url-bookmarks"
 import {
   createUiSlice,
-  useConversationPinnedExplanations,
   type PendingSelectionAction,
   type UiSlice,
 } from "./store/slices/ui"
@@ -386,9 +384,8 @@ export {
   useActiveDocumentContent,
 }
 
-export { useConversationArtifacts, useWorkspaceArtifacts, useConversationSelectedArtifactIds }
+export { useConversationArtifacts, useWorkspaceArtifacts }
 
-export { useConversationPinnedExplanations }
 export type { PendingSelectionAction }
 
 export { useWorkspaceProjectTasks }

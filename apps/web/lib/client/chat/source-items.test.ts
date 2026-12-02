@@ -99,3 +99,33 @@ describe("sourceItems", () => {
     expect(sourceItemCount(sourceItems({ ...base, query: "" }))).toBe(6)
   })
 })
+
+describe("sourceItems — saved items in use (wave 2)", () => {
+  const n = {
+    item: {
+      type: "note" as const,
+      id: "n1",
+      row: {
+        id: "n1",
+        workspaceId: "w",
+        conversationId: null,
+        messageId: null,
+        body: "Roadmap notes",
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+      },
+    },
+    ticked: false,
+  }
+
+  test("each is a 'from Saved' row on its own lane, ticked or not, and counts", () => {
+    const items = sourceItems(input({ saved: [n] }))
+    expect(items.saved).toEqual([{ kind: "saved", lane: "saved", ticked: false, row: n.item }])
+    expect(sourceItemCount(items)).toBe(1)
+  })
+
+  test("a search matches its title or text", () => {
+    expect(sourceItems(input({ saved: [n], query: "roadmap" })).saved).toHaveLength(1)
+    expect(sourceItems(input({ saved: [n], query: "budget" })).saved).toHaveLength(0)
+  })
+})

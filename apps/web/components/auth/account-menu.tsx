@@ -544,7 +544,7 @@ function BrowserSettings({
 const ACC_TIPS: { title: string; detail: string }[] = [
   { title: "Attach files", detail: "Click + to upload to the workspace and attach to this chat." },
   { title: "Save outputs", detail: "Hover an assistant message → archive icon saves code or markdown." },
-  { title: "Bookmark a reply", detail: "Hover → bookmark icon. Bookmarks live in the Notes tab." },
+  { title: "Bookmark a reply", detail: "Hover → bookmark icon. Bookmarks live in the Saved tab." },
   { title: "Per-workspace persona", detail: "Workspaces have a system prompt — set it on the workspaces tab." },
 ]
 

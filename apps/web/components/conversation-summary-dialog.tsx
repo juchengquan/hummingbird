@@ -18,6 +18,7 @@ import type { Conversation } from "@/shared/types"
 import { apiClient, isAuthRequiredResult } from "@/client/api-client"
 import { AUTH_REQUIRED_MESSAGE } from "@/shared/api-errors"
 import type { ConversationSummarizeResponse } from "@/shared/api-schemas"
+import { openSavedTab } from "@/client/saved/open-saved"
 
 type ConversationSummaryResult = ConversationSummarizeResponse
 
@@ -122,13 +123,18 @@ export function ConversationSummaryDialog({
 
   const handleSaveArtifact = () => {
     if (!conversation || !result) return
-    createArtifact({
+    const artifact = createArtifact({
       conversationId: conversation.id,
       kind: "markdown",
       title: `Summary — ${conversation.title}`,
       content: formatAsMarkdown(conversation, result),
     })
-    toast.success("Saved as artifact")
+    toast.success("Saved as artifact", {
+      action: {
+        label: "Open in Saved",
+        onClick: () => openSavedTab({ filter: "docs", focusId: artifact.id }),
+      },
+    })
     onClose()
   }
 

@@ -1,9 +1,7 @@
 "use client"
 
-import { useEffect, useState, useRef } from "react"
-import { format } from "date-fns"
+import { useState, useRef } from "react"
 import {
-  Archive,
   Code2,
   Download,
   Eye,
@@ -20,8 +18,8 @@ import {
   X,
   Image as ImageIcon,
   Table,
+  MessageSquarePlus,
 } from "lucide-react"
-import { toast } from "sonner"
 import { cn } from "@/shared/utils"
 import { apiClient } from "@/client/api-client"
 import { triggerDownload } from "@/client/download"
@@ -34,13 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  useStore,
-  useWorkspaceArtifacts,
-  useConversationSelectedArtifactIds,
-} from "@/client/hooks/use-store"
-import { copyText } from "@/client/export"
-import { TabEmptyState } from "@/components/panels/tab-empty-state"
+import { useStore } from "@/client/hooks/use-store"
 import { CodeHighlight, JsonHighlight } from "@/components/code-highlight"
 import { MarkdownPreview } from "@/components/markdown-preview"
 import { detectArtifactShell } from "@/client/live-artifact/detect"
@@ -48,13 +40,17 @@ import { openLiveArtifact } from "@/components/right-panel-slot"
 import type { Artifact } from "@/shared/types"
 import { CitationTableView } from "@/components/panels/citation-table"
 import { parseCitationTable } from "@/shared/artifacts/citation-table"
-import {
-  artifactMarkdownForEditor,
-  useArtifactAssetUrl,
-} from "@/client/artifacts/artifact-asset"
+import { useArtifactAssetUrl } from "@/client/artifacts/artifact-asset"
 import { ArtifactHistoryPanel } from "@/components/panels/artifact-history-panel"
 
-function artifactKindIcon(artifact: Artifact) {
+/**
+ * An artifact opened from the Saved tab (docs/PLAN-right-rail.md, wave 2;
+ * once the Artifacts tab's own dialog): its content by kind, rename,
+ * version history, and the actions — preview a live artifact, send to the
+ * editor, copy, pin, delete, and Use in chat for a text artifact.
+ */
+
+export function artifactKindIcon(artifact: Artifact) {
   if (artifact.kind === "code") return <Code2 size={12} />
   if (artifact.kind === "json") return <Braces size={12} />
   if (artifact.kind === "image") return <ImageIcon size={12} />
@@ -161,166 +157,12 @@ function ArtifactImage({ artifact }: { artifact: Artifact }) {
   )
 }
 
-export function ArtifactsTab() {
-  const artifacts = useWorkspaceArtifacts()
-  const selectedIds = useConversationSelectedArtifactIds()
-  const deleteArtifact = useStore((s) => s.deleteArtifact)
-  const togglePinArtifact = useStore((s) => s.togglePinArtifact)
-  const updateArtifactTitle = useStore((s) => s.updateArtifactTitle)
-  const updateArtifactContent = useStore((s) => s.updateArtifactContent)
-  const appendToActiveDocumentOrCreate = useStore(
-    (s) => s.appendToActiveDocumentOrCreate
-  )
-  const requestEditorReload = useStore((s) => s.requestEditorReload)
-  const setActiveView = useStore((s) => s.setActiveView)
-  const toggleSelection = useStore((s) => s.toggleConversationArtifactSelection)
-
-  const [openId, setOpenId] = useState<string | null>(null)
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => {
-    setMounted(true)
-  }, [])
-
-  const open = openId ? artifacts.find((a) => a.id === openId) ?? null : null
-
-  const handleSendToEditor = async (a: Artifact) => {
-    // Image artifacts embed their resolved URL — never an `hb-blob:`
-    // reference (store v34).
-    const markdown = await artifactMarkdownForEditor(a)
-    if (markdown === null) {
-      toast.error("This image isn't available on this device")
-      return
-    }
-    appendToActiveDocumentOrCreate(markdown)
-    requestEditorReload()
-    setActiveView("editor")
-    setOpenId(null)
-    toast.success("Sent to editor")
-  }
-
-  const handleCopy = async (a: Artifact) => {
-    try {
-      await copyText(a.content)
-      toast.success("Copied")
-    } catch {
-      toast.error("Failed to copy")
-    }
-  }
-
-  const handleDelete = (a: Artifact) => {
-    deleteArtifact(a.id)
-    if (openId === a.id) setOpenId(null)
-  }
-
-
-  return (
-    <>
-      <div className="shrink-0 h-11 px-3 border-b border-[var(--border)] flex items-center">
-        <p className="text-[11px] text-[var(--muted-foreground)]">
-          {artifacts.length === 0
-            ? "No artifacts yet"
-            : `${artifacts.length} ${artifacts.length === 1 ? "artifact" : "artifacts"}`}
-        </p>
-      </div>
-
-      <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2 space-y-1">
-        {artifacts.length === 0 ? (
-          <TabEmptyState icon={Archive}>
-            Click the <strong>archive</strong> icon on an assistant message
-            to save code blocks or the full reply as an artifact.
-          </TabEmptyState>
-        ) : (
-          artifacts.map((a) => {
-            const attached = selectedIds.includes(a.id)
-            return (
-            <div
-              key={a.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => toggleSelection(a.id)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault()
-                  toggleSelection(a.id)
-                }
-              }}
-              aria-pressed={attached}
-              className={cn(
-                "w-full text-left px-2 py-1.5 rounded-md transition-colors flex items-start gap-2 cursor-pointer",
-                "hover:bg-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-                attached && "bg-[var(--primary)]/10 ring-1 ring-[var(--primary)]/40",
-                a.pinned && !attached && "bg-[var(--primary)]/5"
-              )}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  "mt-0.5 shrink-0 size-4 rounded-[4px] border inline-flex items-center justify-center transition-colors",
-                  attached
-                    ? "bg-[var(--primary)] border-[var(--primary)] text-[var(--primary-foreground)]"
-                    : "border-[var(--border)] bg-transparent"
-                )}
-              >
-                {attached && <Check size={12} strokeWidth={3} />}
-              </span>
-              <span className="mt-0.5 shrink-0 text-[var(--muted-foreground)]">
-                {artifactKindIcon(a)}
-              </span>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  {a.pinned && (
-                    <Pin size={10} className="text-amber-500 shrink-0" />
-                  )}
-                  <span className="text-xs font-medium truncate">{a.title}</span>
-                </div>
-                <div className="text-[10px] text-[var(--muted-foreground)] flex items-center gap-1.5">
-                  {a.kind === "code" && a.language && (
-                    <span className="px-1 py-px rounded bg-[var(--secondary)] font-mono">
-                      {a.language}
-                    </span>
-                  )}
-                  {a.kind === "image" && (
-                    <span className="px-1 py-px rounded bg-[var(--secondary)]">
-                      image
-                    </span>
-                  )}
-                  {mounted && <span>{format(new Date(a.createdAt), "MMM d, h:mm a")}</span>}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setOpenId(a.id)
-                }}
-                aria-label={`Preview ${a.title}`}
-                title="Preview"
-                className="p-0.5 rounded text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)] transition-colors mt-0.5"
-              >
-                <Eye size={12} />
-              </button>
-            </div>
-          )})
-        )}
-      </div>
-
-      <ArtifactPreviewDialog
-        artifact={open}
-        onClose={() => setOpenId(null)}
-        onCopy={handleCopy}
-        onSendToEditor={handleSendToEditor}
-        onTogglePin={(a) => togglePinArtifact(a.id)}
-        onRename={(a, t) => updateArtifactTitle(a.id, t)}
-        onDelete={handleDelete}
-        onChangeContent={(a, content) => updateArtifactContent(a.id, content)}
-      />
-    </>
-  )
-}
-
 interface ArtifactPreviewDialogProps {
   artifact: Artifact | null
   onClose: () => void
+  /** Use in chat (text artifacts, a chat open): present → the button
+   *  shows; `inChat` says whether this chat already uses it. */
+  useInChat?: { inChat: boolean; onToggle: () => void }
   onCopy: (a: Artifact) => void
   onSendToEditor: (a: Artifact) => void
   onTogglePin: (a: Artifact) => void
@@ -329,9 +171,10 @@ interface ArtifactPreviewDialogProps {
   onChangeContent: (a: Artifact, content: string) => void
 }
 
-function ArtifactPreviewDialog({
+export function ArtifactPreviewDialog({
   artifact,
   onClose,
+  useInChat,
   onCopy,
   onSendToEditor,
   onTogglePin,
@@ -509,6 +352,23 @@ function ArtifactPreviewDialog({
                   Preview
                 </Button>
               )}
+            {useInChat && (
+              <Button
+                size="sm"
+                variant={useInChat.inChat ? "secondary" : "default"}
+                onClick={useInChat.onToggle}
+                aria-pressed={useInChat.inChat}
+                className="gap-1.5"
+                title={
+                  useInChat.inChat
+                    ? "In this chat's Sources. Click to stop using it here."
+                    : "Add to this chat's Sources: each turn sends its latest version."
+                }
+              >
+                {useInChat.inChat ? <Check size={12} /> : <MessageSquarePlus size={12} />}
+                {useInChat.inChat ? "In this chat" : "Use in chat"}
+              </Button>
+            )}
             <Button size="sm" variant="secondary" onClick={() => onSendToEditor(artifact)} className="gap-1.5">
               <Send size={12} />
               Send to editor

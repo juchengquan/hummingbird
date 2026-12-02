@@ -234,6 +234,8 @@ export function diffConversations(
           selected_file_ids: c.selectedFileIds,
           selected_mcp_resource_ids: c.selectedMcpResourceIds ?? [],
           selected_url_bookmark_ids: c.selectedUrlBookmarkIds ?? [],
+          saved_item_ids: c.savedItemIds ?? [],
+          selected_saved_item_ids: c.selectedSavedItemIds ?? [],
           file_retrieval_modes: c.fileRetrievalModes ?? {},
           system_prompt: c.systemPrompt,
           // document_content / document_updated_at were promoted to the
@@ -286,6 +288,8 @@ function conversationHeaderEquals(a: Conversation, b: Conversation): boolean {
       a.selectedUrlBookmarkIds ?? [],
       b.selectedUrlBookmarkIds ?? []
     ) &&
+    sameStringArray(a.savedItemIds ?? [], b.savedItemIds ?? []) &&
+    sameStringArray(a.selectedSavedItemIds ?? [], b.selectedSavedItemIds ?? []) &&
     sameSkillPrefs(a.skillPrefs, b.skillPrefs) &&
     sameFileRetrievalModes(a.fileRetrievalModes, b.fileRetrievalModes) &&
     a.systemPrompt === b.systemPrompt &&
@@ -970,6 +974,7 @@ export function diffNotes(prev: Note[], next: Note[]): SyncOp[] {
           conversation_id: n.conversationId,
           message_id: n.messageId,
           body: n.body,
+          kind: n.kind ?? "note",
           created_at: toISO(n.createdAt),
           updated_at: toISO(n.updatedAt),
         },
@@ -995,6 +1000,7 @@ function noteEquals(a: Note, b: Note): boolean {
     a.conversationId === b.conversationId &&
     a.messageId === b.messageId &&
     a.body === b.body &&
+    (a.kind ?? "note") === (b.kind ?? "note") &&
     sameInstant(a.createdAt, b.createdAt) &&
     sameInstant(a.updatedAt, b.updatedAt)
   )

@@ -9,7 +9,7 @@ import { isInlineDataUrl, messageBlobKey, messageBlobRef } from "@/shared/messag
  * step in `runMigrations`. Wired into the `version` field of the persist
  * config in `use-store.ts`.
  */
-export const STORE_VERSION = 40
+export const STORE_VERSION = 41
 
 /**
  * Sequential schema migrations from older persisted shapes to the
@@ -735,10 +735,39 @@ export function runMigrations(
     // A rail saved on the old Skills tab opens on Tools.
     if (state.resourcesSidebarTab === "skills") state.resourcesSidebarTab = "tools"
   }
+  if (fromVersion < 41) {
+    // The right rail's Notes, Artifacts and Pins tabs became one Saved tab
+    // (docs/PLAN-right-rail.md D4, wave 2). A saved tab id that's gone
+    // lands on Saved.
+    if (
+      "resourcesSidebarTab" in state &&
+      (RETIRED_SAVED_TABS as readonly unknown[]).includes(state.resourcesSidebarTab)
+    ) {
+      state.resourcesSidebarTab = "saved"
+    }
+    // The artifact tick (`selectedArtifactIds`) was never sent to the
+    // model (R1). It goes, values and all: Use in chat's links
+    // (`savedItemIds`) start empty, so nothing ticked under the old tick
+    // starts being sent.
+    const convs = state.conversations
+    if (Array.isArray(convs)) {
+      state.conversations = convs.map((c) => {
+        if (!c || typeof c !== "object" || !("selectedArtifactIds" in c)) return c
+        const next = { ...(c as Record<string, unknown>) }
+        delete next.selectedArtifactIds
+        return next
+      })
+    }
+    // Pins were never persisted (session-only); a stray key goes too.
+    delete state.pinnedExplanations
+  }
   return persistedState
 }
 
-/** The rail tab ids v38 folded into `sources`. */
+/** The rail tab ids v41 folded into `saved`. */
+const RETIRED_SAVED_TABS = ["notes", "artifacts", "pins"] as const
+
+/** The rail tab ids v39 folded into `sources`. */
 const RETIRED_SOURCES_TABS = ["files", "links", "mcp"] as const
 
 /** Every `ChatBackend` value a build has persisted (v20 → v35). */

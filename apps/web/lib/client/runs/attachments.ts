@@ -11,7 +11,12 @@ import "client-only"
  * | file | `file` by id — agent-py reads the synced `files` row (text, image) itself; no text, no bytes | `inlineFile` with its extracted text |
  * | MCP resource | `mcpResource` by reference — agent-py reads it | same |
  * | URL bookmark | `bookmark` with its cached text | same |
+ * | saved item in use (Use in chat) | `inlineFile` with its latest text | same |
  *
+ * A saved item (docs/PLAN-right-rail.md R7) is a live link: the caller
+ * passes the artifact / note as it is now (`savedItemsToSend`), so each
+ * turn carries its latest text — an artifact's current version, a note's
+ * body. Only text items are linked (`canUseInChat`).
  * An anonymous run has no `searchFiles` (it needs the `files` row), so a
  * RAG-mode file goes inline there — its text is all the model can get.
  * A signed-in run's image files go by id too: agent-py loads the row's
@@ -32,6 +37,13 @@ import "client-only"
  */
 
 import { TOTAL_ATTACHMENT_BUDGET } from "@/shared/attachments"
+import {
+  canUseInChat,
+  savedItemFileName,
+  savedItemMimeType,
+  savedItemText,
+  type SavedItem,
+} from "@/shared/saved-items"
 import type { McpResource, UploadedFile, UrlBookmark } from "@/shared/types"
 import { toISO } from "@/shared/utils"
 
@@ -54,6 +66,8 @@ export interface RunAttachmentSources {
   retrievalModes?: Readonly<Record<string, "rag">>
   mcpResources?: readonly McpResource[]
   bookmarks?: readonly UrlBookmark[]
+  /** Saved items this chat uses, ticked (`savedItemsToSend`). */
+  savedItems?: readonly SavedItem[]
   /** A signed-in run (`RunsTarget.authToken` set): files go by id. */
   cloud: boolean
   /** Text budget the clipping assumes (tests). */
@@ -129,6 +143,24 @@ export function runAttachmentsFor(src: RunAttachmentSources): RunAttachment[] {
       text: clipped.text,
       ...(b.contentTruncated ? { truncated: true } : {}),
       fetchedAt: toISO(b.fetchedAt),
+    })
+  }
+
+  for (const item of src.savedItems ?? []) {
+    if (!canUseInChat(item)) continue
+    const text = savedItemText(item)
+    const clipped = clip(text, used, budget, INLINE_TEXT_MAX)
+    used += clipped.text.length
+    out.push({
+      kind: "inlineFile",
+      name: savedItemFileName(item).slice(0, NAME_MAX),
+      mimeType: savedItemMimeType(item),
+      sizeBytes: new TextEncoder().encode(text).length,
+      extractedKind: (item.type === "note" ? "saved note" : `saved ${item.row.kind}`).slice(0, KIND_MAX),
+      text: clipped.text,
+      // Longer than an attachment may carry: cut here for good. (A cut to
+      // the budget is re-made, and marked, by the renderer.)
+      ...(text.length > INLINE_TEXT_MAX ? { truncated: true } : {}),
     })
   }
 

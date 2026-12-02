@@ -1,18 +1,16 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { PanelRightClose, PanelRightOpen, FolderOpen, StickyNote, Archive, Sparkles, FileText, Pin, MessagesSquare, KanbanSquare, Wrench } from "lucide-react"
+import { PanelRightClose, PanelRightOpen, FolderOpen, Star, Sparkles, FileText, MessagesSquare, KanbanSquare, Wrench } from "lucide-react"
 import { cn } from "@/shared/utils"
 import {
   useStore,
-  useWorkspaceNotes,
-  useWorkspaceArtifacts,
   useActiveWorkspace,
-  useConversationPinnedExplanations,
   useWorkspaceProjectTasks,
 } from "@/client/hooks/use-store"
 import { ChatResourcesPanel } from "@/components/panels/chat-resources-panel"
 import { useSourcesCount } from "@/components/panels/sources-tab"
+import { useSavedCount } from "@/components/panels/saved-tab"
 import { useToolsOnCount } from "@/components/panels/tools-tab"
 import { useSkillsOnCount } from "@/components/panels/skills-tab"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
@@ -33,15 +31,13 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
  *   affordance regardless of state.
  */
 // Rail tab order (docs/PLAN-right-rail.md): Sources — what the AI reads
-// in this chat — first, then the per-conversation content tabs (Notes /
-// Artifacts / Pins), then Tools — what the AI can do — and Skills — the
-// standing instructions it follows. Project workspaces put Tasks ahead of
-// them all. The same list drives the phone drawer.
+// in this chat — first, then Saved — what you kept from chats (artifacts,
+// notes, explained notes) — then Tools — what the AI can do — and Skills —
+// the standing instructions it follows. Project workspaces put Tasks ahead
+// of them all. The same list drives the phone drawer.
 export const ALL_RAIL_TABS = [
   { id: "sources" as const, label: "Sources", Icon: FolderOpen },
-  { id: "notes" as const, label: "Notes", Icon: StickyNote },
-  { id: "artifacts" as const, label: "Artifacts", Icon: Archive },
-  { id: "pins" as const, label: "Pins", Icon: Pin },
+  { id: "saved" as const, label: "Saved", Icon: Star },
   { id: "tools" as const, label: "Tools", Icon: Wrench },
   { id: "skills" as const, label: "Skills", Icon: Sparkles },
 ]
@@ -81,9 +77,7 @@ export function ResourcesSidebar({ mode = "chat" }: ResourcesSidebarProps = {}) 
   const activeView = useStore((s) => s.activeView)
   const setActiveView = useStore((s) => s.setActiveView)
   const sourcesCount = useSourcesCount()
-  const notesCount = useWorkspaceNotes().length
-  const artifactsCount = useWorkspaceArtifacts().length
-  const pinsCount = useConversationPinnedExplanations().length
+  const savedCount = useSavedCount()
   const projectTasksCount = useWorkspaceProjectTasks().length
   const workspace = useActiveWorkspace()
   const toolsOn = useToolsOnCount()
@@ -130,9 +124,7 @@ export function ResourcesSidebar({ mode = "chat" }: ResourcesSidebarProps = {}) 
 
   const counts: Record<typeof tab, number> = {
     sources: sourcesCount,
-    notes: notesCount,
-    artifacts: artifactsCount,
-    pins: pinsCount,
+    saved: savedCount,
     tools: toolsOn,
     skills: skillsOn,
     project: projectTasksCount,

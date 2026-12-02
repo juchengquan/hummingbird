@@ -43,6 +43,13 @@ import {
   type SaveArtifactSelection,
 } from "@/components/panels/save-artifact-dialog"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
+import { openSavedTab } from "@/client/saved/open-saved"
+
+/** A "saved" toast's way to the item: the Saved tab on Code & docs. */
+const OPEN_SAVED_DOCS = {
+  label: "Open in Saved",
+  onClick: () => openSavedTab({ filter: "docs" }),
+}
 
 function formatTime(timestamp: Date | string): string {
   const date = new Date(timestamp)
@@ -180,7 +187,14 @@ function ChatMessageImpl({
   const handleBookmark = () => {
     if (!activeConversationId) return
     const result = toggleMessageBookmark(activeConversationId, message.id)
-    toast.success(result ? "Bookmarked" : "Removed bookmark")
+    if (result) {
+      toast.success("Bookmarked", {
+        action: {
+          label: "Open in Saved",
+          onClick: () => openSavedTab({ filter: "notes", focusId: result.id }),
+        },
+      })
+    } else toast.success("Removed bookmark")
   }
 
   const [pickerBlocks, setPickerBlocks] = useState<DetectedBlock[] | null>(null)
@@ -246,7 +260,7 @@ function ChatMessageImpl({
         title: "Extracted table",
         content: JSON.stringify(table),
       })
-      toast.success("Saved table to Artifacts")
+      toast.success("Table saved", { action: OPEN_SAVED_DOCS })
     } finally {
       setExtracting(false)
     }
@@ -258,14 +272,14 @@ function ChatMessageImpl({
 
     if (blocks.length === 0) {
       saveWholeAsMarkdown()
-      toast.success("Saved as artifact")
+      toast.success("Saved as artifact", { action: OPEN_SAVED_DOCS })
       return
     }
 
     if (blocks.length === 1) {
       const b = blocks[0]
       saveBlockAsArtifact(b, `Code${b.language ? ` (${b.language})` : ""}`)
-      toast.success("Saved 1 code artifact")
+      toast.success("Saved 1 code artifact", { action: OPEN_SAVED_DOCS })
       return
     }
 
@@ -287,7 +301,9 @@ function ChatMessageImpl({
     const total =
       selection.blockIndices.length + (selection.alsoSaveAsMarkdown ? 1 : 0)
     setPickerBlocks(null)
-    toast.success(`Saved ${total} artifact${total === 1 ? "" : "s"}`)
+    toast.success(`Saved ${total} artifact${total === 1 ? "" : "s"}`, {
+      action: OPEN_SAVED_DOCS,
+    })
   }
 
   const handleSendToEditor = () => {

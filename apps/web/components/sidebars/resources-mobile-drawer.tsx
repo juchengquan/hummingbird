@@ -10,13 +10,11 @@ import {
 import {
   useStore,
   useActiveWorkspace,
-  useConversationNotes,
-  useConversationArtifacts,
-  useConversationPinnedExplanations,
   useWorkspaceProjectTasks,
 } from "@/client/hooks/use-store"
 import { ChatResourcesPanel } from "@/components/panels/chat-resources-panel"
 import { useSourcesCount } from "@/components/panels/sources-tab"
+import { useSavedCount } from "@/components/panels/saved-tab"
 import { useToolsOnCount } from "@/components/panels/tools-tab"
 import { useSkillsOnCount } from "@/components/panels/skills-tab"
 import { ALL_RAIL_TABS, PROJECT_TAB } from "@/components/sidebars/resources"
@@ -45,9 +43,7 @@ export function ResourcesMobileDrawer({
   const tab = useStore((s) => s.resourcesSidebarTab)
   const setTab = useStore((s) => s.setResourcesSidebarTab)
   const sourcesCount = useSourcesCount()
-  const notesCount = useConversationNotes().length
-  const artifactsCount = useConversationArtifacts().length
-  const pinsCount = useConversationPinnedExplanations().length
+  const savedCount = useSavedCount()
   const projectTasksCount = useWorkspaceProjectTasks().length
   const workspace = useActiveWorkspace()
   const toolsOn = useToolsOnCount()
@@ -57,9 +53,7 @@ export function ResourcesMobileDrawer({
 
   const counts: Record<typeof tab, number> = {
     sources: sourcesCount,
-    notes: notesCount,
-    artifacts: artifactsCount,
-    pins: pinsCount,
+    saved: savedCount,
     tools: toolsOn,
     skills: skillsOn,
     project: projectTasksCount,

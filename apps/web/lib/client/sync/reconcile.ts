@@ -55,6 +55,7 @@ import { heldConversationIds } from "@/client/hooks/store/slices/chat"
 import { setSyncSnapshot } from "@/client/hooks/use-sync"
 import { mergeCloudSnapshot, type MergeOptions } from "@/client/sync/snapshot-merge"
 import { isMissingTurnPersonaColumn, withoutTurnPersona } from "./turn-persona-column"
+import { isMissing0053Column, without0053Columns } from "./saved-items-columns"
 
 /**
  * Per-entity table-write helper for `bulkUploadLocalState`. Skips the
@@ -80,6 +81,9 @@ async function uploadRows<R>(
   let { error } = await write(rows)
   if (table === "messages" && isMissingTurnPersonaColumn(error)) {
     ;({ error } = await write(rows.map(withoutTurnPersona)))
+  }
+  if (isMissing0053Column(table, error)) {
+    ;({ error } = await write(rows.map((r) => without0053Columns(table, r))))
   }
   if (error) return { ok: false, error: `${table}: ${error.message}` }
   return { ok: true }
@@ -496,6 +500,12 @@ export async function fetchCloudSnapshot(
         c.selected_url_bookmark_ids && c.selected_url_bookmark_ids.length > 0
           ? c.selected_url_bookmark_ids
           : undefined,
+      savedItemIds:
+        c.saved_item_ids && c.saved_item_ids.length > 0 ? c.saved_item_ids : undefined,
+      selectedSavedItemIds:
+        c.selected_saved_item_ids && c.selected_saved_item_ids.length > 0
+          ? c.selected_saved_item_ids
+          : undefined,
       systemPrompt: c.system_prompt ?? "",
       fileRetrievalModes: jsonToFileRetrievalModes(c.file_retrieval_modes),
       skillPrefs: jsonToSkillPrefs(c.skill_prefs),
@@ -658,6 +668,8 @@ export async function fetchCloudSnapshot(
       conversationId: n.conversation_id,
       messageId: n.message_id,
       body: n.body,
+      // `notes.kind` (0053): absent in memory means a plain note.
+      ...(n.kind === "explained" ? { kind: "explained" as const } : {}),
       createdAt: new Date(n.created_at),
       updatedAt: new Date(n.updated_at),
     }))
@@ -785,6 +797,8 @@ export async function bulkUploadLocalState(
     selected_file_ids: c.selectedFileIds,
     selected_mcp_resource_ids: c.selectedMcpResourceIds ?? [],
     selected_url_bookmark_ids: c.selectedUrlBookmarkIds ?? [],
+    saved_item_ids: c.savedItemIds ?? [],
+    selected_saved_item_ids: c.selectedSavedItemIds ?? [],
     file_retrieval_modes: (c.fileRetrievalModes ?? {}) as Json,
     system_prompt: c.systemPrompt,
     // document_content / document_updated_at moved onto the workspaces
@@ -1114,6 +1128,7 @@ export async function bulkUploadLocalState(
           conversation_id: n.conversationId,
           message_id: n.messageId,
           body: n.body,
+          kind: n.kind ?? "note",
           created_at: n.createdAt.toISOString(),
           updated_at: n.updatedAt.toISOString(),
         }))

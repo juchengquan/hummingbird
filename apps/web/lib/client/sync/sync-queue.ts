@@ -40,6 +40,7 @@ import {
   prepareMessageRowForUpload,
 } from "@/client/messages/message-blobs"
 import { isMissingTurnPersonaColumn, withoutTurnPersona } from "./turn-persona-column"
+import { isMissing0053Column, without0053Columns } from "./saved-items-columns"
 
 const STORAGE_KEY = "hummingbird-sync-queue"
 const MAX_BACKOFF_MS = 60_000
@@ -358,6 +359,10 @@ async function runOp(op: SyncOp): Promise<OpResult> {
       if (op.target === "messages" && isMissingTurnPersonaColumn(error)) {
         console.warn("[sync] messages.turn_persona is missing: apply migration 0044")
         ;({ error } = await write(withoutTurnPersona(row)))
+      }
+      if (isMissing0053Column(op.target, error)) {
+        console.warn(`[sync] ${op.target}: a column of migration 0053 is missing: apply it`)
+        ;({ error } = await write(without0053Columns(op.target, row)))
       }
       if (error) return classifyUpsert(error.code)
       return "ok"

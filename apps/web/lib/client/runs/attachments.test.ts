@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import type { McpResource, UploadedFile, UrlBookmark } from "@/shared/types"
+import { savedItemsToSend } from "@/shared/saved-items"
+import type { Artifact, McpResource, Note, UploadedFile, UrlBookmark } from "@/shared/types"
 
 import { RUN_ATTACHMENTS_MAX, runAttachmentsFor } from "./attachments"
 
@@ -119,5 +120,99 @@ describe("runAttachmentsFor", () => {
 
   test("nothing attached → empty", () => {
     expect(runAttachmentsFor({ files: [], cloud: true })).toEqual([])
+  })
+})
+
+describe("runAttachmentsFor — saved items in use (Use in chat, right rail R7)", () => {
+  const baseArtifact: Artifact = {
+    id: "a1",
+    workspaceId: "w",
+    conversationId: "c",
+    messageId: null,
+    kind: "code",
+    language: "python",
+    title: "Parser",
+    content: "print('v2')",
+    storagePath: null,
+    pinned: false,
+    createdAt: new Date(0),
+    versions: [{ id: "v1", content: "print('v1')", createdAt: new Date(0) }],
+  }
+  const baseNote: Note = {
+    id: "n1",
+    workspaceId: "w",
+    conversationId: "c",
+    messageId: null,
+    body: "# Plan\nEDITED body",
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+  }
+  const conv = {
+    savedItemIds: ["n1", "a1", "img", "off"],
+    selectedSavedItemIds: ["n1", "a1", "img"],
+  }
+  const slices = {
+    artifacts: [
+      baseArtifact,
+      { ...baseArtifact, id: "img", kind: "image" as const, title: "Picture", content: "a caption" },
+      { ...baseArtifact, id: "off", title: "Unticked" },
+    ],
+    notes: [baseNote],
+  }
+
+  test("each ticked text item goes as inlineFile with its latest text, signed in or not", () => {
+    for (const cloud of [true, false]) {
+      const out = runAttachmentsFor({ files: [], savedItems: savedItemsToSend(conv, slices), cloud })
+      expect(out).toEqual([
+        {
+          kind: "inlineFile",
+          name: "Plan.md",
+          mimeType: "text/markdown",
+          sizeBytes: 18,
+          extractedKind: "saved note",
+          text: "# Plan\nEDITED body",
+        },
+        {
+          kind: "inlineFile",
+          name: "Parser.py",
+          mimeType: "text/plain",
+          sizeBytes: 11,
+          extractedKind: "saved code",
+          text: "print('v2')",
+        },
+      ])
+    }
+  })
+
+  test("an image artifact and an unticked item send nothing", () => {
+    const out = runAttachmentsFor({
+      files: [],
+      savedItems: savedItemsToSend(
+        { savedItemIds: ["img", "off"], selectedSavedItemIds: ["img"] },
+        slices,
+      ),
+      cloud: true,
+    })
+    expect(out).toEqual([])
+    // Even passed in directly, an image is not sent as text.
+    expect(
+      runAttachmentsFor({
+        files: [],
+        savedItems: [{ type: "artifact", id: "img", row: slices.artifacts[1] }],
+        cloud: true,
+      }),
+    ).toEqual([])
+  })
+
+  test("a saved item longer than an attachment carries is cut and marked", () => {
+    const long = { ...baseNote, body: "x".repeat(130_000) }
+    const [att] = runAttachmentsFor({
+      files: [],
+      savedItems: [{ type: "note", id: long.id, row: long }],
+      cloud: true,
+      budget: 1_000_000,
+    })
+    expect(att).toMatchObject({ kind: "inlineFile", truncated: true })
+    expect((att as { text: string }).text.length).toBe(120_000)
   })
 })

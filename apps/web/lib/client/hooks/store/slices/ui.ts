@@ -1,41 +1,25 @@
 import "client-only"
 
-import { useShallow } from "zustand/react/shallow"
-
-import type {
-  MainView,
-  PinnedExplanation,
-  ToolCallResult,
-} from "@/shared/types"
+import type { MainView } from "@/shared/types"
+import type { SavedFilter } from "@/shared/saved-items"
 import { extractPersistedTheme } from "@/shared/persisted-theme"
-import { uuid } from "@/shared/uuid"
 
-import { useStore } from "../../use-store"
 import { clampResourcesSidebarWidth, clampSidebarWidth } from "../../store-helpers"
 import type { SliceCreator } from "../types"
-
-/** Frozen empty-array sentinel for the "no active conversation" branch. */
-const EMPTY_PINS: readonly PinnedExplanation[] = Object.freeze([])
 
 export type Theme = "system" | "dark" | "light"
 export type ColorScheme = "default" | "anthropic"
 
 /**
- * Tab ids for the right resources sidebar. `sources` (files, web pages and
- * MCP resources — what the AI reads in this chat) replaced `files` /
- * `links` / `mcp` at store v39 (docs/PLAN-right-rail.md, wave 1). At v40
- * the built-in tool switches moved from `skills` to `tools` (with the MCP
- * server switches), and `skills` became the user skills (SKILL.md) tab
- * (wave 3).
+ * Tab ids for the right resources sidebar (docs/PLAN-right-rail.md).
+ * `sources` (files, web pages and MCP resources — what the AI reads in
+ * this chat) replaced `files` / `links` / `mcp` at store v39 (wave 1). At
+ * v40 the built-in tool switches moved from `skills` to `tools` (with the
+ * MCP server switches), and `skills` became the user skills (SKILL.md)
+ * tab (wave 3). `saved` (artifacts and notes — what you kept from chats)
+ * replaced `notes` / `artifacts` / `pins` at v41 (wave 2).
  */
-export type ResourcesSidebarTab =
-  | "sources"
-  | "notes"
-  | "artifacts"
-  | "tools"
-  | "skills"
-  | "pins"
-  | "project"
+export type ResourcesSidebarTab = "sources" | "saved" | "tools" | "skills" | "project"
 
 /**
  * Bus payload for selection-driven actions dispatched from outside the
@@ -68,7 +52,7 @@ function getInitialTheme(): Theme {
 
 /**
  * UI slice — theme/colorScheme, the active main-area view, sidebar +
- * panel open/width state, editor prefs, the session-only Explain pins,
+ * panel open/width state, editor prefs, the Saved tab's filter + focus,
  * the selection-action bus, the local-only/local-files toggles, and the
  * one-shot chat-input seed. No cross-entity cascades.
  */
@@ -109,10 +93,12 @@ export interface UiSlice {
     inlineComplete: boolean
   }
 
-  /** Session-only pinned explanations from the selection-driven Explain
-   *  action. Excluded from `partialize` — by design, pins vanish on
-   *  reload. Scoped to a conversation via the `conversationId` field. */
-  pinnedExplanations: PinnedExplanation[]
+  /** The Saved tab's filter. In memory only (not in `partialize`): a
+   *  caller that opens Saved for something (`openSavedTab`) sets it. */
+  savedFilter: SavedFilter
+  /** The Saved item to bring into view (and expand) next time the tab
+   *  renders; it clears it. In memory only. */
+  savedFocusId: string | null
 
   /** One-shot bus for selection-driven actions dispatched from outside
    *  the SelectionTrigger (e.g. the command palette). The trigger
@@ -168,19 +154,8 @@ export interface UiSlice {
     key: K,
     value: UiSlice["editorPrefs"][K]
   ) => void
-  /** Pin an explanation produced by the selection-driven Explain
-   *  action. Returns the inserted record (with id + createdAt set). */
-  pinExplanation: (input: {
-    conversationId: string
-    selection: string
-    content: string
-    model: string
-    results?: ToolCallResult[]
-  }) => PinnedExplanation
-  unpinExplanation: (id: string) => void
-  /** Drop all pins for a conversation. Used when a conversation is
-   *  deleted so we don't leak references to a vanished `conversationId`. */
-  clearPinnedExplanationsForConversation: (conversationId: string) => void
+  setSavedFilter: (filter: SavedFilter) => void
+  setSavedFocusId: (id: string | null) => void
   fireSelectionAction: (action: PendingSelectionAction) => void
   clearSelectionAction: () => void
   setLocalOnlyMode: (value: boolean) => void
@@ -208,9 +183,8 @@ export const createUiSlice: SliceCreator<UiSlice> = (set, get) => ({
   tasksPanelOpen: false,
   resourcesSidebarWidth: 272,
   editorPrefs: { aiReviewChanges: true, inlineComplete: false },
-  // Session-only selection-driven explain state (excluded from
-  // partialize — pins vanish on reload by design).
-  pinnedExplanations: [],
+  savedFilter: "all",
+  savedFocusId: null,
   pendingSelectionAction: null,
   // Local-only mode — off by default; users opt in via AccountMenu.
   localOnlyMode: false,
@@ -235,29 +209,8 @@ export const createUiSlice: SliceCreator<UiSlice> = (set, get) => ({
     set((state) => ({
       editorPrefs: { ...state.editorPrefs, [key]: value },
     })),
-  pinExplanation: (input) => {
-    const pin: PinnedExplanation = {
-      id: uuid(),
-      conversationId: input.conversationId,
-      selection: input.selection,
-      content: input.content,
-      model: input.model,
-      results: input.results,
-      createdAt: Date.now(),
-    }
-    set((state) => ({ pinnedExplanations: [pin, ...state.pinnedExplanations] }))
-    return pin
-  },
-  unpinExplanation: (id) =>
-    set((state) => ({
-      pinnedExplanations: state.pinnedExplanations.filter((p) => p.id !== id),
-    })),
-  clearPinnedExplanationsForConversation: (conversationId) =>
-    set((state) => ({
-      pinnedExplanations: state.pinnedExplanations.filter(
-        (p) => p.conversationId !== conversationId
-      ),
-    })),
+  setSavedFilter: (filter) => set({ savedFilter: filter }),
+  setSavedFocusId: (id) => set({ savedFocusId: id }),
   fireSelectionAction: (action) => set({ pendingSelectionAction: action }),
   clearSelectionAction: () => set({ pendingSelectionAction: null }),
   setLocalOnlyMode: (value) => set({ localOnlyMode: value }),
@@ -275,13 +228,3 @@ export const createUiSlice: SliceCreator<UiSlice> = (set, get) => ({
   },
   setColorScheme: (scheme) => set({ colorScheme: scheme }),
 })
-
-export const useConversationPinnedExplanations = () =>
-  useStore(
-    useShallow((state) => {
-      if (!state.activeConversationId) return EMPTY_PINS as PinnedExplanation[]
-      return state.pinnedExplanations.filter(
-        (p) => p.conversationId === state.activeConversationId,
-      )
-    }),
-  )

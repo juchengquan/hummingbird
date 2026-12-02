@@ -62,6 +62,8 @@ import { useModelBackend, useModelBackendGuard, useNoModelProvider } from "@/cli
 import { useRunAgentGuard } from "@/client/hooks/use-run-agent"
 import { NO_MODEL_PROVIDER_HINT, NO_MODEL_PROVIDER_MESSAGE } from "@/shared/served-models"
 import { TASK_MODEL_BACKEND } from "@/shared/backend-models"
+import { explainedNoteBody } from "@/shared/saved-items"
+import { openSavedTab } from "@/client/saved/open-saved"
 
 export function ChatPanel() {
   const addMessage = useStore((state) => state.addMessage)
@@ -100,9 +102,7 @@ export function ChatPanel() {
   )
   const setFileExtraction = useStore((state) => state.setFileExtraction)
   const setFileStorage = useStore((state) => state.setFileStorage)
-  const pinExplanation = useStore((state) => state.pinExplanation)
-  const setResourcesSidebarTab = useStore((state) => state.setResourcesSidebarTab)
-  const setResourcesSidebarOpen = useStore((state) => state.setResourcesSidebarOpen)
+  const createNote = useStore((state) => state.createNote)
   const setTasksPanelOpen = useStore((state) => state.setTasksPanelOpen)
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeConversationId) || null,
@@ -1221,17 +1221,25 @@ export function ChatPanel() {
         onQuote={handleQuoteSelection}
         onPin={(input) => {
           if (!activeConversationId) return
-          pinExplanation({
+          // Pin = keep it: an explained note (docs/PLAN-right-rail.md R8),
+          // synced and editable like any note, anchored to its message.
+          const note = createNote({
             conversationId: activeConversationId,
-            selection: input.selection,
-            content: input.content,
-            model: input.model,
-            results: input.results.length > 0 ? input.results : undefined,
+            messageId:
+              input.messageId &&
+              messages.some((m) => m.id === input.messageId)
+                ? input.messageId
+                : null,
+            body: explainedNoteBody(input),
+            kind: "explained",
           })
-          // Auto-switch the right rail to the Pins tab + open it so
-          // the user sees the pinned card without hunting for it.
-          setResourcesSidebarTab("pins")
-          setResourcesSidebarOpen(true)
+          toast.success("Explanation saved", {
+            description: "It's in Saved, under Explained.",
+            action: {
+              label: "Open",
+              onClick: () => openSavedTab({ filter: "explained", focusId: note.id }),
+            },
+          })
         }}
       />
 
