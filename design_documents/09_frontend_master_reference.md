@@ -298,7 +298,7 @@ Two modes, persistent in the Zustand store:
 | State | Width | Content |
 |---|---|---|
 | Expanded | `w-80` | `ChatResourcesPanel` with tab strip + active tab body |
-| Collapsed | `w-12` | Vertical icon rail: (Tasks in project workspaces), Sources, Saved, Skills |
+| Collapsed | `w-12` | Vertical icon rail: (Tasks in project workspaces), Sources, Saved, Tools, Skills |
 
 `ChatResourcesPanel` [chat-resources-panel:43] (259 lines) switches
 between these tab bodies:
@@ -307,7 +307,8 @@ between these tab bodies:
 |---|---|---|
 | Sources | `SourcesTab` | Files, web pages and MCP resources the AI reads in this chat: tick on/off, upload, add web page, add from MCP (`FilesTabBody` in the workspaces screen's manage mode) |
 | Saved | `SavedTab` | Artifacts, notes and explained notes kept from chats: filters, This chat, "from <chat>", open / edit / send to editor / delete, Use in chat (a live link into this chat's Sources) |
-| Skills | `SkillsTab` [skills-tab:70] | Per-skill toggles + config + search |
+| Tools | `ToolsTab` | Built-in tool switches + config + search, and the workspace's MCP servers (switch, tool count, Manage connections…) |
+| Skills | `SkillsTab` | The workspace's user skills (SKILL.md): on/off switches, New skill… |
 
 ### 5.3 Workspaces Panel
 
@@ -650,7 +651,8 @@ Four skills shipped:
 | FilesTabBody | `components/panels/files-tab-body.tsx` | 1 |
 | SavedTab | `components/panels/saved-tab.tsx` | 1 |
 | ArtifactPreviewDialog | `components/panels/artifact-preview-dialog.tsx` | 1 |
-| SkillsTab | `components/panels/skills-tab.tsx` | 70 |
+| ToolsTab | `components/panels/tools-tab.tsx` | 98 |
+| SkillsTab | `components/panels/skills-tab.tsx` | 35 |
 
 ### Skills UI
 
