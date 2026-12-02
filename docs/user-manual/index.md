@@ -16,11 +16,13 @@
 ## Part 2 - Installing & Configuring
 
 - [Environment Variables](21-environment-variables.md)
+- [Mcp Server Config](24-mcp-server-config.md)
 
 ### Panels
 
 | Panel | Source | Page |
 |---|---|---|
+| Add Web Page Dialog | `apps/web/components/panels/add-web-page-dialog.tsx` | [04-files-and-attachments.md](04-files-and-attachments.md) |
 | Agents Dialog | `apps/web/components/panels/agents-dialog.tsx` | _unmapped_ |
 | Artifact Diff View | `apps/web/components/panels/artifact-diff-view.tsx` | _unmapped_ |
 | Artifact History Panel | `apps/web/components/panels/artifact-history-panel.tsx` | _unmapped_ |
@@ -36,7 +38,6 @@
 | Citation Table Row | `apps/web/components/panels/citation-table-row.tsx` | _unmapped_ |
 | Code Result | `apps/web/components/panels/code-result.tsx` | _unmapped_ |
 | Context Meter | `apps/web/components/panels/context-meter.tsx` | _unmapped_ |
-| Conversation Files Section | `apps/web/components/panels/conversation-files-section.tsx` | _unmapped_ |
 | Conversation Find Bar | `apps/web/components/panels/conversation-find-bar.tsx` | [13-keyboard-shortcuts.md](13-keyboard-shortcuts.md) |
 | Editor Panel | `apps/web/components/panels/editor.tsx` | [03-editor.md](03-editor.md) |
 | Empty Chat Welcome | `apps/web/components/panels/empty-chat-welcome.tsx` | _unmapped_ |
@@ -47,7 +48,7 @@
 | File Row Meta | `apps/web/components/panels/file-row-meta.tsx` | _unmapped_ |
 | Files Tab Body | `apps/web/components/panels/files-tab-body.tsx` | _unmapped_ |
 | Library Panel | `apps/web/components/panels/library.tsx` | [14-library.md](14-library.md) |
-| Mcp Tab | `apps/web/components/panels/mcp-tab.tsx` | _unmapped_ |
+| Mcp Resource Picker Dialog | `apps/web/components/panels/mcp-resource-picker-dialog.tsx` | [04-files-and-attachments.md](04-files-and-attachments.md) |
 | Message Attachments | `apps/web/components/panels/message-attachments.tsx` | _unmapped_ |
 | Message Verification | `apps/web/components/panels/message-verification.tsx` | _unmapped_ |
 | Notes Tab | `apps/web/components/panels/notes-tab.tsx` | [11-notes-and-bookmarks.md](11-notes-and-bookmarks.md) |
@@ -64,10 +65,10 @@
 | Slash Help Dialog | `apps/web/components/panels/slash-help-dialog.tsx` | _unmapped_ |
 | Resource Panel | `apps/web/components/panels/sources.tsx` | [04-files-and-attachments.md](04-files-and-attachments.md) |
 | Sources Strip | `apps/web/components/panels/sources-strip.tsx` | _unmapped_ |
+| Sources Tab | `apps/web/components/panels/sources-tab.tsx` | [04-files-and-attachments.md](04-files-and-attachments.md) |
 | Tab Empty State | `apps/web/components/panels/tab-empty-state.tsx` | _unmapped_ |
-| Url Bookmarks Tab | `apps/web/components/panels/url-bookmarks-tab.tsx` | [11-notes-and-bookmarks.md](11-notes-and-bookmarks.md) |
 | Workspace Detail Sheet | `apps/web/components/panels/workspace-detail-sheet.tsx` | _unmapped_ |
-| Workspace Mcp Section | `apps/web/components/panels/workspace-mcp-section.tsx` | _unmapped_ |
+| Workspace Mcp Section | `apps/web/components/panels/workspace-mcp-section.tsx` | [24-mcp-server-config.md](24-mcp-server-config.md) |
 | Workspace Row | `apps/web/components/panels/workspace-row.tsx` | _unmapped_ |
 | Workspaces Panel | `apps/web/components/panels/workspaces.tsx` | [01-getting-started.md](01-getting-started.md) |
 
@@ -199,7 +200,6 @@
 - `panel:citation-table` (`apps/web/components/panels/citation-table.tsx`) - Citation Table View
 - `panel:code-result` (`apps/web/components/panels/code-result.tsx`) - Code Result
 - `panel:context-meter` (`apps/web/components/panels/context-meter.tsx`) - Context Meter
-- `panel:conversation-files-section` (`apps/web/components/panels/conversation-files-section.tsx`) - Conversation Files Section
 - `panel:empty-chat-welcome` (`apps/web/components/panels/empty-chat-welcome.tsx`) - Empty Chat Welcome
 - `panel:error-bubble` (`apps/web/components/panels/error-bubble.tsx`) - Error Bubble
 - `panel:extract-table-popover` (`apps/web/components/panels/extract-table-popover.tsx`) - Extract Table Popover
@@ -207,7 +207,6 @@
 - `panel:file-availability-badge` (`apps/web/components/panels/file-availability-badge.tsx`) - File Availability Badge
 - `panel:file-row-meta` (`apps/web/components/panels/file-row-meta.tsx`) - File Row Meta
 - `panel:files-tab-body` (`apps/web/components/panels/files-tab-body.tsx`) - Files Tab Body
-- `panel:mcp-tab` (`apps/web/components/panels/mcp-tab.tsx`) - Mcp Tab
 - `panel:message-attachments` (`apps/web/components/panels/message-attachments.tsx`) - Message Attachments
 - `panel:message-verification` (`apps/web/components/panels/message-verification.tsx`) - Message Verification
 - `panel:project-tasks-panel` (`apps/web/components/panels/project-tasks-panel.tsx`) - Project Tasks Panel
@@ -221,7 +220,6 @@
 - `panel:sources-strip` (`apps/web/components/panels/sources-strip.tsx`) - Sources Strip
 - `panel:tab-empty-state` (`apps/web/components/panels/tab-empty-state.tsx`) - Tab Empty State
 - `panel:workspace-detail-sheet` (`apps/web/components/panels/workspace-detail-sheet.tsx`) - Workspace Detail Sheet
-- `panel:workspace-mcp-section` (`apps/web/components/panels/workspace-mcp-section.tsx`) - Workspace Mcp Section
 - `panel:workspace-row` (`apps/web/components/panels/workspace-row.tsx`) - Workspace Row
 - `sidebar:resources-mobile-drawer` (`apps/web/components/sidebars/resources-mobile-drawer.tsx`) - Resources Mobile Drawer
 - `sidebar:tasks` (`apps/web/components/sidebars/tasks.tsx`) - Tasks Sidebar

@@ -298,19 +298,17 @@ Two modes, persistent in the Zustand store:
 | State | Width | Content |
 |---|---|---|
 | Expanded | `w-80` | `ChatResourcesPanel` with tab strip + active tab body |
-| Collapsed | `w-12` | Vertical icon rail: Files, Links, Notes, Artifacts, Pins, MCP, Skills |
+| Collapsed | `w-12` | Vertical icon rail: (Tasks in project workspaces), Sources, Notes, Artifacts, Pins, Skills |
 
 `ChatResourcesPanel` [chat-resources-panel:43] (259 lines) switches
 between these tab bodies:
 
 | Tab | Component | Purpose |
 |---|---|---|
-| Files | `FilesTabBody` | File list with attach checkboxes, upload, always-visible search |
-| Links | `UrlBookmarksTab` | Saved web page bookmarks with search |
+| Sources | `SourcesTab` | Files, web pages and MCP resources the AI reads in this chat: tick on/off, upload, add web page, add from MCP (`FilesTabBody` in the workspaces screen's manage mode) |
 | Notes | `NotesTab` | Free-form notes + message bookmarks |
 | Artifacts | `ArtifactsTab` | Saved code blocks, preview, delete |
 | Pins | `PinsTab` | Selection-driven explain pins |
-| MCP | `McpTab` | Workspace-level MCP resource list |
 | Skills | `SkillsTab` [skills-tab:70] | Per-skill toggles + config + search |
 
 ### 5.3 Workspaces Panel
@@ -650,13 +648,12 @@ Four skills shipped:
 
 | Component | File | Line |
 |---|---|---|
+| SourcesTab | `components/panels/sources-tab.tsx` | 1 |
 | FilesTabBody | `components/panels/files-tab-body.tsx` | 1 |
 | NotesTab | `components/panels/notes-tab.tsx` | 1 |
 | ArtifactsTab | `components/panels/artifacts-tab.tsx` | 1 |
 | PinsTab | `components/panels/pins-tab.tsx` | 1 |
 | SkillsTab | `components/panels/skills-tab.tsx` | 70 |
-| McpTab | `components/panels/mcp-tab.tsx` | 1 |
-| UrlBookmarksTab | `components/panels/url-bookmarks-tab.tsx` | 1 |
 
 ### Skills UI
 

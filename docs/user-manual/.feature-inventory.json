@@ -1,7 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-02T00:21:12Z",
+  "generatedAt": "2026-12-02T12:31:06Z",
   "panels": [
+    {
+      "id": "add-web-page-dialog",
+      "title": "Add Web Page Dialog",
+      "sourceFile": "apps/web/components/panels/add-web-page-dialog.tsx"
+    },
     {
       "id": "agents-dialog",
       "title": "Agents Dialog",
@@ -78,11 +83,6 @@
       "sourceFile": "apps/web/components/panels/context-meter.tsx"
     },
     {
-      "id": "conversation-files-section",
-      "title": "Conversation Files Section",
-      "sourceFile": "apps/web/components/panels/conversation-files-section.tsx"
-    },
-    {
       "id": "conversation-find-bar",
       "title": "Conversation Find Bar",
       "sourceFile": "apps/web/components/panels/conversation-find-bar.tsx"
@@ -133,9 +133,9 @@
       "sourceFile": "apps/web/components/panels/library.tsx"
     },
     {
-      "id": "mcp-tab",
-      "title": "Mcp Tab",
-      "sourceFile": "apps/web/components/panels/mcp-tab.tsx"
+      "id": "mcp-resource-picker-dialog",
+      "title": "Mcp Resource Picker Dialog",
+      "sourceFile": "apps/web/components/panels/mcp-resource-picker-dialog.tsx"
     },
     {
       "id": "message-attachments",
@@ -218,14 +218,14 @@
       "sourceFile": "apps/web/components/panels/sources-strip.tsx"
     },
     {
+      "id": "sources-tab",
+      "title": "Sources Tab",
+      "sourceFile": "apps/web/components/panels/sources-tab.tsx"
+    },
+    {
       "id": "tab-empty-state",
       "title": "Tab Empty State",
       "sourceFile": "apps/web/components/panels/tab-empty-state.tsx"
-    },
-    {
-      "id": "url-bookmarks-tab",
-      "title": "Url Bookmarks Tab",
-      "sourceFile": "apps/web/components/panels/url-bookmarks-tab.tsx"
     },
     {
       "id": "workspace-detail-sheet",
