@@ -17,6 +17,7 @@ import { ImageViewerHost } from "@/components/image-viewer/image-viewer"
 import { DocxViewerHost } from "@/components/docx-viewer/docx-viewer"
 import { TextViewerHost } from "@/components/text-viewer/text-viewer"
 import { CsvViewerHost } from "@/components/csv-viewer/csv-viewer"
+import { WorkspaceSettingsHost } from "@/components/panels/workspace-detail-sheet"
 import {
   SidebarInset,
   SidebarProvider,
@@ -164,6 +165,7 @@ function DashboardShell() {
       <DocxViewerHost />
       <TextViewerHost />
       <CsvViewerHost />
+      <WorkspaceSettingsHost />
       <SignInPromptHost />
       <Toaster closeButton />
     </SidebarProvider>

@@ -9,7 +9,7 @@ import { isInlineDataUrl, messageBlobKey, messageBlobRef } from "@/shared/messag
  * step in `runMigrations`. Wired into the `version` field of the persist
  * config in `use-store.ts`.
  */
-export const STORE_VERSION = 39
+export const STORE_VERSION = 40
 
 /**
  * Sequential schema migrations from older persisted shapes to the
@@ -727,6 +727,13 @@ export function runMigrations(
     ) {
       state.resourcesSidebarTab = "sources"
     }
+  }
+  if (fromVersion < 40) {
+    // The rail's Skills tab held the built-in tool switches; they moved to
+    // a Tools tab (with the MCP server switches), and `skills` now names
+    // the user skills (SKILL.md) tab (docs/PLAN-right-rail.md D4, wave 3).
+    // A rail saved on the old Skills tab opens on Tools.
+    if (state.resourcesSidebarTab === "skills") state.resourcesSidebarTab = "tools"
   }
   return persistedState
 }

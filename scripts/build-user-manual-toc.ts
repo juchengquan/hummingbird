@@ -75,6 +75,10 @@ const PAGE_MAP: PageMap = {
   "skill:searchFiles": "06-slash-commands.md",
 
   // 07-skills-and-tools.md
+  "panel:tools-tab": "07-skills-and-tools.md",
+  "panel:skills-tab": "07-skills-and-tools.md",
+  "panel:skills-dialog": "07-skills-and-tools.md",
+  "slash:skills": "07-skills-and-tools.md",
   // (skill entries above also point here via 06-slash-commands.md;
   // skill entries are ambiguous by design - 06 is the trigger
   // reference, 07 is the capability reference. The TOC picks

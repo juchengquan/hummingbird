@@ -1,5 +1,5 @@
 <!-- pages-for: panel:workspace-mcp-section -->
-<!-- related: services/agent-py/src/agent_py/routers/mcp.py, apps/web/lib/client/hooks/store/slices/mcp.ts, apps/web/components/panels/workspace-mcp-section.tsx, apps/web/components/panels/sources-tab.tsx -->
+<!-- related: services/agent-py/src/agent_py/routers/mcp.py, apps/web/lib/client/hooks/store/slices/mcp.ts, apps/web/components/panels/workspace-mcp-section.tsx, apps/web/components/panels/sources-tab.tsx, apps/web/components/panels/tools-tab.tsx -->
 
 # MCP server config
 
@@ -10,6 +10,13 @@ servers in workspace settings, in the **MCP** section. Resources a
 server exposes are added to a chat from the right rail's **Sources**
 tab (**Add from MCP...**, then tick them - see
 [Files & attachments](04-files-and-attachments.md)).
+
+The right rail's **Tools** tab lists the workspace's servers under
+**Connected (MCP)**, each with its number of tools and an on/off
+switch. It's the same switch as the one in workspace settings: a server
+that's off is off for every chat in the workspace, and the AI isn't
+offered its tools. **Manage connections...** there opens workspace
+settings at the MCP section (see [Tools & skills](07-skills-and-tools.md)).
 
 ## Adding a server
 
@@ -55,6 +62,7 @@ encrypted with `MCP_ENCRYPTION_KEY` and stored in Postgres.
   is the likely cause.
 
 ## Related
+- [Tools & skills](07-skills-and-tools.md)
 - [Environment variables](21-environment-variables.md)
 - [Encryption keys](25-encryption-keys.md)
 - [Troubleshooting](26-troubleshooting.md)

@@ -1,8 +1,6 @@
 "use client"
 
 import { cn } from "@/shared/utils"
-import { SKILLS } from "@/shared/skills/registry"
-import { resolveSkill } from "@/shared/skills/types"
 import {
   Sheet,
   SheetContent,
@@ -11,7 +9,6 @@ import {
 } from "@/components/ui/sheet"
 import {
   useStore,
-  useActiveConversation,
   useActiveWorkspace,
   useConversationNotes,
   useConversationArtifacts,
@@ -20,6 +17,8 @@ import {
 } from "@/client/hooks/use-store"
 import { ChatResourcesPanel } from "@/components/panels/chat-resources-panel"
 import { useSourcesCount } from "@/components/panels/sources-tab"
+import { useToolsOnCount } from "@/components/panels/tools-tab"
+import { useSkillsOnCount } from "@/components/panels/skills-tab"
 import { ALL_RAIL_TABS, PROJECT_TAB } from "@/components/sidebars/resources"
 
 /**
@@ -51,10 +50,8 @@ export function ResourcesMobileDrawer({
   const pinsCount = useConversationPinnedExplanations().length
   const projectTasksCount = useWorkspaceProjectTasks().length
   const workspace = useActiveWorkspace()
-  const conversation = useActiveConversation()
-  const skillsActive = SKILLS.filter((s) =>
-    resolveSkill(s, workspace?.skillPrefs, conversation?.skillPrefs)
-  ).length
+  const toolsOn = useToolsOnCount()
+  const skillsOn = useSkillsOnCount()
 
   const tabs = workspace?.isProject ? [PROJECT_TAB, ...ALL_RAIL_TABS] : ALL_RAIL_TABS
 
@@ -63,7 +60,8 @@ export function ResourcesMobileDrawer({
     notes: notesCount,
     artifacts: artifactsCount,
     pins: pinsCount,
-    skills: skillsActive,
+    tools: toolsOn,
+    skills: skillsOn,
     project: projectTasksCount,
   }
 
@@ -76,7 +74,7 @@ export function ResourcesMobileDrawer({
 
         {/* Tab strip — only used by the mobile drawer. The desktop sidebar
             uses the activity bar in <ResourcesSidebar/>. Icon over label so
-            up to six tabs fit a phone; it scrolls rather than widen the
+            up to seven tabs fit a phone; it scrolls rather than widen the
             sheet if they ever don't. */}
         <div className="shrink-0 flex overflow-x-auto border-b border-[var(--border)]">
           {tabs.map(({ id, label, Icon }) => {

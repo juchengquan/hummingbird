@@ -18,6 +18,7 @@ import { useMounted } from "@/client/hooks/use-mounted"
 import { NotesTab } from "@/components/panels/notes-tab"
 import { ArtifactsTab } from "@/components/panels/artifacts-tab"
 import { PinsTab } from "@/components/panels/pins-tab"
+import { ToolsTab } from "@/components/panels/tools-tab"
 import { SkillsTab } from "@/components/panels/skills-tab"
 import { ProjectTasksPanel } from "@/components/panels/project-tasks-panel"
 import { FilesTabBody } from "@/components/panels/files-tab-body"
@@ -55,6 +56,8 @@ export function ChatResourcesPanel({ mode = "chat" }: ChatResourcesPanelProps = 
         <ArtifactsTab />
       ) : tab === "pins" ? (
         <PinsTab />
+      ) : tab === "tools" ? (
+        <ToolsTab />
       ) : tab === "skills" ? (
         <SkillsTab />
       ) : mode === "manage" ? (

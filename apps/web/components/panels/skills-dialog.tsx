@@ -25,7 +25,8 @@ import { Textarea } from "@/components/ui/textarea"
 
 /**
  * Manage-skills dialog. Opened from the `/skills` action command
- * (`PLAN-portable-skills.md`). Combines list + create/edit form in one
+ * (`PLAN-portable-skills.md`) and from the right rail's Skills tab
+ * (New skill…, or a skill's name to edit it). Combines list + create/edit form in one
  * dialog, mirroring `AgentsDialog`. A user skill is portable, data-not-
  * code instructions (SKILL.md): when enabled, its body folds into this
  * workspace's system prompt. Authoring lands here on top of the engine
@@ -34,9 +35,16 @@ import { Textarea } from "@/components/ui/textarea"
 interface SkillsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /**
+   * Open straight on the form: a new skill, or the given skill to edit.
+   * Leaving the form (save, cancel, delete) then closes the dialog
+   * rather than showing the list. Read when the dialog mounts — the
+   * Skills tab remounts it (`key`) for each opening.
+   */
+  start?: { kind: "new" } | { kind: "edit"; skillId: string }
 }
 
-export function SkillsDialog({ open, onOpenChange }: SkillsDialogProps) {
+export function SkillsDialog({ open, onOpenChange, start }: SkillsDialogProps) {
   const activeWorkspaceId = useStore((s) => s.activeWorkspaceId)
   const allSkills = useStore((s) => s.userSkills)
   const skills = useMemo(
@@ -51,17 +59,28 @@ export function SkillsDialog({ open, onOpenChange }: SkillsDialogProps) {
   const deleteUserSkill = useStore((s) => s.deleteUserSkill)
   const setUserSkillEnabled = useStore((s) => s.setUserSkillEnabled)
 
-  const [editing, setEditing] = useState<UserSkill | null>(null)
-  const [showForm, setShowForm] = useState(false)
+  const [editing, setEditing] = useState<UserSkill | null>(() =>
+    start?.kind === "edit"
+      ? allSkills.find((s) => s.id === start.skillId) ?? null
+      : null
+  )
+  const [showForm, setShowForm] = useState(() => start !== undefined)
 
+  // Opened on the form (`start`), the dialog is remounted for its next
+  // opening; keeping the form while it closes avoids a flash of the list.
+  const startsOnForm = start !== undefined
   useEffect(() => {
-    if (!open) {
+    if (!open && !startsOnForm) {
       setEditing(null)
       setShowForm(false)
     }
-  }, [open])
+  }, [open, startsOnForm])
 
   const handleBack = () => {
+    if (startsOnForm) {
+      onOpenChange(false)
+      return
+    }
     setEditing(null)
     setShowForm(false)
   }

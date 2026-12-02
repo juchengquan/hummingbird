@@ -8,9 +8,11 @@ import "client-only"
  * section listing current items + an "Add" affordance that flips the
  * right rail to the matching tab.
  *
- * Skills get a different × semantic from everything else: clicking ×
- * mutes the skill for the *next send only*, not permanently. The
- * permanent on/off lives in the right-rail Skills tab. The mute state
+ * Tools (the built-in tool switches, still `skill` ids in code) get a
+ * different × semantic from everything else: clicking × mutes the tool
+ * for the *next send only*, not permanently. The permanent on/off lives
+ * in the right-rail Tools tab. The user skills (SKILL.md) that are on are
+ * listed under Skills, managed in the Skills tab. The mute state
  * is owned by the chat panel (it has to survive across sends) and
  * passed in as `mutedSkillIds` + `onToggleMute`.
  */
@@ -25,6 +27,7 @@ import {
   Plus,
   Search,
   Server,
+  Sparkles,
   X,
   Bookmark as BookmarkIcon,
 } from "lucide-react"
@@ -38,6 +41,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/shared/utils"
 import { useStore } from "@/client/hooks/use-store"
+import { useShallow } from "zustand/react/shallow"
 import type { ResourcesSidebarTab } from "@/client/hooks/store/slices/ui"
 import {
   useAttachedContext,
@@ -162,6 +166,15 @@ function PickerBody({
   const toggleConversationMcpResourceSelection = useStore(
     (s) => s.toggleConversationMcpResourceSelection
   )
+  // The workspace's user skills that are on (their instructions join the
+  // system prompt); on/off lives in the Skills tab.
+  const userSkillsOn = useStore(
+    useShallow((s) =>
+      s.userSkills.filter(
+        (k) => k.workspaceId === s.activeWorkspaceId && k.enabled && !k.deletedAt
+      )
+    )
+  )
 
   // Jump to a right-rail tab — open the rail if it isn't already and
   // switch tab. The chat view stays active so the user can keep
@@ -196,9 +209,9 @@ function PickerBody({
 
   return (
     <div ref={rootRef} className="py-1">
-      {/* Skills */}
+      {/* Tools — the built-in ones on in this chat */}
       <Section
-        title="Skills"
+        title="Tools"
         emptyHint={ctx.skills.length === 0 ? "none enabled" : undefined}
       >
         {ctx.skills.map((s) => (
@@ -208,6 +221,24 @@ function PickerBody({
             muted={mutedSkillIds.has(s.id)}
             onToggleMute={() => onToggleMute(s.id)}
           />
+        ))}
+        <AddRow onClick={() => jumpToTab("tools")} label="Manage tools" />
+      </Section>
+
+      <Divider />
+
+      {/* Skills — standing instructions (SKILL.md) on in this workspace */}
+      <Section
+        title="Skills"
+        emptyHint={userSkillsOn.length === 0 ? "none on" : undefined}
+      >
+        {userSkillsOn.map((k) => (
+          <li key={k.id}>
+            <div className="flex items-center gap-2 rounded-md px-1.5 py-1">
+              <Sparkles size={14} className="shrink-0 text-[var(--foreground)]" />
+              <span className="text-xs flex-1 min-w-0 truncate">{k.name}</span>
+            </div>
+          </li>
         ))}
         <AddRow onClick={() => jumpToTab("skills")} label="Manage skills" />
       </Section>

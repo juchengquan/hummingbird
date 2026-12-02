@@ -36,7 +36,7 @@ import { cn } from "@/shared/utils"
 import { ResourcesSidebar } from "@/components/sidebars/resources"
 import { ResourcesMobileDrawer } from "@/components/sidebars/resources-mobile-drawer"
 import { format } from "date-fns"
-import { WorkspaceDetailSheet } from "@/components/panels/workspace-detail-sheet"
+import { openWorkspaceSettings } from "@/components/panels/workspace-settings-store"
 import { WorkspaceRow } from "@/components/panels/workspace-row"
 
 export function WorkspacesPanel() {
@@ -74,7 +74,6 @@ export function WorkspacesPanel() {
     }))
   )
 
-  const [openDetailId, setOpenDetailId] = React.useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null)
   const [mounted, setMounted] = React.useState(false)
   // When set, the panel shows that workspace's detail page instead of the
@@ -84,7 +83,7 @@ export function WorkspacesPanel() {
   // Below the `lg` breakpoint the right rail (ResourcesSidebar) is hidden,
   // matching the chat page. We surface it via a slide-in drawer triggered
   // by a button in each header so mobile users still have access to
-  // Files / Notes / Skills / MCP / etc. State is ephemeral (drawers
+  // Sources / Notes / Tools / Skills / etc. State is ephemeral (drawers
   // shouldn't persist open across reloads).
   const [mobileResourcesOpen, setMobileResourcesOpen] = React.useState(false)
   const focusedWorkspace = focusedWorkspaceId
@@ -134,7 +133,7 @@ export function WorkspacesPanel() {
   const handleCreate = () => {
     const ws = createWorkspace("New Workspace")
     setActiveWorkspace(ws.id)
-    setOpenDetailId(ws.id)
+    openWorkspaceSettings(ws.id)
   }
 
   const formatDate = (d: Date | string) => {
@@ -217,7 +216,7 @@ export function WorkspacesPanel() {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setOpenDetailId(focusedWorkspace.id)}
+                onClick={() => openWorkspaceSettings(focusedWorkspace.id)}
                 className="gap-1.5"
                 aria-label="Open workspace settings"
               >
@@ -392,7 +391,7 @@ export function WorkspacesPanel() {
                       setActiveWorkspace(ws.id)
                       setFocusedWorkspaceId(ws.id)
                     }}
-                    onOpenSettings={() => setOpenDetailId(ws.id)}
+                    onOpenSettings={() => openWorkspaceSettings(ws.id)}
                     onRequestDelete={() => setConfirmDeleteId(ws.id)}
                     formatDate={formatDate}
                   />
@@ -430,10 +429,6 @@ export function WorkspacesPanel() {
       <ResourcesMobileDrawer
         open={mobileResourcesOpen}
         onOpenChange={setMobileResourcesOpen}
-      />
-      <WorkspaceDetailSheet
-        workspaceId={openDetailId}
-        onClose={() => setOpenDetailId(null)}
       />
     </div>
   )

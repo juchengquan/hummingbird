@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { format } from "date-fns"
 import {
   Sheet,
@@ -24,14 +24,36 @@ import { useStore } from "@/client/hooks/use-store"
 import { CHAT_MODELS } from "@/shared/models"
 import { WorkspaceMcpSection } from "@/components/panels/workspace-mcp-section"
 import { ScheduleSection } from "@/components/panels/schedule-section"
+import {
+  useWorkspaceSettings,
+  type WorkspaceSettingsSection,
+} from "@/components/panels/workspace-settings-store"
 import type { Workspace } from "@/shared/types"
+
+/** The app's one workspace settings sheet, opened through
+ *  `openWorkspaceSettings` (`workspace-settings-store.ts`). */
+export function WorkspaceSettingsHost() {
+  const target = useWorkspaceSettings((s) => s.target)
+  const close = useWorkspaceSettings((s) => s.close)
+  return (
+    <WorkspaceDetailSheet
+      // A new target remounts the sheet so its section scroll runs again.
+      key={target ? `${target.workspaceId}:${target.section ?? ""}` : "closed"}
+      workspaceId={target?.workspaceId ?? null}
+      section={target?.section}
+      onClose={close}
+    />
+  )
+}
 
 interface WorkspaceDetailSheetProps {
   workspaceId: string | null
+  /** Scroll this section into view when the sheet opens. */
+  section?: WorkspaceSettingsSection
   onClose: () => void
 }
 
-export function WorkspaceDetailSheet({ workspaceId, onClose }: WorkspaceDetailSheetProps) {
+export function WorkspaceDetailSheet({ workspaceId, section, onClose }: WorkspaceDetailSheetProps) {
   const workspace = useStore((s) =>
     workspaceId ? s.workspaces.find((w) => w.id === workspaceId) ?? null : null
   )
@@ -42,13 +64,19 @@ export function WorkspaceDetailSheet({ workspaceId, onClose }: WorkspaceDetailSh
         side="right"
         className="w-[480px] max-w-full sm:max-w-[90vw] p-0 gap-0 flex flex-col"
       >
-        <WorkspaceDetailBody workspace={workspace} />
+        <WorkspaceDetailBody workspace={workspace} section={section} />
       </SheetContent>
     </Sheet>
   )
 }
 
-function WorkspaceDetailBody({ workspace }: { workspace: Workspace }) {
+function WorkspaceDetailBody({
+  workspace,
+  section,
+}: {
+  workspace: Workspace
+  section?: WorkspaceSettingsSection
+}) {
   const renameWorkspace = useStore((s) => s.renameWorkspace)
   const setWorkspaceSystemPrompt = useStore((s) => s.setWorkspaceSystemPrompt)
   const setWorkspaceDefaultModel = useStore((s) => s.setWorkspaceDefaultModel)
@@ -60,6 +88,17 @@ function WorkspaceDetailBody({ workspace }: { workspace: Workspace }) {
   useEffect(() => {
     setName(workspace.name)
   }, [workspace.id, workspace.name])
+
+  // Opened at a section (the Tools tab's "Manage connections…"): bring it
+  // into view once the sheet has laid out.
+  const mcpRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (section !== "mcp") return
+    const id = requestAnimationFrame(() =>
+      mcpRef.current?.scrollIntoView({ block: "start" })
+    )
+    return () => cancelAnimationFrame(id)
+  }, [section])
 
   const commitName = () => {
     const trimmed = name.trim()
@@ -199,7 +238,11 @@ function WorkspaceDetailBody({ workspace }: { workspace: Workspace }) {
           )}
         </div>
 
-        <div className="pt-3 border-t border-[var(--border)]">
+        <div
+          ref={mcpRef}
+          id="workspace-settings-mcp"
+          className="pt-3 border-t border-[var(--border)] scroll-mt-5"
+        >
           <WorkspaceMcpSection workspaceId={workspace.id} />
         </div>
 

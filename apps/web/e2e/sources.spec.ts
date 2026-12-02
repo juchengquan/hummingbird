@@ -161,7 +161,7 @@ test("Sources: a file attached in the composer belongs to this chat — labelled
 })
 
 test("a saved Links tab opens on Sources after the upgrade (D4)", async ({ page }) => {
-  // A browser one version back, its rail left on Links.
+  // A browser from before the v39 step (store v38), its rail left on Links.
   await page.addInitScript(
     ({ version }) => {
       if (localStorage.getItem("e2e-seeded")) return
@@ -171,7 +171,7 @@ test("a saved Links tab opens on Sources after the upgrade (D4)", async ({ page 
       )
       localStorage.setItem("e2e-seeded", "1")
     },
-    { version: STORE_VERSION - 1 },
+    { version: 38 },
   )
   await page.goto("/")
   await page.getByRole("button", { name: "New chat" }).click()
