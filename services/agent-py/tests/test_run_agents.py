@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import time
 import uuid
@@ -31,7 +32,7 @@ from agent_py.model_allowlist import (
     get_model_allowlist,
     parse_allowlist,
 )
-from agent_py.runs import wiring
+from agent_py.runs import agents, wiring
 from agent_py.runs.agents import (
     AgentRefused,
     agents_for_model,
@@ -125,8 +126,14 @@ def test_an_unknown_runs_agents_id_refuses_boot() -> None:
 
 
 def test_served_is_enabled_and_implemented() -> None:
-    # Reserved ids have no harness yet: enabled, still not served.
-    assert served_agents(Settings(RUNS_AGENTS="standard,deep,claude-sdk")) == (STANDARD_AGENT,)
+    # `claude-sdk` has no harness yet: enabled, still not served. `deep` is
+    # (wave 4), with its extra installed (the dev group has it).
+    assert served_agents(Settings(RUNS_AGENTS="standard,deep,claude-sdk")) == (
+        STANDARD_AGENT,
+        "deep",
+    )
+    assert served_agents(Settings(RUNS_AGENTS="claude-sdk")) == (STANDARD_AGENT,)
+    assert served_agents(Settings()) == (STANDARD_AGENT,)  # deep is opt-in
     # The test agent exists only under the stub harness.
     assert served_agents(Settings(RUNS_AGENTS="stub-alt")) == (STANDARD_AGENT,)
     assert served_agents(Settings(RUNS_AGENTS="stub-alt", RUNS_STUB_HARNESS=True)) == (
@@ -254,8 +261,51 @@ def test_models_list_standard_only_by_default(monkeypatch: pytest.MonkeyPatch) -
 def test_models_list_reserved_agents_never_until_implemented(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    models = _models(monkeypatch, RUNS_AGENTS="standard,deep,claude-sdk", RUNS_STUB_HARNESS="false")
+    models = _models(monkeypatch, RUNS_AGENTS="standard,claude-sdk", RUNS_STUB_HARNESS="false")
     assert all(m["agents"] == ["standard"] for m in models)
+
+
+def test_models_list_deep_on_the_models_that_list_it_when_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw = json.loads(find_models_config().read_text())  # type: ignore[union-attr]
+    listing = {m["id"] for m in raw["models"] if "deep" in m.get("agents", [])}
+    models = _models(monkeypatch, RUNS_AGENTS="standard,deep,claude-sdk", RUNS_STUB_HARNESS="false")
+    assert models
+    for m in models:
+        assert m["agents"] == (["standard", "deep"] if m["id"] in listing else ["standard"])
+
+
+def test_deep_is_not_served_without_its_extra(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(agents, "deep_installed", lambda: False)
+    monkeypatch.setattr(agents, "_INSTALLED", {"deep": lambda: False})
+    settings = Settings(RUNS_AGENTS="standard,deep")
+    assert served_agents(settings) == (STANDARD_AGENT,)
+    # The deploy still boots: the standard harness only.
+    assert set(agents.build_agent_harnesses(settings).by_agent) == {STANDARD_AGENT}
+    models = _models(monkeypatch, RUNS_AGENTS="standard,deep", RUNS_STUB_HARNESS="false")
+    assert all(m["agents"] == ["standard"] for m in models)
+
+
+def test_deep_installed_reflects_the_extra(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert agents.deep_installed() is True
+    real = importlib.util.find_spec
+
+    def missing(name: str, *a: Any) -> Any:
+        return None if name == "deepagents" else real(name, *a)
+
+    monkeypatch.setattr(importlib.util, "find_spec", missing)
+    assert agents.deep_installed() is False
+
+
+def test_the_deep_harness_is_built_lazily_and_shares_the_tool_budgets() -> None:
+    harnesses = agents.build_agent_harnesses(Settings(RUNS_AGENTS="standard,deep"))
+    deep = harnesses.for_agent("deep")
+    standard = harnesses.standard
+    assert deep.name == "deep-v1" and standard.name == "loop-v1"
+    assert deep._budget is standard._budget  # type: ignore[attr-defined]
 
 
 def test_models_list_the_test_agent_under_the_stub_harness(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -363,6 +413,50 @@ def test_a_non_standard_agent_on_a_background_run_is_refused(client: TestClient)
     r = client.post("/v1/runs", json=body, headers=_auth())
     assert r.status_code == 400
     assert r.json()["code"] == "agent_interactive_only"
+
+
+@pytest.fixture
+def deep_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[TestClient, RunServices]]:
+    """`deep` served under the stub: the real deepagents graph over the
+    model-free transport (`deep_harness.stub_client_factory`)."""
+    services = _services(RUNS_AGENTS="standard,deep")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
+    app = create_app(enable_poller=False)
+    app.dependency_overrides[wiring.get_run_services] = lambda: services
+    with TestClient(app) as c:
+        yield c, services
+
+
+@pytest.mark.parametrize("signed_in", [False, True])
+def test_the_deep_agent_runs_the_deepagents_harness(
+    deep_client: tuple[TestClient, RunServices], signed_in: bool
+) -> None:
+    client, services = deep_client
+    body = _body(agent="deep", model="anthropic/claude-haiku-4.5")
+    r = client.post("/v1/runs", json=body, headers=_auth() if signed_in else {})
+    assert r.status_code == 200
+    assert _final_text(r.text) == "Deep stub reply to: hello"
+    assert services.memory_repo.agent_of(body["runId"]) == ("deep", "deep-v1")
+
+
+def test_deep_is_refused_for_a_model_that_does_not_list_it(
+    deep_client: tuple[TestClient, RunServices],
+) -> None:
+    client, _ = deep_client
+    r = client.post("/v1/runs", json=_body(agent="deep", model="openai/gpt-5.5"))
+    assert r.status_code == 400
+    assert r.json()["code"] in ("agent_unavailable", "unknown_model")
+
+
+def test_deep_on_a_background_run_is_refused(deep_client: tuple[TestClient, RunServices]) -> None:
+    client, services = deep_client
+    body = _body(
+        agent="deep", model="anthropic/claude-haiku-4.5", mode="background", goal="g", maxSteps=1
+    )
+    r = client.post("/v1/runs", json=body, headers=_auth())
+    assert r.status_code == 400
+    assert r.json()["code"] == "agent_interactive_only"
+    assert not services.memory_repo.contains(body["runId"])
 
 
 def test_the_alt_agent_is_unknown_without_the_stub_harness(monkeypatch: pytest.MonkeyPatch) -> None:

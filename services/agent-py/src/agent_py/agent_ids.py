@@ -13,12 +13,16 @@ from __future__ import annotations
 STANDARD_AGENT = "standard"
 """The native harness (`runs/native_harness.py`) — every run's default."""
 
-RESERVED_AGENTS: tuple[str, ...] = ("deep", "claude-sdk")
-"""Ids a later wave implements (LangChain deepagents, the Claude Agent
-SDK). Known — the catalog and `RUNS_AGENTS` may name them — but never
-served until a harness is registered for them."""
+DEEP_AGENT = "deep"
+"""LangChain deepagents (`runs/deep_harness.py`, harness trials wave 4);
+served when `RUNS_AGENTS` lists it and the `deep` extra is installed."""
 
-CATALOG_AGENTS: frozenset[str] = frozenset({STANDARD_AGENT, *RESERVED_AGENTS})
+RESERVED_AGENTS: tuple[str, ...] = ("claude-sdk",)
+"""Ids a later wave implements (the Claude Agent SDK). Known — the
+catalog and `RUNS_AGENTS` may name them — but never served until a
+harness is registered for them."""
+
+CATALOG_AGENTS: frozenset[str] = frozenset({STANDARD_AGENT, DEEP_AGENT, *RESERVED_AGENTS})
 """What a `config/models.json` model's `agents` may list."""
 
 STUB_ALT_AGENT = "stub-alt"
@@ -34,6 +38,7 @@ KNOWN_AGENTS: frozenset[str] = CATALOG_AGENTS | frozenset(TEST_AGENTS)
 
 __all__ = [
     "CATALOG_AGENTS",
+    "DEEP_AGENT",
     "KNOWN_AGENTS",
     "RESERVED_AGENTS",
     "STANDARD_AGENT",

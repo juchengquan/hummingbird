@@ -333,8 +333,8 @@ def serve(backend: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..
         monkeypatch.setattr(
             agents,
             "build_native_harness",
-            lambda settings: native_harness.build_native_harness(
-                settings, client=model, build_tools=_toolset, suggestions=False
+            lambda settings, **kw: native_harness.build_native_harness(
+                settings, client=model, build_tools=_toolset, suggestions=False, **kw
             ),
         )
         # The executor (background runs) resolves its client per model.
