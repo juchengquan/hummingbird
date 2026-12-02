@@ -123,10 +123,15 @@ export function SavedTab() {
   )
   const inChat = useMemo(() => new Set(conversation?.savedItemIds ?? []), [conversation?.savedItemIds])
 
-  // `openSavedTab({ focusId })`: bring the item into view and open it.
+  // `openSavedTab({ focusId })`: bring the item into view and open it —
+  // clearing This chat and the search if they hide it.
   useEffect(() => {
     if (!focusId) return
-    setExpanded((prev) => new Set(prev).add(focusId))
+    if (!items.some((i) => i.id === focusId)) {
+      setThisChat(false)
+      setQuery("")
+    }
+    setExpanded((prev) => (prev.has(focusId) ? prev : new Set(prev).add(focusId)))
     const el = listRef.current?.querySelector(`[data-saved-id="${CSS.escape(focusId)}"]`)
     if (el) {
       el.scrollIntoView({ block: "nearest" })
