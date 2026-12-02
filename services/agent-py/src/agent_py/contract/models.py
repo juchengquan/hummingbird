@@ -39,7 +39,9 @@ class ApiError(BaseModel):
     `run_id_conflict`, `run_already_resumed`, `run_already_answered`,
     `run_answer_applied` and `invalid_attachment`, and use
     `invalid_state`; 0.9.0 adds `unknown_agent`, `agent_unavailable`
-    and `agent_interactive_only` (`startRun`, `RunForwardedProps.agent`).
+    and `agent_interactive_only` (`startRun`, `RunForwardedProps.agent`);
+    0.10.0 adds `harness_busy` (`startRun`, 503) and, as a run's
+    `error.code`, `checkpoint_too_large`.
 
     """
 
