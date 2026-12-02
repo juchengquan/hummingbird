@@ -139,9 +139,11 @@ async def test_another_users_explained_note_is_not_readable(db: Db) -> None:
         uuid.UUID(db.workspace),
     )
     other, _, _ = await seed_user(db.conn)
-    assert await _as(
-        db, other, "SELECT count(*) FROM public.notes WHERE id = $1", note
-    ) == (None, 0)
-    assert await _as(
-        db, db.user, "SELECT kind FROM public.notes WHERE id = $1", note
-    ) == (None, "explained")
+    assert await _as(db, other, "SELECT count(*) FROM public.notes WHERE id = $1", note) == (
+        None,
+        0,
+    )
+    assert await _as(db, db.user, "SELECT kind FROM public.notes WHERE id = $1", note) == (
+        None,
+        "explained",
+    )
