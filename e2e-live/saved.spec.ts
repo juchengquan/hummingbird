@@ -26,7 +26,7 @@ async function signedIn(page: Page): Promise<string> {
   const raw = "base64-" + Buffer.from(JSON.stringify(s)).toString("base64url")
   await page.context().addCookies([{ name: "sb-127-auth-token", value: raw, domain: "127.0.0.1", path: "/" }])
   const id = crypto.randomUUID(), now = new Date().toISOString()
-  const seed = { workspaces: [{ id, name: "Saved", createdAt: now, updatedAt: now }], activeWorkspaceId: id, conversations: [] }
+  const seed = { workspaces: [{ id, name: "Shelf", createdAt: now, updatedAt: now }], activeWorkspaceId: id, conversations: [] }
   await page.addInitScript(({ seed, version }) => {
     if (localStorage.getItem("e2e-seeded")) return
     localStorage.setItem("hummingbird-storage", JSON.stringify({ state: seed, version }))
