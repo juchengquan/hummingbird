@@ -95,6 +95,7 @@ def test_repo_catalog_offers_the_trial_agents_per_h12() -> None:
         "anthropic/claude-sonnet-4.6",
         "anthropic/claude-haiku-4.5",
         "deepseek/deepseek-v4-flash",
+        "deepseek/deepseek-v4-pro",
         "minimax/minimax-m2.7",
         "minimax/minimax-m3.1-flash",
         "minimax/minimax-m3",

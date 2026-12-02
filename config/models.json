@@ -91,6 +91,7 @@
       "provider": "DeepSeek",
       "contextWindow": 1000000,
       "supportsReasoningEffort": true,
+      "agents": ["deep", "claude-sdk"],
       "routes": [
         { "via": "deepseek", "upstreamId": "deepseek-v4-pro" },
         { "via": "gateway" }
