@@ -1,7 +1,8 @@
 # Plan: the right sidebar
 
-Status: **Decided, not started.** Decided in a design interview on
-2026-12-02 (R1–R10 below).
+Status: **Done.** Wave 1 #324, wave 2 #326, wave 3 #325. Decided in a
+design interview on 2026-12-02 (R1–R10 below); R10 and the items under
+"Later" are still open.
 
 ## Goal
 
