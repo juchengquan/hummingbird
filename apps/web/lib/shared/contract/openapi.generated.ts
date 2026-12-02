@@ -544,9 +544,9 @@ export interface paths {
          *     at once (0.10.0, H16: the Claude Agent SDK, one CLI session per
          *     run) answers `503 harness_busy` when none is free — also before
          *     anything is created, and also for a resume on that agent; retry
-         *     shortly. A run on such an agent that would pause with more saved
-         *     state than the backend keeps fails with `error.code`
-         *     `checkpoint_too_large` (H19).
+         *     shortly. A run on a trial agent (`deep`, `claude-sdk`) that would
+         *     pause with more saved state than the backend keeps fails with
+         *     `error.code` `checkpoint_too_large` (H19).
          *
          *     A `forwardedProps.model` outside the backend's allow-list is `400
          *     unknown_model`, answered before the run exists:

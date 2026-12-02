@@ -782,10 +782,12 @@ async def test_the_session_cap_refuses_past_its_limit(tmp_path: Path) -> None:
 
 def test_the_factory_caps_sessions_from_the_settings(tmp_path: Path) -> None:
     built = build_claude_sdk_harness(
-        Settings(CLAUDE_SDK_MAX_SESSIONS=2, RUNS_CHECKPOINT_MAX_BYTES=123),
+        Settings(CLAUDE_SDK_MAX_SESSIONS=2, RUNS_CHECKPOINT_MAX_BYTES=2048),
         session_factory=FakeCli(),
     )
     assert isinstance(built, CappedHarness) and built.max_sessions == 2
+    # The one cap the `deep` agent reads too (settings.py, H19).
+    assert built.inner._max_checkpoint == 2048  # type: ignore[attr-defined]
     assert built.name == HARNESS_NAME
 
 

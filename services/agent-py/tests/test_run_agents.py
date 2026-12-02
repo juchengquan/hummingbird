@@ -334,7 +334,7 @@ def test_the_claude_sdk_harness_shares_the_tool_budgets() -> None:
     harnesses = agents.build_agent_harnesses(Settings(RUNS_AGENTS="standard,deep,claude-sdk"))
     capped = harnesses.for_agent("claude-sdk")
     assert isinstance(capped, CappedHarness)
-    inner = capped._inner  # type: ignore[attr-defined]
+    inner = capped.inner
     assert inner._budget is harnesses.standard._budget  # type: ignore[attr-defined]
     assert inner._budget is harnesses.for_agent("deep")._budget  # type: ignore[attr-defined]
 
