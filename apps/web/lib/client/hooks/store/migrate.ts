@@ -9,7 +9,7 @@ import { isInlineDataUrl, messageBlobKey, messageBlobRef } from "@/shared/messag
  * step in `runMigrations`. Wired into the `version` field of the persist
  * config in `use-store.ts`.
  */
-export const STORE_VERSION = 38
+export const STORE_VERSION = 39
 
 /**
  * Sequential schema migrations from older persisted shapes to the
@@ -717,8 +717,22 @@ export function runMigrations(
       })
     }
   }
+  if (fromVersion < 39) {
+    // The right rail's Files, Links and MCP tabs became one Sources tab
+    // (docs/PLAN-right-rail.md D4, wave 1). A saved tab id that's gone
+    // lands on Sources; every other value is left as it was.
+    if (
+      "resourcesSidebarTab" in state &&
+      (RETIRED_SOURCES_TABS as readonly unknown[]).includes(state.resourcesSidebarTab)
+    ) {
+      state.resourcesSidebarTab = "sources"
+    }
+  }
   return persistedState
 }
+
+/** The rail tab ids v38 folded into `sources`. */
+const RETIRED_SOURCES_TABS = ["files", "links", "mcp"] as const
 
 /** Every `ChatBackend` value a build has persisted (v20 → v35). */
 const KNOWN_CHAT_BACKENDS = ["ts", "python", "ts-service", "python-runs"] as const

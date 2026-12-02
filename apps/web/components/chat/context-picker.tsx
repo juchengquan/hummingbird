@@ -38,6 +38,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/shared/utils"
 import { useStore } from "@/client/hooks/use-store"
+import type { ResourcesSidebarTab } from "@/client/hooks/store/slices/ui"
 import {
   useAttachedContext,
   type AttachedBookmark,
@@ -165,9 +166,7 @@ function PickerBody({
   // Jump to a right-rail tab — open the rail if it isn't already and
   // switch tab. The chat view stays active so the user can keep
   // typing; they just see the rail change behind the popover.
-  const jumpToTab = (
-    tab: "files" | "notes" | "artifacts" | "skills" | "pins" | "mcp" | "links"
-  ) => {
+  const jumpToTab = (tab: ResourcesSidebarTab) => {
     setActiveView("chat")
     setResourcesSidebarOpen(true)
     setResourcesSidebarTab(tab)
@@ -262,16 +261,16 @@ function PickerBody({
         ))}
         <AddRow onClick={onPickFile} label="Upload file" />
         <AddRow
-          onClick={() => jumpToTab("files")}
-          label="Browse workspace files"
+          onClick={() => jumpToTab("sources")}
+          label="Browse sources"
         />
       </Section>
 
       <Divider />
 
-      {/* URL bookmarks */}
+      {/* URL bookmarks — "web pages" in the Sources tab */}
       <Section
-        title="Bookmarks"
+        title="Web pages"
         emptyHint={ctx.bookmarks.length === 0 ? "none attached" : undefined}
       >
         {ctx.bookmarks.map((b) => (
@@ -281,7 +280,7 @@ function PickerBody({
             onDetach={() => toggleConversationUrlBookmarkSelection(b.id)}
           />
         ))}
-        <AddRow onClick={() => jumpToTab("links")} label="Add URL" />
+        <AddRow onClick={() => jumpToTab("sources")} label="Add web page" />
       </Section>
 
       {ctx.mcpResources.length > 0 || true ? (
@@ -302,8 +301,8 @@ function PickerBody({
               />
             ))}
             <AddRow
-              onClick={() => jumpToTab("mcp")}
-              label="Manage MCP servers"
+              onClick={() => jumpToTab("sources")}
+              label="Add MCP resource"
             />
           </Section>
         </>

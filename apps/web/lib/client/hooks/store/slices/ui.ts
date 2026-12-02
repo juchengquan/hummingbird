@@ -20,15 +20,17 @@ const EMPTY_PINS: readonly PinnedExplanation[] = Object.freeze([])
 export type Theme = "system" | "dark" | "light"
 export type ColorScheme = "default" | "anthropic"
 
-/** Tab ids for the right resources sidebar. */
+/**
+ * Tab ids for the right resources sidebar. `sources` (files, web pages and
+ * MCP resources — what the AI reads in this chat) replaced `files` /
+ * `links` / `mcp` at store v38 (docs/PLAN-right-rail.md, wave 1).
+ */
 export type ResourcesSidebarTab =
-  | "files"
+  | "sources"
   | "notes"
   | "artifacts"
   | "skills"
   | "pins"
-  | "mcp"
-  | "links"
   | "project"
 
 /**
@@ -197,7 +199,7 @@ export const createUiSlice: SliceCreator<UiSlice> = (set, get) => ({
   // Right resources sidebar — default open on first load; the mobile
   // override happens in ResourcesSidebar's first-mount effect.
   resourcesSidebarOpen: true,
-  resourcesSidebarTab: "files",
+  resourcesSidebarTab: "sources",
   // Tasks panel — closed until the user launches a task.
   tasksPanelOpen: false,
   resourcesSidebarWidth: 272,

@@ -52,6 +52,9 @@ const PAGE_MAP: PageMap = {
 
   // 04-files-and-attachments.md
   "panel:sources": "04-files-and-attachments.md",
+  "panel:sources-tab": "04-files-and-attachments.md",
+  "panel:add-web-page-dialog": "04-files-and-attachments.md",
+  "panel:mcp-resource-picker-dialog": "04-files-and-attachments.md",
 
   // 05-conversations-and-workspaces.md
   "sidebar:conversation-item": "05-conversations-and-workspaces.md",
@@ -86,8 +89,10 @@ const PAGE_MAP: PageMap = {
   // 11-notes-and-bookmarks.md
   "panel:notes-tab": "11-notes-and-bookmarks.md",
   "panel:pins-tab": "11-notes-and-bookmarks.md",
-  "panel:url-bookmarks-tab": "11-notes-and-bookmarks.md",
   "panel:artifacts-tab": "11-notes-and-bookmarks.md",
+
+  // 24-mcp-server-config.md
+  "panel:workspace-mcp-section": "24-mcp-server-config.md",
 
   // 14-library.md
   "panel:library": "14-library.md",

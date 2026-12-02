@@ -87,7 +87,7 @@ describe("partializeState — frozen persisted shape", () => {
       documents: [],
       activeDocumentId: null,
       resourcesSidebarOpen: true,
-      resourcesSidebarTab: "files",
+      resourcesSidebarTab: "sources",
       tasksPanelOpen: false,
       sidebarWidth: 256,
       resourcesSidebarWidth: 272,
@@ -141,7 +141,9 @@ describe("partializeState — frozen persisted shape", () => {
     // v37: `chatBackend` is removed (wave 13, Q145) — the one key change.
     // v38: a conversation may carry `runAgent` (the chat's agent, harness
     // trials wave 3) — inside `conversations`, so the key set is unchanged.
-    expect(STORE_VERSION).toBe(38)
+    // v39: `resourcesSidebarTab` 'files' / 'links' / 'mcp' → 'sources'
+    // (right rail wave 1, D4). Same key set.
+    expect(STORE_VERSION).toBe(39)
   })
 
   test("v38: a conversation's agent persists with it", () => {

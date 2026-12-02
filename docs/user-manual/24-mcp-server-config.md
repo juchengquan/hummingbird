@@ -1,16 +1,19 @@
-<!-- pages-for: panel:mcp-tab -->
-<!-- related: services/agent-py/src/agent_py/routers/mcp.py, apps/web/lib/client/hooks/store/slices/mcp.ts, apps/web/components/panels/mcp-tab.tsx -->
+<!-- pages-for: panel:workspace-mcp-section -->
+<!-- related: services/agent-py/src/agent_py/routers/mcp.py, apps/web/lib/client/hooks/store/slices/mcp.ts, apps/web/components/panels/workspace-mcp-section.tsx, apps/web/components/panels/sources-tab.tsx -->
 
 # MCP server config
 
 ## What it is
 The Model Context Protocol (MCP) lets Hummingbird call tools
 exposed by external servers. Each user configures their own
-servers in the **MCP** right-rail tab.
+servers in workspace settings, in the **MCP** section. Resources a
+server exposes are added to a chat from the right rail's **Sources**
+tab (**Add from MCP...**, then tick them - see
+[Files & attachments](04-files-and-attachments.md)).
 
 ## Adding a server
 
-1. Open the **MCP** tab in the right rail.
+1. Open workspace settings and go to the **MCP** section.
 2. Click **+ Add server**.
 3. Pick **Local** or **Cloud** mode.
 4. Fill in the server name, transport (stdio / http), command or

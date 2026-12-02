@@ -17,7 +17,7 @@ async function newChat(page: Page) {
   await composer(page).waitFor()
 }
 
-/** The resources panel on one of its tabs ("Files", "Links", …). */
+/** The resources panel on one of its tabs ("Sources", "Notes", …). */
 async function resourcesTab(page: Page, label: string) {
   const tab = page.getByRole("button", { name: label, exact: true })
   if ((await tab.getAttribute("aria-pressed")) !== "true") await tab.click()
@@ -50,14 +50,14 @@ const storedFile = (page: Page, name: string) =>
     return ((s.state?.files ?? []) as StoredFile[]).find((f) => f.name === name) ?? null
   }, name)
 
-/** Upload a small text file to the workspace through the Files tab; its text is extracted. */
+/** Upload a small text file to the workspace through the Sources tab; its text is extracted. */
 async function uploadAndExtract(page: Page) {
   const name = `notes-${crypto.randomUUID().slice(0, 8)}.md`
   const marker = `MARKER-${crypto.randomUUID().slice(0, 8)}`
   await newChat(page)
-  await resourcesTab(page, "Files")
+  await resourcesTab(page, "Sources")
   const chooser = page.waitForEvent("filechooser")
-  await page.getByRole("button", { name: "Upload files to workspace" }).click()
+  await page.getByRole("button", { name: "Upload file", exact: true }).click()
   await (await chooser).setFiles({ name, mimeType: "text/markdown", buffer: Buffer.from(`# Notes\n\n${marker} is in here.\n`) })
   const row = page.getByText(name, { exact: true }).first()
   await expect(row).toBeVisible()
@@ -77,11 +77,11 @@ test("signed out: a bookmark is fetched by agent-py, under its URL policy", asyn
   const name = crypto.randomUUID().slice(0, 8)
   await page.goto("/")
   await newChat(page)
-  await resourcesTab(page, "Links")
+  await resourcesTab(page, "Sources")
   const asked = page.waitForRequest((req) => req.url() === "http://127.0.0.1:8171/v1/url/fetch" && req.method() === "POST")
-  await page.getByRole("button", { name: "Add a bookmark to the workspace" }).click()
+  await page.getByRole("button", { name: "Add web page", exact: true }).click()
   await page.getByPlaceholder("https://example.com/article").fill(`http://127.0.0.1:8172/page/${name}`)
-  await page.getByRole("button", { name: "Save bookmark" }).click()
+  await page.getByRole("dialog", { name: "Add a web page" }).getByRole("button", { name: "Add web page" }).click()
   const req = await asked
   expect(await req.headerValue("authorization")).toBeNull()
   await expect(page.getByText(/private range/)).toBeVisible()

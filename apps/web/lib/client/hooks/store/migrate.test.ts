@@ -290,3 +290,33 @@ describe("v<38 — a chat's agent (harness trials wave 3)", () => {
     })
   })
 })
+
+describe("v<39 — Files / Links / MCP tabs became Sources (right rail D4)", () => {
+  test("each retired tab id lands on 'sources'", () => {
+    for (const tab of ["files", "links", "mcp"]) {
+      expect(runMigrations({ resourcesSidebarTab: tab, theme: "dark" }, 38)).toEqual({
+        resourcesSidebarTab: "sources",
+        theme: "dark",
+      })
+    }
+  })
+
+  test("every other tab id is left alone", () => {
+    for (const tab of ["notes", "artifacts", "pins", "skills", "project", "sources"]) {
+      expect(runMigrations({ resourcesSidebarTab: tab }, 38)).toEqual({ resourcesSidebarTab: tab })
+    }
+  })
+
+  test("no saved tab: nothing is added", () => {
+    expect(runMigrations({ theme: "dark" }, 38)).toEqual({ theme: "dark" })
+  })
+
+  test("an old browser's v6 seed ('files') ends on 'sources'", () => {
+    const out = runMigrations({}, 5) as Record<string, unknown>
+    expect(out.resourcesSidebarTab).toBe("sources")
+  })
+
+  test("already-v39 state is not touched", () => {
+    expect(runMigrations({ resourcesSidebarTab: "files" }, 39)).toEqual({ resourcesSidebarTab: "files" })
+  })
+})
