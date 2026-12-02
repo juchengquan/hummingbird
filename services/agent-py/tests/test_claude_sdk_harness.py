@@ -260,6 +260,18 @@ async def test_parallel_calls_each_get_their_own_output(tmp_path: Path) -> None:
         assert order.index(("tool_input", cid)) < order.index(("tool_output", cid))
 
 
+async def test_a_call_is_matched_by_name_when_its_args_differ(tmp_path: Path) -> None:
+    fetch = tool("webFetch", result="PAGE")
+    cli = FakeCli(
+        Script([Turn(calls=[("c1", "webFetch", {"n": 1})]), Turn(text="ok")], float_args=True)
+    )
+    r = await drive(harness(cli, tmp_path, tools=toolset(fetch)), run_input())
+    assert [(e.kind, e.tool_call_id) for e in r.events if e.kind.startswith("tool_")] == [
+        ("tool_input", "c1"),
+        ("tool_output", "c1"),
+    ]
+
+
 # --- the lockdown, the env ---------------------------------------------------------------------
 
 

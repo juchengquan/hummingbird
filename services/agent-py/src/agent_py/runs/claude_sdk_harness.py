@@ -761,8 +761,17 @@ class _Calls:
         return _decision("allow")
 
     def claim(self, name: str, args: Mapping[str, Any]) -> str | None:
+        """The id of the call a handler is running: the oldest unclaimed one
+        the hook saw with these args — else with this tool's name (the
+        handler's args are the hook's, but not byte for byte guaranteed)."""
         queue = self.unclaimed.get(_key(name, args))
-        return queue.popleft() if queue else None
+        if queue:
+            return queue.popleft()
+        prefix = name + "\x00"
+        for key, other in self.unclaimed.items():
+            if key.startswith(prefix) and other:
+                return other.popleft()
+        return None
 
     async def run_tool(
         self,

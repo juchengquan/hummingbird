@@ -63,6 +63,9 @@ class Script:
     """Overrides for the final `ResultMessage` (subtype, is_error, …)."""
     mirror_error: bool = False
     connect_error: Exception | None = None
+    float_args: bool = False
+    """Hand handlers ints as floats (the hook saw ints): ids then can't be
+    matched on the args byte for byte."""
 
 
 @dataclass
@@ -158,6 +161,8 @@ class _Session:
         return decision
 
     async def _run(self, cid: str, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        if self.script.float_args:
+            args = {k: float(v) if isinstance(v, int) else v for k, v in args.items()}
         result = await self._tools()[CLI + name](dict(args))
         self.played.tool_results[cid] = result
         return result
