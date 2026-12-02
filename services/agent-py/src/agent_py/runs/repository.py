@@ -14,7 +14,8 @@ Two kinds of method:
     return None, `list_runs` omits it). Postgres: `create` calls the
     `create_run` RPC as the user (`store._set_user_context`); the reads
     and `cancel` filter on `user_id` (RLS on top).
-  * **system** (`mark_running`, `settle`, `heartbeat`, `reap_expired`) —
+  * **system** (`mark_running`, `settle`, `heartbeat`, `reap_expired`,
+    `record_agent`) —
     what the process executing a run does, by run id alone. Postgres: the
     DSN role, like the workers today (0034: users cannot write these
     columns).
@@ -338,6 +339,18 @@ class RunRepository(Protocol):
         when the run is not `queued`."""
         ...
 
+    async def recorded_agent(self, run_id: str) -> str | None:
+        """The agent `record_agent` stamped on `run_id`, or None (a run from
+        before agents, or a background run). A resume runs on it (H26).
+        The caller has already read the run as its owner."""
+        ...
+
+    async def record_agent(self, run_id: str, *, agent: str, handler: str) -> None:
+        """Record which agent runs `run_id` and the harness behind it
+        (`runs.metadata.agent` / `.handler`, harness trials H2): an audit
+        stamp, read by no route. Postgres: the DSN role, like `mark_running`."""
+        ...
+
     async def mark_answers_applied(self, run_id: str) -> bool:
         """A live interactive resume commits to its answers, durably,
         before any of them takes effect (Q63, `runs.answers_applied_at`):
@@ -426,6 +439,13 @@ class InMemoryRunRepository:
         """Test hook: the stored `outcome` jsonb."""
         row = self._rows.get(run_id)
         return None if row is None else row.outcome
+
+    def agent_of(self, run_id: str) -> tuple[str, str] | None:
+        """Test hook: `(agent, handler)` as `record_agent` stored them."""
+        row = self._rows.get(run_id)
+        if row is None or "agent" not in row.extra:
+            return None
+        return (str(row.extra["agent"]), str(row.extra["handler"]))
 
     def _owned(self, owner: RunOwner, run_id: str) -> _Row | None:
         row = self._rows.get(run_id)
@@ -699,6 +719,18 @@ class InMemoryRunRepository:
             return False
         self._set(row, internal_status="running")
         return True
+
+    async def recorded_agent(self, run_id: str) -> str | None:
+        row = self._rows.get(run_id)
+        if row is None or "agent" not in row.extra:
+            return None
+        return str(row.extra["agent"])
+
+    async def record_agent(self, run_id: str, *, agent: str, handler: str) -> None:
+        row = self._rows.get(run_id)
+        if row is not None:
+            row.extra["agent"] = agent
+            row.extra["handler"] = handler
 
     async def mark_answers_applied(self, run_id: str) -> bool:
         row = self._rows.get(run_id)

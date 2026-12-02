@@ -87,6 +87,9 @@ export const CONVERSATION_LOCAL_ONLY_KEYS = [
   // Privacy opt-out from memory extraction — losing it on a pull would
   // silently resume extraction on a chat the user opted out of.
   "memoryOff",
+  // The chat's agent (harness trials wave 3): no cloud column; a pull
+  // keeps the local choice.
+  "runAgent",
   "selectedArtifactIds",
   "webSearchConfig",
   "webFetchConfig",

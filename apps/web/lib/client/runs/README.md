@@ -243,7 +243,12 @@ run (a rejoin after a reload) restores the paused run's output first
    be sent" bubble (Retry re-reads the chat's attachments). On a resume
    the attachments ride again in the paused request's `forwardedProps`; after
    a reload `composeResumeInput` rebuilds them from the conversation's
-   current selection. Still not sent (Q32; the plan's Phase 3 checklist):
+   current selection. **The chat's agent** (contract 0.9.0, harness
+   trials): `agentForRun(conv.runAgent, model)` (`@/shared/run-agents`) as
+   `forwardedProps.agent` — only when it isn't `standard` and the turn's
+   model offers it in `GET /v1/models`; a refusal (`unknown_agent` /
+   `agent_unavailable` / `agent_interactive_only`) is the "Agent not
+   available" bubble. Still not sent (Q32; the plan's Phase 3 checklist):
    sandbox files. The
    contract caps `systemPrompt` at 20 000 chars and `skills` at 10 — `422`
    past them.

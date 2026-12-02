@@ -41,7 +41,7 @@ import uvicorn
 
 from agent_py import executor
 from agent_py.main import create_app
-from agent_py.runs import native_harness, wiring
+from agent_py.runs import agents, native_harness
 from agent_py.runs.harness import RunInput
 from agent_py.runs.native_harness import Toolset
 from agent_py.tools.ask_user import build_ask_user_tool
@@ -331,7 +331,7 @@ def serve(backend: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..
         for key, value in values.items():
             monkeypatch.setenv(key, value)
         monkeypatch.setattr(
-            wiring,
+            agents,
             "build_native_harness",
             lambda settings: native_harness.build_native_harness(
                 settings, client=model, build_tools=_toolset, suggestions=False

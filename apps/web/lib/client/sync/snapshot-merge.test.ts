@@ -71,6 +71,7 @@ function fullConversation(id = "c1", messages: Message[] = [fullMessage()]): Req
     pinned: true,
     systemPrompt: "be brief",
     memoryOff: true,
+    runAgent: "deep",
     selectedFileIds: ["f1"],
     fileRetrievalModes: { f1: "rag" },
     selectedMcpResourceIds: ["r1"],

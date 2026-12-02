@@ -259,3 +259,34 @@ describe("v<37 — the chat-backend setting is removed (wave 13, Q138/Q145)", ()
     expect(runMigrations({ chatBackend: "ts" }, 37)).toEqual({ chatBackend: "ts" })
   })
 })
+
+describe("v<38 — a chat's agent (harness trials wave 3)", () => {
+  type Conv = { id: string; runAgent?: unknown }
+  const convs = (out: unknown) => (out as { conversations: Conv[] }).conversations
+
+  test("a valid agent id is kept; standard, empty or non-string values go (absent = standard)", () => {
+    const out = runMigrations(
+      {
+        conversations: [
+          { id: "a", runAgent: "deep" },
+          { id: "b", runAgent: "standard" },
+          { id: "c", runAgent: "" },
+          { id: "d", runAgent: 7 },
+          { id: "e" },
+        ],
+      },
+      37,
+    )
+    expect(convs(out)).toEqual([{ id: "a", runAgent: "deep" }, { id: "b" }, { id: "c" }, { id: "d" }, { id: "e" }])
+  })
+
+  test("conversations that aren't an array pass through", () => {
+    expect(runMigrations({ conversations: "x" }, 37)).toEqual({ conversations: "x" })
+  })
+
+  test("already-v38 state is not touched", () => {
+    expect(runMigrations({ conversations: [{ id: "b", runAgent: "standard" }] }, 38)).toEqual({
+      conversations: [{ id: "b", runAgent: "standard" }],
+    })
+  })
+})

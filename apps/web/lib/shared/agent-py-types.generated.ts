@@ -758,6 +758,7 @@ export interface components {
             };
             metadata?: components["schemas"]["Metadata"] | null;
         };
+        Agent: string;
         AllowedMcpServerId: string;
         /**
          * AnswerRunRequest
@@ -1776,6 +1777,8 @@ export interface components {
             previousRunId?: string | null;
             /** Model */
             model?: string | null;
+            /** Agent */
+            agent?: string | null;
             /** Systemprompt */
             systemPrompt?: string | null;
             /** Skills */
@@ -1984,6 +1987,17 @@ export interface components {
             id: string;
             /** Tasks */
             tasks: boolean;
+            /**
+             * Agents
+             * @example [
+             *       "standard"
+             *     ]
+             * @example [
+             *       "standard",
+             *       "deep"
+             *     ]
+             */
+            agents: components["schemas"]["Agent"][];
         };
         /** @enum {string} */
         ShareKind: "conversation" | "document";

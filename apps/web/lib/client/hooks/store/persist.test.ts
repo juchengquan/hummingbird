@@ -139,7 +139,15 @@ describe("partializeState — frozen persisted shape", () => {
     // v36: `chatBackend` may be persisted as null — unset, follow the
     // deploy (wave 11, Q110). Same key set.
     // v37: `chatBackend` is removed (wave 13, Q145) — the one key change.
-    expect(STORE_VERSION).toBe(37)
+    // v38: a conversation may carry `runAgent` (the chat's agent, harness
+    // trials wave 3) — inside `conversations`, so the key set is unchanged.
+    expect(STORE_VERSION).toBe(38)
+  })
+
+  test("v38: a conversation's agent persists with it", () => {
+    const conversations = [{ id: "c", messages: [], runAgent: "stub-alt" }]
+    const persisted = partializeState({ conversations, files: [], artifacts: [] } as unknown as AppState)
+    expect(persisted.conversations[0].runAgent).toBe("stub-alt")
   })
 
   test("v34: artifact references persist only once IndexedDB confirms; inline values verbatim", () => {

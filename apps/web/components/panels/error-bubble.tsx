@@ -6,6 +6,7 @@ import { AlertTriangle, ChevronDown, LogIn, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { AUTH_REQUIRED_TITLE, openSignIn } from "@/client/auth/auth-required"
 import {
+  AGENT_UNAVAILABLE_MESSAGE,
   AUTH_REQUIRED_MESSAGE,
   INVALID_ATTACHMENT_MESSAGE,
 } from "@/shared/api-errors"
@@ -24,6 +25,7 @@ const ERROR_TITLES: Record<string, string> = {
   provider: "Provider error",
   network: "Network error",
   answer_applied: "This answer was already acted on",
+  agent_unavailable: "Agent not available",
   unknown: "Something went wrong",
 }
 
@@ -34,6 +36,7 @@ const ERROR_HINTS: Record<string, string> = {
   unknown_model:
     "This model isn't available on this server — pick another model or add your own gateway key.",
   invalid_attachment: INVALID_ATTACHMENT_MESSAGE,
+  agent_unavailable: AGENT_UNAVAILABLE_MESSAGE,
   answer_applied:
     "An earlier try used this answer before it stopped, so the question can't be answered again. Retry sends your message again.",
 }
@@ -78,6 +81,9 @@ interface ErrorBubbleProps {
  *                          the issue, not the model)
  *   - `answer_applied`  → Retry (sends the turn again — its question
  *                          can't be answered twice, Q63) + Dismiss
+ *   - `agent_unavailable` → Retry + Change model + Dismiss, with a hint
+ *                          to pick Standard in the Agent menu (harness
+ *                          trials; a send re-reads the chat's agent)
  *   - `unknown`         → Retry + Change model + Dismiss
  *
  * The Details disclosure shows error code / HTTP / model so the user

@@ -59,6 +59,7 @@ import type { Agent } from "@/shared/types"
 import { forkTargetForEdit, forkTargetForRegenerate } from "@/shared/branches/fork-target"
 import { useRestoreInterruptedTurns } from "@/client/runs/use-restore-interrupted-turns"
 import { useModelBackend, useModelBackendGuard, useNoModelProvider } from "@/client/hooks/use-model-backend"
+import { useRunAgentGuard } from "@/client/hooks/use-run-agent"
 import { NO_MODEL_PROVIDER_HINT, NO_MODEL_PROVIDER_MESSAGE } from "@/shared/served-models"
 import { TASK_MODEL_BACKEND } from "@/shared/backend-models"
 
@@ -132,6 +133,9 @@ export function ChatPanel() {
   const modelBackend = useModelBackend()
   const pickerBackend = runAsTask ? TASK_MODEL_BACKEND : modelBackend
   useModelBackendGuard(pickerBackend, hydrated)
+  // The chat's agent (harness trials): back to Standard, with a note, when
+  // its model doesn't offer it here. Task mode runs Standard only (H3).
+  useRunAgentGuard(chatModel, hydrated, runAsTask)
   // Q131: agent-py serves this turn and has no model provider at all — say
   // so (header + above the input) and refuse to send, instead of a 503
   // bubble per message. A list that couldn't be read never blocks.

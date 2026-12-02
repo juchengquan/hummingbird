@@ -22,7 +22,8 @@ import "client-only"
  *   the composed system prompt, skills, workspace, reasoning effort, the
  *   0.4.0 options (research mode, the MCP allow-list, `attachments` by
  *   reference, the memory opt-out, citation checks, the I2I reference,
- *   `localFilesOnly`, the local MCP servers), plus anything the caller adds
+ *   `localFilesOnly`, the local MCP servers), the chat's agent when it
+ *   isn't `standard` (0.9.0), plus anything the caller adds
  *   (e.g. `requireApprovalFor`). Booleans go only when true (absent means
  *   false). `mode` is left out: absent means interactive.
  * - `state` — only `hummingbird.localMcp`: the local MCP servers'
@@ -35,6 +36,7 @@ import "client-only"
  */
 
 import type { ReasoningEffort } from "@/shared/reasoning-effort"
+import { STANDARD_AGENT } from "@/shared/run-agents"
 import { mintRunId, threadIdFor } from "@/shared/runs/ids"
 import type { Message } from "@/shared/types"
 
@@ -106,6 +108,10 @@ export interface ChatRunInput {
   /** Contract 0.8.0 (Q135/Q136): a throwaway run — memory-only on the
    *  backend, no tools. The Explain popover's (`buildExplainRunInput`). */
   ephemeral?: boolean
+  /** Contract 0.9.0 (harness trials H2): the agent that runs the turn —
+   *  the chat's, when its model offers it (`agentForRun`). Sent only when
+   *  it isn't `standard` (absent means it). */
+  agent?: string
 }
 
 /** Base64 characters of inline `sandboxFiles` a run request carries at
@@ -235,6 +241,7 @@ export function buildRunInput(input: ChatRunInput): StartRunRequest {
     forwardedProps.sandboxFiles = [...input.sandboxFiles]
   }
   if (input.ephemeral) forwardedProps.ephemeral = true
+  if (input.agent && input.agent !== STANDARD_AGENT) forwardedProps.agent = input.agent
   const creds = input.localMcpCredentials
   const state = creds && Object.keys(creds).length > 0 ? { [LOCAL_MCP_STATE_KEY]: { ...creds } } : undefined
   return {

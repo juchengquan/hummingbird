@@ -55,6 +55,8 @@ interface RunBodyOptions {
   text?: string
   /** 0.8.0: a memory-only, tool-less run (Q135/Q136). */
   ephemeral?: boolean
+  /** 0.9.0: the agent that runs it (H2). */
+  agent?: string
 }
 
 function runBody(o: RunBodyOptions = {}): Json {
@@ -64,6 +66,7 @@ function runBody(o: RunBodyOptions = {}): Json {
   if (o.previousRunId) forwardedProps.previousRunId = o.previousRunId
   if (o.model) forwardedProps.model = o.model
   if (o.ephemeral) forwardedProps.ephemeral = true
+  if (o.agent) forwardedProps.agent = o.agent
   if (o.mode === "background") Object.assign(forwardedProps, { goal: "Conformance probe", maxSteps: 1 })
   const body: Json = {
     threadId: o.threadId ?? randomUUID(),
@@ -314,6 +317,51 @@ describe.skipIf(!env.baseUrl)(`conformance: runs @ ${env.baseUrl}`, () => {
       expect(run.status).toBe(404)
     })
 
+    // --- the agent (0.9.0, H2/H3) --------------------------------------------
+
+    /** `listModels`' models with their agents. */
+    async function servedModels(): Promise<{ id: string; agents: string[] }[]> {
+      const res = await fetch(`${env.baseUrl}/v1/models`, { signal: AbortSignal.timeout(10_000) })
+      return ((await res.json()) as { models: { id: string; agents: string[] }[] }).models
+    }
+
+    test("an unknown forwardedProps.agent → 400 unknown_agent, and no run exists", async () => {
+      for (const token of env.authToken ? [undefined, env.authToken] : [undefined]) {
+        const body = runBody({ agent: "conformance-not-an-agent" })
+        const ex = await call(op("startRun"), { body, token })
+        expect(ex.status).toBe(400)
+        contract.assertConforms("startRun", ex)
+        expect(code(ex)).toBe("unknown_agent")
+        expect(ex.headers.get("x-run-token")).toBeNull()
+        if (token) {
+          const run = await call(op("getRun"), { token, pathParams: { runId: body.runId as string } })
+          expect(run.status).toBe(404)
+        }
+      }
+    })
+
+    test("a reserved agent the model doesn't list → 400 agent_unavailable", async () => {
+      // `deep` / `claude-sdk` are ids every backend knows (RunForwardedProps.agent).
+      const model = (await servedModels()).find((m) => !m.agents.includes("deep"))
+      if (!model) return // every served model runs `deep` here: nothing to refuse
+      const body = runBody({ agent: "deep", model: model.id })
+      const ex = await call(op("startRun"), { body })
+      expect(ex.status).toBe(400)
+      contract.assertConforms("startRun", ex)
+      expect(code(ex)).toBe("agent_unavailable")
+      expect(ex.headers.get("x-run-token")).toBeNull()
+    })
+
+    test.skipIf(!env.authToken)("a non-standard agent on a background run → 400 agent_interactive_only", async () => {
+      const body = runBody({ agent: "deep", mode: "background", threadId: env.threadId ?? undefined })
+      const ex = await call(op("startRun"), { body, token: env.authToken })
+      expect(ex.status).toBe(400)
+      contract.assertConforms("startRun", ex)
+      expect(code(ex)).toBe("agent_interactive_only")
+      const run = await call(op("getRun"), { token: env.authToken, pathParams: { runId: body.runId as string } })
+      expect(run.status).toBe(404)
+    })
+
     test("anonymous background start → 401 auth_required", async () => {
       const ex = await call(op("startRun"), { body: runBody({ mode: "background" }) })
       expect(ex.status).toBe(401)
@@ -421,6 +469,24 @@ describe.skipIf(!env.baseUrl)(`conformance: runs @ ${env.baseUrl}`, () => {
         const run = await getRun(runId, { runToken: ex.headers.get("x-run-token")! })
         expect(run.status).toBe("succeeded")
         expect(JSON.stringify(run)).not.toContain("conformance-secret")
+      },
+      TIMEOUT,
+    )
+
+    test(
+      "agent (0.9.0): `standard` runs like no agent; so does every agent the model lists",
+      async () => {
+        const res = await fetch(`${env.baseUrl}/v1/models`, { signal: AbortSignal.timeout(10_000) })
+        const models = ((await res.json()) as { models: { id: string; agents: string[] }[] }).models
+        const runs: RunBodyOptions[] = [{ agent: "standard" }]
+        for (const m of models.slice(0, 1)) {
+          for (const agent of m.agents) runs.push({ agent, model: m.id })
+        }
+        for (const o of runs) {
+          const { ex, runId, threadId } = await startInteractive(o)
+          const { events } = assertRunStream(ex, { runId, threadId })
+          expect([o, events.at(-1)!.type]).toEqual([o, "RUN_FINISHED"])
+        }
       },
       TIMEOUT,
     )

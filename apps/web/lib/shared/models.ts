@@ -79,6 +79,12 @@ const ChatModelSchema = z.object({
    *  the id with its `anthropic/` prefix stripped. The Next.js routes
    *  ignore it (they dispatch the catalog id through `routes`). */
   anthropicModelId: z.string().min(1).optional(),
+  /** Agents other than `standard` this model may run on (harness trials,
+   *  H12): `deep`, `claude-sdk`. Read only by agent-py, which validates
+   *  the ids at boot and lists what it serves per model in `GET
+   *  /v1/models` — the browser follows that list (`@/shared/run-agents`),
+   *  never this one. */
+  agents: z.array(z.string().min(1)).optional(),
 })
 
 const RoutingConfigSchema = z.object({

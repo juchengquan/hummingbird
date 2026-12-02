@@ -146,6 +146,7 @@ const ERROR_TEXT: Record<string, string> = {
   provider: "The model provider returned an error.",
   network: "Network error — check your connection.",
   answer_applied: "This answer was already acted on — send your message again.",
+  agent_unavailable: "This chat's agent can't run here — pick Standard in the Agent menu.",
   unknown: "Something went wrong.",
 }
 

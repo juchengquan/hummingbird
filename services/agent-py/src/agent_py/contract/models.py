@@ -8,6 +8,9 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+type Agent = Annotated[str, Field(min_length=1)]
+
+
 type AllowedMcpServerId = Annotated[str, Field(max_length=64, min_length=1)]
 
 
@@ -35,7 +38,8 @@ class ApiError(BaseModel):
     `lib/shared/api-errors.ts`. The runs operations add
     `run_id_conflict`, `run_already_resumed`, `run_already_answered`,
     `run_answer_applied` and `invalid_attachment`, and use
-    `invalid_state`.
+    `invalid_state`; 0.9.0 adds `unknown_agent`, `agent_unavailable`
+    and `agent_interactive_only` (`startRun`, `RunForwardedProps.agent`).
 
     """
 
@@ -1511,6 +1515,20 @@ class RunForwardedProps(BaseModel):
     """
     Model id from the backend's allow-list. Absent means the backend's default.
     """
+    agent: Annotated[str | None, Field(max_length=64, min_length=1)] = None
+    """
+    0.9.0 (H2/H3): the agent (harness) that runs this run — one of
+    its model's `ServedModel.agents` (`listModels`). Absent means
+    `standard`. Unknown → `400 unknown_agent`; not offered for the
+    model on this backend → `400 agent_unavailable`; anything but
+    `standard` with `mode: background` → `400
+    agent_interactive_only`. Under `auto` the agent must be offered
+    for both models of the routing pair. A resume (`resume[]` set)
+    ignores it and runs on the paused run's agent, whose stored
+    state only that harness can continue (H26); that agent no
+    longer served → `400 agent_unavailable`.
+
+    """
     systemPrompt: Annotated[str | None, Field(max_length=20000)] = None
     """
     Extra instructions (workspace / conversation system prompt), prepended to the backend's own.
@@ -2006,6 +2024,18 @@ class ServedModel(BaseModel):
     tasks: bool
     """
     Whether background tasks run on it here (it can call tools, Q117).
+    """
+    agents: Annotated[
+        list[Agent], Field(examples=[["standard"], ["standard", "deep"]], min_length=1)
+    ]
+    """
+    0.9.0 (H2/H12): the agent ids a run on this model may name in
+    `RunForwardedProps.agent` here, always starting with
+    `standard` (the default agent). Another id is listed only when
+    the deploy offers that agent and the catalog lets this model
+    run on it. Agents other than `standard` run interactive runs
+    only (H3).
+
     """
 
 

@@ -11,9 +11,11 @@ only. What is wired:
   shared by the driver and every stream;
 * the AG-UI encoder (`agui_encoder.agui_encoder_factory`) and the stream
   (`stream.stream_run_events`);
-* the harness — `native_harness.build_native_harness` (today's agent
-  loop), or the model-free `StubHarness` under `RUNS_STUB_HARNESS=true`
-  (the conformance suite);
+* the harnesses — one per served agent (`agents.py`, harness trials
+  H2/H13): `standard` is `native_harness.build_native_harness` (today's
+  agent loop), or the model-free `StubHarness` under
+  `RUNS_STUB_HARNESS=true` (the conformance suite), which also offers the
+  test agent `stub-alt` when `RUNS_AGENTS` lists it;
 * maintenance — `maintain()` reaps lapsed interactive runs and drops
   expired in-memory runs + logs every `RUNS_REAPER_INTERVAL_SECONDS`;
   `retention_sweep` (compaction + purge, `compaction.py`) runs every
@@ -59,6 +61,7 @@ import structlog
 from .. import db
 from ..settings import Settings, get_settings
 from .access import AnonymousLimits
+from .agents import AgentHarnesses, build_agent_harnesses
 from .agui_encoder import agui_encoder_factory
 from .compaction import SWEEP_INTERVAL, retention_sweep
 from .driver import RunDriver, reap_interactive_runs
@@ -68,12 +71,10 @@ from .event_log_memory import MemoryRunEventLog
 from .event_log_pg import PgRunEventLog
 from .harness import HarnessAdapter
 from .model import RunCursor, RunOwner, RunRecord
-from .native_harness import build_native_harness
 from .repository import RunRepository
 from .repository_memory import MemoryRunRepository
 from .repository_pg import PgRunRepository
 from .stream import stream_run_events
-from .stub_harness import StubHarness
 
 __all__ = [
     "RunServices",
@@ -114,10 +115,16 @@ class RunServices:
     memory_repo: MemoryRunRepository
     memory_log: RunEventLog
     encoder_factory: AgUiEncoderFactory
-    harness: HarnessAdapter
+    harnesses: AgentHarnesses
+    """One harness per served agent (`agents.py`)."""
     stream: StreamRunEvents
     driver: RunDriver
     limits: AnonymousLimits
+
+    @property
+    def harness(self) -> HarnessAdapter:
+        """The `standard` agent's harness."""
+        return self.harnesses.standard
 
     @property
     def has_db(self) -> bool:
@@ -194,10 +201,8 @@ def build_run_services(
     *,
     harness: HarnessAdapter | None = None,
 ) -> RunServices:
-    """`harness` overrides the configured one (tests inject a native
+    """`harness` overrides the `standard` agent's (tests inject a native
     harness over a fake model client)."""
-    if harness is None:
-        harness = StubHarness() if settings.RUNS_STUB_HARNESS else build_native_harness(settings)
     memory_ttl = max(0.0, settings.RUNS_MEMORY_TTL_SECONDS)
     return RunServices(
         settings=settings,
@@ -210,7 +215,7 @@ def build_run_services(
         ),
         memory_log=MemoryRunEventLog(ttl=memory_ttl),
         encoder_factory=agui_encoder_factory,
-        harness=harness,
+        harnesses=build_agent_harnesses(settings, standard=harness),
         stream=stream_run_events,
         driver=RunDriver(
             lease_seconds=settings.RUNS_LEASE_SECONDS,

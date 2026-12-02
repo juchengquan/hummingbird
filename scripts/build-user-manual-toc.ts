@@ -40,8 +40,9 @@ const PAGE_MAP: PageMap = {
   "sidebar:application": "01-getting-started.md",
   "sidebar:resources": "01-getting-started.md",
 
-  // 02-chat.md
+  // 02-chat.md (the header's model / Agent / effort / Task controls too)
   "panel:chat": "02-chat.md",
+  "panel:chat-header": "02-chat.md",
 
   // 03-editor.md
   "panel:editor": "03-editor.md",
