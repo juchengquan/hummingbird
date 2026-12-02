@@ -33,9 +33,13 @@ COPY services/agent-py/pyproject.toml services/agent-py/uv.lock* ./
 # Optional extras, space- or comma-separated. The default, `deep`, is the
 # `deep` agent's LangChain deepagents stack (harness trials H11: in the
 # default image, imported only when `RUNS_AGENTS` enables it).
-# `--build-arg AGENT_PY_EXTRAS="deep sandbox"` adds the code interpreter's
-# microsandbox SDK (~55 MB; needs a KVM host at run time — README "Code
-# interpreter"). Empty: no extras.
+# `claude-sdk` (the `claude-sdk` agent: the Claude Agent SDK and the Claude
+# Code CLI it bundles, ~367 MB — the image goes from ~578 MB to ~1.15 GB) is
+# opt-in: `--build-arg AGENT_PY_EXTRAS="deep claude-sdk"`. Listing
+# `claude-sdk` in `RUNS_AGENTS` on an image without it stops the service at
+# boot. `--build-arg AGENT_PY_EXTRAS="deep sandbox"` adds the code
+# interpreter's microsandbox SDK (~55 MB; needs a KVM host at run time —
+# README "Code interpreter"). Empty: no extras.
 ARG AGENT_PY_EXTRAS="deep"
 
 # Resolve + install into /app/.venv. `--no-install-project` keeps the project
