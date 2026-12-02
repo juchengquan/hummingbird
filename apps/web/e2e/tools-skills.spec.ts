@@ -101,7 +101,7 @@ test("Tools: the MCP switch is the one in workspace settings; an off server's to
   await expect(row).toContainText("1 tool")
   const toolsSwitch = row.getByRole("switch")
   await expect(toolsSwitch).toBeChecked()
-  await page.screenshot({ path: info.outputPath("tools-desktop.png"), fullPage: false })
+  await page.screenshot({ path: info.outputPath("tools-desktop.png"), fullPage: false, animations: "disabled" })
 
   // On: the server and its tools go with the turn.
   expect(localServersOf(await send(page, starts, "with mcp"))).toMatchObject([{ id: SERVER.id }])
@@ -165,7 +165,7 @@ test("Skills: a skill switched off leaves the system prompt; New skill… adds o
   await expect(row).toContainText("Brief replies")
   const toggle = row.getByRole("switch")
   await expect(toggle).toBeChecked()
-  await page.screenshot({ path: info.outputPath("skills-desktop.png"), fullPage: false })
+  await page.screenshot({ path: info.outputPath("skills-desktop.png"), fullPage: false, animations: "disabled" })
 
   expect(systemPromptOf(await send(page, starts, "skill on"))).toContain("SKILL-MARKER")
 
@@ -200,7 +200,8 @@ test("Skills: a skill switched off leaves the system prompt; New skill… adds o
 })
 
 test("a saved Skills tab (the old tool switches) opens on Tools after the upgrade (D4)", async ({ page }) => {
-  // A browser one version back, its rail left on the old Skills tab.
+  // A browser from before the Tools step (store v39), its rail left on the
+  // old Skills tab.
   await page.addInitScript(
     ({ version }) => {
       if (localStorage.getItem("e2e-seeded")) return
@@ -210,7 +211,7 @@ test("a saved Skills tab (the old tool switches) opens on Tools after the upgrad
       )
       localStorage.setItem("e2e-seeded", "1")
     },
-    { version: STORE_VERSION - 1 },
+    { version: 39 },
   )
   await page.goto("/")
   await page.getByRole("button", { name: "New chat", exact: true }).click()
@@ -252,7 +253,7 @@ test("phone: the drawer shows Tools and Skills and fits the screen", async ({ pa
   await drawer.getByRole("button", { name: "Tools", exact: true }).click()
   await expect(drawer.getByText(TOOLS_EXPLANATION)).toBeVisible()
   await expect(drawer.getByRole("button", { name: "Manage connections…" })).toBeVisible()
-  await page.screenshot({ path: info.outputPath("tools-phone.png"), fullPage: false })
+  await page.screenshot({ path: info.outputPath("tools-phone.png"), fullPage: false, animations: "disabled" })
 
   await drawer.getByRole("button", { name: "Skills", exact: true }).click()
   await expect(drawer.getByText(SKILLS_EXPLANATION)).toBeVisible()
@@ -266,5 +267,5 @@ test("phone: the drawer shows Tools and Skills and fits the screen", async ({ pa
     return s ? s.scrollWidth - s.clientWidth : 0
   })
   expect(strip).toBeLessThanOrEqual(0)
-  await page.screenshot({ path: info.outputPath("skills-phone.png"), fullPage: false })
+  await page.screenshot({ path: info.outputPath("skills-phone.png"), fullPage: false, animations: "disabled" })
 })
