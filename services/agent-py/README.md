@@ -533,10 +533,13 @@ a forced `tool_choice` in text), `supportsReasoningEffort` (thinking),
 `supportsTools: false` (chat only, never a task), `thinksUnprompted` (room
 for the thinking in ghost text).
 
-Every provider's stream must end with `message_stop`: one that ends
-without it is incomplete (DeepSeek documents it; a dropped connection
-looks the same to the SDK) and fails the step, chat or task, rather than
-settling as an answer or running a tool call from it. A call's usage is
+Every provider's stream must say it's done: a `message_stop`, or a
+`message_delta` carrying a stop reason (H28 — a provider that leaves out
+only the terminator still finished). One that ends with neither is
+incomplete (DeepSeek documents it; a dropped connection looks the same
+to the SDK) and fails the step, chat or task, rather than settling as an
+answer or running a tool call from it. Send one test chat through a
+provider when you first add its key. A call's usage is
 its final `message_delta`'s counts, field by field over
 `message_start`'s (DeepSeek sends them only there). Thinking blocks go
 back unchanged while a tool-use turn continues, with or without a
