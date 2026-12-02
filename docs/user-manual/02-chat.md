@@ -45,10 +45,13 @@ the title to rename) and the controls for the next message:
   - **Deep agent** (LangChain deepagents: the same tools, approvals and
   questions as Standard, on a different agent loop) and **Claude SDK**
   (the Claude Agent SDK: the same tools, approvals and questions as
-  Standard, run by Claude Code); both are trials. An agent the app has no
-  name for shows its id. A server runs only a few Claude SDK chats at
-  once; when it is busy the reply says so - retry in a moment. The
-  choice is saved per chat (a new chat starts on
+  Standard, run by Claude Code); both are trials. The Deep agent may plan
+  the work as a to-do list (not shown in the chat yet) and hand parts to
+  a helper sub-agent: a **task** pill, with the helper's own tool calls
+  next to it; its approvals and questions come to you as usual. An agent
+  the app has no name for shows its id. A server runs only a few Claude
+  SDK chats at once; when it is busy the reply says so - retry in a
+  moment. The choice is saved per chat (a new chat starts on
   Standard; a branch keeps its source's agent). If you switch to a model
   that doesn't offer the chat's agent, or the deploy stops offering it,
   the chat runs on Standard meanwhile and says so; it keeps its choice,

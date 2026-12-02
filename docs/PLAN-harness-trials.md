@@ -1,6 +1,6 @@
 # Plan: harness trials
 
-Status: **Waves 1 (#320), 2 (#321), 3 (#322) and 4 (#328) merged; wave 6 (the Claude SDK adapter) built on branch `harness-w6-claude-sdk`.** Decided in a design
+Status: **Waves 1 (#320), 2 (#321), 3 (#322), 4 (#328) and 6 (#329) merged; wave 5 built on branch `harness-w5-deep-planning`.** Decided in a design
 interview on 2026-12-01 (H1–H22 below). Research:
 [`RESEARCH-harness-trials.md`](RESEARCH-harness-trials.md). This is Phase 6's
 "harness trials" item of [`PLAN-frontend-backend-split.md`](PLAN-frontend-backend-split.md).
@@ -62,6 +62,8 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 | H29 | A `deep` resume continues only from the paused run's stored LangGraph thread. Without it (none stored, an anonymous run's state expired, another harness's) the resume fails `invalid_state` ("send the message again") rather than rebuilding the turn from the browser's history as the native harness does. The browser's history is not re-read on a resume: the thread is the state |
 | H30 | Claude SDK input: each run is a fresh CLI session (the browser owns the history, Q15), so the history before the last user message goes to the model as one rendered block at the start of that message (images and documents kept as blocks); only a pause's state is a stored session. Accepted for the trial (owner, 2026-12-03); wave 7's evaluation shows whether it matters |
 | H31 | Claude SDK resume: agent-py works out every answer before the session resumes (an approved tool runs once, in agent-py, in a step of its own; a declined one is the native harness's "declined" text), and the CLI's re-run of the last deferred call returns that result — no `PostToolUse` rewrite, no hook `deny` for a rejection. The fallback resumes the stored session unedited with the answers as a user message, or, with no stored session, starts a fresh one from the browser's history plus the answers |
+| H32 | `deep` planning and sub-agents are **always on** (no setting). One in-process `general-purpose` sub-agent with the run's model, route, tools, approvals and system prompt; depth 1 (a sub-agent has no `task` and no `write_todos`); at most 3 `task` calls start per model turn (later ones get an error result); every model call, the sub-agents' included, spends the run's `maxSteps`, which is **20** for a `deep` run whose request sets none (planning and delegation spend model calls; chat's default 6 would end most planned turns). Configured per graph (`subagents=`), nothing registered process-wide |
+| H33 | RUN_EVENTS.md attributes nothing to an inline sub-agent, so its **text and reasoning are not streamed** (they would read as the answer): its tool calls stream in the step of the `task` call, between `handoff` `enter` (subgoal = the task description) and `exit`, and its report is the `task` call's result. Parallel sub-agents run concurrently; an `exit` waits for every sub-agent started after it, so the encoder's "most recent unmatched `enter`" names the right one. A `write_todos` call is shown only as the `plan` event (no tool card; the model still gets its result) |
 
 ## Waves
 
@@ -71,8 +73,8 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 | 2 ✅ #321 | The `deepseek` provider (H14, H20) and the Minimax clean-up (H21); stream fixes (H28) | — (parallel with 1) |
 | 3 ✅ #322 | The agent choice (H26, H27): `forwardedProps.agent` in the contract, `GET /v1/models` lists each model's agents, the Agent dropdown, the refusals (unknown agent, agent not offered for the model, a background run) | — (parallel with 1, 2) |
 | 4 ✅ #328 | deepagents adapter: text, tools, approvals / `askUser` with resume from the checkpoint, cancel | 1, 3 |
-| 5 | deepagents planning and sub-agents (H10) | 4 |
-| 6 (branch `harness-w6-claude-sdk`) | Claude SDK adapter (the pause/resume spike is done: H18, H23–H25), session store into the checkpoint, the lockdown (no built-in tools, no settings discovery, a per-run temp directory), the session cap (H16) — built: `runs/claude_sdk_harness.py`, contract 0.10.0 (`503 harness_busy`, `checkpoint_too_large`), H30/H31; the `claude-sdk` extra opt-in in the image (H11) | 3 |
+| 5 (branch `harness-w5-deep-planning`) | deepagents planning and sub-agents (H10, H32, H33): `write_todos` → `plan`, an in-process sub-agent → `handoff` enter/exit, its approvals / `askUser` pause and resume inside it, virtual files in run state | 4 |
+| 6 ✅ #329 | Claude SDK adapter (the pause/resume spike is done: H18, H23–H25), session store into the checkpoint, the lockdown (no built-in tools, no settings discovery, a per-run temp directory), the session cap (H16) — built: `runs/claude_sdk_harness.py`, contract 0.10.0 (`503 harness_busy`, `checkpoint_too_large`), H30/H31; the `claude-sdk` extra opt-in in the image (H11) | 3 |
 | 7 | The evaluation script and the first comparison (H5) | 4 (6 for the full comparison) |
 
 The heavy gates (`test:e2e`, `test:db`, `e2e-live`) share fixed ports and
@@ -83,3 +85,4 @@ Docker on one machine, so waves written in parallel run them one at a time.
 - `anthropic` 2.x / API version `2026-10-21` (H17).
 - Background runs on a trial agent (H3).
 - Replacing the native harness (H1).
+- Chat draws the `plan` event (today it keeps it in the run view only, so a `deep` chat's plan is in the stream and the log but not on screen); inline attribution of a sub-agent's own text (H33).
