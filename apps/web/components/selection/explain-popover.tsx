@@ -224,11 +224,9 @@ export function ExplainPopover({
               <button
                 type="button"
                 className="hover:text-[var(--foreground)] transition-colors inline-flex items-center gap-1"
-                onClick={() => {
-                  handlePin()
-                  toast.success("Pinned to side panel")
-                }}
-                title="Pin to side panel (⌘↵)"
+                // The host saves it as an explained note and says so.
+                onClick={handlePin}
+                title="Save to Saved, under Explained (⌘↵)"
               >
                 <Pin size={10} />
                 Pin

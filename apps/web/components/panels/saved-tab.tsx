@@ -462,44 +462,47 @@ function Footer({
 }: CardProps & { extra?: React.ReactNode }) {
   const created = new Date(item.row.createdAt)
   return (
-    <div className="flex items-center gap-1 text-[10px] text-[var(--muted-foreground)] min-w-0">
-      <div className="flex-1 min-w-0 flex items-center gap-1">
+    <div className="space-y-0.5 text-[10px] text-[var(--muted-foreground)] min-w-0">
+      {/* When and where from, on its own line so a chat's name has room. */}
+      <div className="flex items-center gap-1 min-w-0">
         {mounted && <span className="shrink-0">{format(created, "MMM d")}</span>}
-        {item.row.conversationId && <span aria-hidden className="shrink-0">·</span>}
+        {mounted && item.row.conversationId && <span aria-hidden className="shrink-0">·</span>}
         <FromChat item={item} from={from} />
       </div>
-      {canUse && (
+      <div className="flex items-center justify-end gap-1 min-w-0">
+        {canUse && (
+          <button
+            type="button"
+            onClick={onUseInChat}
+            aria-pressed={inChat}
+            aria-label={inChat ? `Stop using ${savedItemTitle(item)} in this chat` : `Use ${savedItemTitle(item)} in chat`}
+            title={
+              inChat
+                ? "In this chat's Sources. Click to stop using it here."
+                : "Add to this chat's Sources: each message sends its latest version."
+            }
+            className={cn(
+              "shrink-0 h-6 px-1.5 inline-flex items-center gap-1 rounded-md text-[10px] transition-colors",
+              inChat
+                ? "bg-[var(--primary)]/10 text-[var(--primary)]"
+                : "hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+            )}
+          >
+            {inChat ? <Check size={11} /> : <MessageSquarePlus size={11} />}
+            {inChat ? "In this chat" : "Use in chat"}
+          </button>
+        )}
+        {extra}
         <button
           type="button"
-          onClick={onUseInChat}
-          aria-pressed={inChat}
-          aria-label={inChat ? `Stop using ${savedItemTitle(item)} in this chat` : `Use ${savedItemTitle(item)} in chat`}
-          title={
-            inChat
-              ? "In this chat's Sources. Click to stop using it here."
-              : "Add to this chat's Sources: each message sends its latest version."
-          }
-          className={cn(
-            "shrink-0 h-6 px-1.5 inline-flex items-center gap-1 rounded-md text-[10px] transition-colors",
-            inChat
-              ? "bg-[var(--primary)]/10 text-[var(--primary)]"
-              : "hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
-          )}
+          onClick={onDelete}
+          aria-label={`Delete ${savedItemTitle(item)}`}
+          title="Delete"
+          className="shrink-0 h-6 w-6 inline-flex items-center justify-center rounded-md hover:text-[var(--destructive)] hover:bg-[var(--destructive)]/10 transition-colors"
         >
-          {inChat ? <Check size={11} /> : <MessageSquarePlus size={11} />}
-          {inChat ? "In this chat" : "Use in chat"}
+          <Trash2 size={11} />
         </button>
-      )}
-      {extra}
-      <button
-        type="button"
-        onClick={onDelete}
-        aria-label={`Delete ${savedItemTitle(item)}`}
-        title="Delete"
-        className="shrink-0 h-6 w-6 inline-flex items-center justify-center rounded-md hover:text-[var(--destructive)] hover:bg-[var(--destructive)]/10 transition-colors"
-      >
-        <Trash2 size={11} />
-      </button>
+      </div>
     </div>
   )
 }
