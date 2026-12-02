@@ -5,12 +5,14 @@ A run names its **agent** in `forwardedProps.agent` (absent =
 never learns what runs behind an id (Q8). Three sets decide what a run
 may name:
 
-* **known** — the catalog ids (`standard`, and `deep` / `claude-sdk`,
-  reserved for later waves), plus the test agent `stub-alt` under
+* **known** — the catalog ids (`standard`, `deep`, and `claude-sdk`,
+  reserved for a later wave), plus the test agent `stub-alt` under
   `RUNS_STUB_HARNESS=true`. Anything else is `400 unknown_agent`.
 * **served** — enabled by `RUNS_AGENTS` AND implemented (a factory is
-  registered). `standard` always is. `deep` / `claude-sdk` have no
-  factory yet, so they are never served.
+  registered and what it imports is installed). `standard` always is.
+  `deep` (LangChain deepagents, `deep_harness.py`) needs the `deep` extra:
+  without it a deploy still boots, with `deep` unserved and a warning.
+  `claude-sdk` has no factory yet, so it is never served.
 * **offered for a model** — `standard`, the model's catalog `agents`
   (`config/models.json`) that are served, and a served test agent
   (offered for every model). Under `auto`, what both models of the
@@ -21,6 +23,15 @@ Any agent but `standard` runs interactive runs only (H3): on a
 background run it is `400 agent_interactive_only`. Background runs are
 executed by the task worker, which only runs the native loop.
 
+Under `RUNS_STUB_HARNESS=true` `standard` is the model-free stub, while
+`deep` stays the real deepagents adapter over a model-free in-process
+transport (`deep_harness.stub_client_factory`): the conformance suite
+and the e2e smoke exercise the real graph and event mapping for free.
+
+The per-IP tool budgets (web tools, image generation) are one set per
+process, shared by every agent's harness, so switching agents doesn't
+reset them.
+
 To add an agent: implement its `HarnessAdapter`, register a factory in
 `_FACTORIES`, and (for a catalog agent) list it on the models that may
 run it. Nothing else changes.
@@ -28,16 +39,28 @@ run it. Nothing else changes.
 
 from __future__ import annotations
 
+import importlib.util
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from ..agent_ids import CATALOG_AGENTS, STANDARD_AGENT, STUB_ALT_AGENT, TEST_AGENTS
+import structlog
+
+from ..agent_ids import (
+    CATALOG_AGENTS,
+    DEEP_AGENT,
+    STANDARD_AGENT,
+    STUB_ALT_AGENT,
+    TEST_AGENTS,
+)
 from ..model_allowlist import AUTO_MODEL_ID, ModelAllowlist
+from ..rate_limit import ToolBudgets
 from ..settings import Settings
 from .harness import HarnessAdapter
 from .model import RunMode
-from .native_harness import build_native_harness
+from .native_harness import BudgetPolicy, build_native_harness
 from .stub_harness import StubHarness
+
+logger = structlog.get_logger(__name__)
 
 __all__ = [
     "AgentHarnesses",
@@ -45,28 +68,55 @@ __all__ = [
     "agents_for_model",
     "build_agent_harnesses",
     "check_agent",
+    "deep_installed",
     "implemented_agents",
     "known_agents",
     "served_agents",
 ]
 
-HarnessFactory = Callable[[Settings], HarnessAdapter]
+HarnessFactory = Callable[[Settings, BudgetPolicy], HarnessAdapter]
+"""`(settings, the process's per-IP tool budgets) -> harness`."""
 
 
-def _standard(settings: Settings) -> HarnessAdapter:
+def _standard(settings: Settings, budgets: BudgetPolicy) -> HarnessAdapter:
     """The native harness, or the model-free stub under `RUNS_STUB_HARNESS`."""
-    return StubHarness() if settings.RUNS_STUB_HARNESS else build_native_harness(settings)
+    if settings.RUNS_STUB_HARNESS:
+        return StubHarness()
+    return build_native_harness(settings, consume_budget=budgets)
 
 
-def _stub_alt(_settings: Settings) -> HarnessAdapter:
+def _stub_alt(_settings: Settings, _budgets: BudgetPolicy) -> HarnessAdapter:
     return StubHarness(name=STUB_ALT_AGENT, reply="Stub-alt reply to", resumed="Stub-alt resumed")
+
+
+def _deep(settings: Settings, budgets: BudgetPolicy) -> HarnessAdapter:
+    """LangChain deepagents — imported only here, when `deep` is served."""
+    from .deep_harness import build_deep_harness
+
+    return build_deep_harness(settings, consume_budget=budgets)
 
 
 _FACTORIES: Mapping[str, HarnessFactory] = {
     STANDARD_AGENT: _standard,
+    DEEP_AGENT: _deep,
     STUB_ALT_AGENT: _stub_alt,
 }
-"""Agent id → harness factory. `deep` / `claude-sdk` get theirs in later waves."""
+"""Agent id → harness factory. `claude-sdk` gets its own in a later wave."""
+
+_DEEP_MODULES = ("deepagents", "langchain", "langchain_anthropic", "langgraph")
+
+
+def deep_installed() -> bool:
+    """Whether the `deep` extra's packages can be imported (without
+    importing them)."""
+    try:
+        return all(importlib.util.find_spec(m) is not None for m in _DEEP_MODULES)
+    except (ImportError, ValueError):
+        return False
+
+
+_INSTALLED: Mapping[str, Callable[[], bool]] = {DEEP_AGENT: deep_installed}
+"""Agents whose harness needs an optional extra: id → whether it is there."""
 
 
 def known_agents(settings: Settings) -> frozenset[str]:
@@ -77,8 +127,13 @@ def known_agents(settings: Settings) -> frozenset[str]:
 
 
 def implemented_agents(settings: Settings) -> frozenset[str]:
-    """The known ids with a registered harness factory."""
-    return frozenset(a for a in _FACTORIES if a in known_agents(settings))
+    """The known ids with a registered harness factory whose packages are
+    installed."""
+    return frozenset(
+        a
+        for a in _FACTORIES
+        if a in known_agents(settings) and (a not in _INSTALLED or _INSTALLED[a]())
+    )
 
 
 def served_agents(settings: Settings) -> tuple[str, ...]:
@@ -167,11 +222,21 @@ def build_agent_harnesses(
     settings: Settings, *, standard: HarnessAdapter | None = None
 ) -> AgentHarnesses:
     """A harness for every served agent. `standard` overrides the standard
-    agent's (tests inject a native harness over a fake model client)."""
+    agent's (tests inject a native harness over a fake model client). An
+    enabled agent whose extra is missing is left out, with a warning."""
+    served = served_agents(settings)
+    for agent in settings.runs_agents:
+        if agent in _INSTALLED and agent not in served and agent in known_agents(settings):
+            logger.warning(
+                "runs.agent_not_installed",
+                agent=agent,
+                hint=f"install the agent-py `{agent}` extra (uv sync --extra {agent})",
+            )
+    budgets = ToolBudgets.from_settings(settings)
     by_agent: dict[str, HarnessAdapter] = {}
-    for agent in served_agents(settings):
+    for agent in served:
         if agent == STANDARD_AGENT and standard is not None:
             by_agent[agent] = standard
         else:
-            by_agent[agent] = _FACTORIES[agent](settings)
+            by_agent[agent] = _FACTORIES[agent](settings, budgets)
     return AgentHarnesses(by_agent=by_agent)

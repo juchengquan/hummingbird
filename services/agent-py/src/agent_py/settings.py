@@ -18,7 +18,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .agent_ids import KNOWN_AGENTS, STANDARD_AGENT
@@ -401,11 +401,18 @@ class Settings(BaseSettings):
     """Comma-separated agent ids this deploy offers (harness trials, H13):
     a run may name one in `forwardedProps.agent`. `standard` (the native
     harness) is always offered, listed or not. An agent is served only when
-    it is listed here AND implemented: `deep` and `claude-sdk` are reserved
-    ids with no harness yet (never served); `stub-alt` is a test agent that
-    exists only under `RUNS_STUB_HARNESS=true`. An id outside those stops
-    the service at boot. Which models offer an agent is the catalog's
-    per-model `agents` (`config/models.json`)."""
+    it is listed here AND implemented: `deep` (LangChain deepagents,
+    `runs/deep_harness.py`) when the `deep` extra is installed; `claude-sdk`
+    is a reserved id with no harness yet (never served); `stub-alt` is a
+    test agent that exists only under `RUNS_STUB_HARNESS=true`. An id
+    outside those stops the service at boot. Which models offer an agent is
+    the catalog's per-model `agents` (`config/models.json`)."""
+
+    RUNS_CHECKPOINT_MAX_BYTES: int = Field(default=10 * 1024 * 1024, ge=1024)
+    """The most a trial harness may store as a paused run's state
+    (`runs.checkpoint`, as JSON), in bytes (harness trials H19; default
+    10 MiB). Past it the run fails `checkpoint_too_large` instead of
+    pausing. The `deep` agent's state is its LangGraph thread."""
 
     @field_validator("RUNS_AGENTS", mode="after")
     @classmethod

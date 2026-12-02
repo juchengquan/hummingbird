@@ -173,6 +173,7 @@ __all__ = [
     "RunOptions",
     "Toolset",
     "ToolsetBuilder",
+    "answer_call",
     "build_native_harness",
     "default_toolset_builder",
     "parse_run_options",
@@ -483,6 +484,70 @@ def _keep_allow_list(run_input: RunInput) -> RunInput:
     )
 
 
+# --- Answers ------------------------------------------------------------------------------
+
+
+async def answer_call(
+    call: PendingCall,
+    answer: ResumeAnswer | None,
+    tools: Mapping[str, ToolDescriptor],
+    client_call: bool,
+    waiter: Any,
+    run_context: RunToolContext,
+) -> tuple[ToolRun, bool]:
+    """The tool result for one answered interrupt, and whether a tool
+    actually ran to produce it (which may taint the turn): an approved
+    `approval` runs the tool (with `payload.args` when given), raced
+    against `waiter` (None: not raced); a declined or cancelled one tells
+    the model the user declined; `choice` / `input` / `ui-part` /
+    client-tool answers become the result text. Shared with the `deep`
+    agent (`deep_harness.py`)."""
+    resolved = answer is not None and answer.status == "resolved"
+    payload = answer.payload if answer is not None else None
+    p: Mapping[str, object] = payload if resolved and isinstance(payload, Mapping) else {}
+    if client_call:
+        if not resolved:
+            return ToolRun(DECLINED_ANSWER, DECLINED_ANSWER, False), False
+        value = p.get("value")
+        text = value if isinstance(value, str) else json.dumps(payload, default=str)
+        return ToolRun(text, text[:200], False), True
+    kind = request_kind_for(call.tool_name, call.args)
+    if kind == "approval":
+        if not resolved or p.get("approved") is not True:
+            return ToolRun(DECLINED_APPROVAL, "Declined by the user", False), False
+        descriptor = tools.get(call.tool_name)
+        if descriptor is None:
+            text = f'(Approved, but the tool "{call.tool_name}" is not available for this run.)'
+            return ToolRun(text, text, True), False
+        override = p.get("args")
+        args = dict(override) if isinstance(override, dict) else call.args
+        run = await race_cancel(execute_tool(descriptor, call.tool_name, args, run_context), waiter)
+        return run, True
+    if not resolved:
+        return ToolRun(DECLINED_ANSWER, DECLINED_ANSWER, False), False
+    selection = [s for s in _list(p.get("selection")) if isinstance(s, str)]
+    value = p.get("value")
+    if kind == "choice":
+        text = (
+            f"User selected: {', '.join(selection)}"
+            if selection
+            else "(User submitted no selection.)"
+        )
+    elif kind == "input":
+        text = value if isinstance(value, str) and value else "(User submitted no value.)"
+    else:  # ui-part: the client's formatted text, else the raw answer
+        ui_answer = p.get("uiAnswer")
+        if isinstance(value, str) and value:
+            text = value
+        elif selection:
+            text = ", ".join(selection)
+        elif isinstance(ui_answer, dict) and ui_answer:
+            text = json.dumps(ui_answer, default=str)
+        else:
+            text = "(User submitted no answer.)"
+    return ToolRun(text, text[:200], False), False
+
+
 # --- The adapter ------------------------------------------------------------------------------
 
 
@@ -743,7 +808,7 @@ class NativeHarness:
                     await emitter.end_step()
                     return HarnessResult(Cancelled())
                 try:
-                    run, ran = await self._answer(
+                    run, ran = await answer_call(
                         call,
                         answers.get(call.tool_call_id),
                         tools,
@@ -776,64 +841,6 @@ class NativeHarness:
         attach_tool_results(translated, results)
         messages = normalize(translated)
         return _Prepared(messages, len(normalize(to_anthropic(before))), tainted)
-
-    async def _answer(
-        self,
-        call: PendingCall,
-        answer: ResumeAnswer | None,
-        tools: Mapping[str, ToolDescriptor],
-        client_call: bool,
-        waiter: Any,
-        run_context: RunToolContext,
-    ) -> tuple[ToolRun, bool]:
-        """The tool result for one answered interrupt, and whether a tool
-        actually ran to produce it (which may taint the turn)."""
-        resolved = answer is not None and answer.status == "resolved"
-        payload = answer.payload if answer is not None else None
-        p: Mapping[str, object] = payload if resolved and isinstance(payload, Mapping) else {}
-        if client_call:
-            if not resolved:
-                return ToolRun(DECLINED_ANSWER, DECLINED_ANSWER, False), False
-            value = p.get("value")
-            text = value if isinstance(value, str) else json.dumps(payload, default=str)
-            return ToolRun(text, text[:200], False), True
-        kind = request_kind_for(call.tool_name, call.args)
-        if kind == "approval":
-            if not resolved or p.get("approved") is not True:
-                return ToolRun(DECLINED_APPROVAL, "Declined by the user", False), False
-            descriptor = tools.get(call.tool_name)
-            if descriptor is None:
-                text = f'(Approved, but the tool "{call.tool_name}" is not available for this run.)'
-                return ToolRun(text, text, True), False
-            override = p.get("args")
-            args = dict(override) if isinstance(override, dict) else call.args
-            run = await race_cancel(
-                execute_tool(descriptor, call.tool_name, args, run_context), waiter
-            )
-            return run, True
-        if not resolved:
-            return ToolRun(DECLINED_ANSWER, DECLINED_ANSWER, False), False
-        selection = [s for s in _list(p.get("selection")) if isinstance(s, str)]
-        value = p.get("value")
-        if kind == "choice":
-            text = (
-                f"User selected: {', '.join(selection)}"
-                if selection
-                else "(User submitted no selection.)"
-            )
-        elif kind == "input":
-            text = value if isinstance(value, str) and value else "(User submitted no value.)"
-        else:  # ui-part: the client's formatted text, else the raw answer
-            ui_answer = p.get("uiAnswer")
-            if isinstance(value, str) and value:
-                text = value
-            elif selection:
-                text = ", ".join(selection)
-            elif isinstance(ui_answer, dict) and ui_answer:
-                text = json.dumps(ui_answer, default=str)
-            else:
-                text = "(User submitted no answer.)"
-        return ToolRun(text, text[:200], False), False
 
     async def _suggest(
         self,

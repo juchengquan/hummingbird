@@ -15,7 +15,9 @@ only. What is wired:
   H2/H13): `standard` is `native_harness.build_native_harness` (today's
   agent loop), or the model-free `StubHarness` under
   `RUNS_STUB_HARNESS=true` (the conformance suite), which also offers the
-  test agent `stub-alt` when `RUNS_AGENTS` lists it;
+  test agent `stub-alt` when `RUNS_AGENTS` lists it; `deep` is
+  `deep_harness.build_deep_harness` (LangChain deepagents, imported only
+  then);
 * maintenance — `maintain()` reaps lapsed interactive runs and drops
   expired in-memory runs + logs every `RUNS_REAPER_INTERVAL_SECONDS`;
   `retention_sweep` (compaction + purge, `compaction.py`) runs every

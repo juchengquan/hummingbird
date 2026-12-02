@@ -87,7 +87,8 @@ deploy" and sending is blocked - there is no mock answer.
 | `MEMORY_EXTRACT_MODEL` | Optional. The model that picks durable facts out of a finished chat for cross-conversation memory. Used only if it is a model from `config/models.json` with structured output that has a provider, else `AGENT_DEFAULT_MODEL`. |
 | `CODE_SANDBOX_ENABLED` / `CODE_SANDBOX_BASE_URL` | Optional. Turns on the code interpreter (`runCode`) in a local microsandbox VM. |
 | `VISION_MODEL` | Optional. The vision-capable model that transcribes scanned / layout-heavy PDFs on upload. Unset -> the first `supportsVision` model with a provider; none -> text-only extraction. |
-| `RUNS_AGENTS` | Default `standard`. The agents chat can run on, comma-separated - the chat header's **Agent** menu ([Chat](02-chat.md)). `standard` is always on. `deep` and `claude-sdk` are reserved for coming agents and do nothing yet; any other name stops the agent service at startup. Which models may run an agent is set per model in `config/models.json` (`agents`). |
+| `RUNS_AGENTS` | Default `standard`. The agents chat can run on, comma-separated - the chat header's **Agent** menu ([Chat](02-chat.md)). `standard` is always on. `deep` is the Deep agent (LangChain deepagents; the default image includes it). `claude-sdk` is reserved for a coming agent and does nothing yet; any other name stops the agent service at startup. Which models may run an agent is set per model in `config/models.json` (`agents`). |
+| `RUNS_CHECKPOINT_MAX_BYTES` | Default `10485760` (10 MiB). The most the Deep agent may save while a reply waits for your answer (an approval or a question); past it the reply fails instead of waiting. |
 
 ## Tips & gotchas
 - Variables prefixed `NEXT_PUBLIC_*` are inlined into the client
