@@ -5,8 +5,8 @@
 
 ## What it is
 The Model Context Protocol (MCP) lets Hummingbird call tools
-exposed by external servers. Each user configures their own
-servers in workspace settings, in the **MCP** section. Resources a
+exposed by external servers over HTTP. Servers belong to a
+workspace and are set up in workspace settings, in the **MCP** section. Resources a
 server exposes are added to a chat from the right rail's **Sources**
 tab (**Add from MCP...**, then tick them - see
 [Files & attachments](04-files-and-attachments.md)).
@@ -20,27 +20,33 @@ settings at the MCP section (see [Tools & skills](07-skills-and-tools.md)).
 
 ## Adding a server
 
-1. Open workspace settings and go to the **MCP** section.
-2. Click **+ Add server**.
-3. Pick **Local** or **Cloud** mode.
-4. Fill in the server name, transport (stdio / http), command or
-   URL, and any required env vars.
-5. Click **Test connection** to verify the handshake.
-6. Save.
+1. Open workspace settings and go to the **MCP** section (or press
+   **Manage connections...** in the Tools tab).
+2. Click **+ Add**.
+3. Fill in the server's **Name** and **URL** (an HTTP endpoint, e.g.
+   `https://mcp.example.com/mcp`).
+4. Pick where the credential is kept: **Local** (this device only) or
+   **Cloud** (synced across devices; needs sign-in).
+5. Pick the **Authentication**: **Bearer token** (paste it) or **None**.
+   Cloud mode needs a token.
+6. Optionally tick **Require approval for all tools from this server**.
+7. Click **Add server**. Hummingbird connects and lists the server's
+   tools and resources; the refresh button on its row runs that again.
 
-Local-mode servers run their command on the user's machine; the
-browser talks to them via stdio through the local shell. Cloud-mode
-servers run on a remote host reachable over HTTP; credentials are
-encrypted with `MCP_ENCRYPTION_KEY` and stored in Postgres.
+## Local vs cloud credentials
 
-## Local vs cloud mode
+Both kinds of server belong to the workspace, and the server itself
+(name, URL, switch) syncs like the rest of the workspace when you're
+signed in. They differ in where the **credential** is kept:
 
 | | Local | Cloud |
 |---|---|---|
-| Where it runs | User's machine | Remote host (HTTP) |
-| Auth | None (stdio) | Encrypted credentials in Postgres |
-| Requires `MCP_ENCRYPTION_KEY` | No | Yes |
-| Visible to all workspaces | No - per-user, per-device | Yes - synced across devices |
+| Where the credential is kept | This browser only | Encrypted in Postgres (`MCP_ENCRYPTION_KEY`) |
+| On another device | The server shows up, but its token must be entered again there | Works as is |
+| Needs sign-in | No | Yes |
+| Needs `MCP_ENCRYPTION_KEY` on the deploy | No | Yes |
+
+Only HTTP servers are supported; there is no stdio (command) transport.
 
 ## Tips & gotchas
 - The MCP panel's discovery, resource reads and tool calls go through
@@ -52,8 +58,8 @@ encrypted with `MCP_ENCRYPTION_KEY` and stored in Postgres.
   cloud-mode credential. Users have to re-add their servers.
 - If a tool call returns a "permission denied" error from a
   cloud-mode server, the encryption key may have been rotated.
-- The MCP server list is per-user, not per-workspace. Move
-  workspaces freely - MCP follows the user.
+- The MCP server list is per workspace: a server added in one
+  workspace isn't offered in another. Add it again there if needed.
 - Servers that speak **only** the newest MCP revision (2026-07-28) are
   not supported yet. Discovery fails with a generic "upstream error".
   Servers on earlier revisions, or ones that accept both (the official
