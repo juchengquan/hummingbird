@@ -280,8 +280,10 @@ export type Database = {
           id: string
           parent_id: string | null
           pinned: boolean
+          saved_item_ids: string[]
           selected_file_ids: string[]
           selected_mcp_resource_ids: string[]
+          selected_saved_item_ids: string[]
           selected_url_bookmark_ids: string[]
           skill_prefs: Json
           system_prompt: string
@@ -297,8 +299,10 @@ export type Database = {
           id: string
           parent_id?: string | null
           pinned?: boolean
+          saved_item_ids?: string[]
           selected_file_ids?: string[]
           selected_mcp_resource_ids?: string[]
+          selected_saved_item_ids?: string[]
           selected_url_bookmark_ids?: string[]
           skill_prefs?: Json
           system_prompt?: string
@@ -314,8 +318,10 @@ export type Database = {
           id?: string
           parent_id?: string | null
           pinned?: boolean
+          saved_item_ids?: string[]
           selected_file_ids?: string[]
           selected_mcp_resource_ids?: string[]
+          selected_saved_item_ids?: string[]
           selected_url_bookmark_ids?: string[]
           skill_prefs?: Json
           system_prompt?: string
@@ -728,6 +734,7 @@ export type Database = {
           conversation_id: string | null
           created_at: string
           id: string
+          kind: string
           message_id: string | null
           updated_at: string
           user_id: string
@@ -738,6 +745,7 @@ export type Database = {
           conversation_id?: string | null
           created_at?: string
           id: string
+          kind?: string
           message_id?: string | null
           updated_at?: string
           user_id: string
@@ -748,6 +756,7 @@ export type Database = {
           conversation_id?: string | null
           created_at?: string
           id?: string
+          kind?: string
           message_id?: string | null
           updated_at?: string
           user_id?: string
