@@ -38,8 +38,9 @@ owner's keys. `--models` overrides; models the target doesn't serve are
 dropped (none left → the target's default model)."""
 
 DEFAULT_SERVE_AGENTS = "standard,deep,claude-sdk"
-"""`RUNS_AGENTS` for `--serve`: every catalog agent (one with no harness
-yet, like `claude-sdk` before its wave, is simply not served)."""
+"""`RUNS_AGENTS` for `--serve`: every trial agent. The checkout's dev
+environment (`uv sync`) installs both SDKs; without the `claude-sdk` one,
+agent-py refuses to boot with it listed, so pass `--serve-agents`."""
 
 DEFAULT_OUT = AGENT_PY_DIR / "harness_eval" / "results"
 
