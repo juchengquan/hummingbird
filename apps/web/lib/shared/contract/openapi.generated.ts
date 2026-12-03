@@ -540,7 +540,13 @@ export interface paths {
          *     on a background run is `agent_interactive_only` (H3: agent trials
          *     are interactive only); one it knows but doesn't offer for this
          *     run's model here (not in that model's `ServedModel.agents`) is
-         *     `agent_unavailable`.
+         *     `agent_unavailable`. An agent the backend runs a capped number of
+         *     at once (0.10.0, H16: the Claude Agent SDK, one CLI session per
+         *     run) answers `503 harness_busy` when none is free — also before
+         *     anything is created, and also for a resume on that agent; retry
+         *     shortly. A run on a trial agent (`deep`, `claude-sdk`) that would
+         *     pause with more saved state than the backend keeps fails with
+         *     `error.code` `checkpoint_too_large` (H19).
          *
          *     A `forwardedProps.model` outside the backend's allow-list is `400
          *     unknown_model`, answered before the run exists:
@@ -1050,7 +1056,9 @@ export interface components {
          *     `run_id_conflict`, `run_already_resumed`, `run_already_answered`,
          *     `run_answer_applied` and `invalid_attachment`, and use
          *     `invalid_state`; 0.9.0 adds `unknown_agent`, `agent_unavailable`
-         *     and `agent_interactive_only` (`startRun`, `RunForwardedProps.agent`).
+         *     and `agent_interactive_only` (`startRun`, `RunForwardedProps.agent`);
+         *     0.10.0 adds `harness_busy` (`startRun`, 503) and, as a run's
+         *     `error.code`, `checkpoint_too_large`.
          */
         ApiError: {
             /**
@@ -3197,7 +3205,9 @@ export interface components {
         /**
          * @description The backend is misconfigured for this operation — e.g. its JWT secret
          *     is unset, so it cannot verify any token (`code` is `unavailable`).
-         *     Distinct from 401 so monitoring can alert on it.
+         *     Distinct from 401 so monitoring can alert on it. `startRun` also
+         *     answers `harness_busy` (0.10.0): the run's agent has no free
+         *     session; retry shortly.
          */
         ServiceUnavailable: {
             headers: {

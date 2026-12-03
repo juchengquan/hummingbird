@@ -23,6 +23,13 @@ The JSON objects carry the same note in a top-level `"_generated"` key.
 `editor_ai_streams.json` is a top-level array, so this table is its only
 header.
 
+One fixture is recorded, not ported: `claude_sdk_checkpoint_two_pending.json`
+is a checkpoint a real `claude-sdk` run returned (the Claude Code CLI's own
+transcript, `claude-agent-sdk==0.2.189` / CLI 2.1.332, temp paths replaced;
+`"_comment"` says how), replayed by `test_claude_sdk_transcript.py` — the
+golden edit-and-resume test (H23). Re-record it from a live run
+(`CLAUDE_SDK_LIVE=1`, `test_claude_sdk_live.py`) whenever the SDK pin moves.
+
 `src/agent_py/ui_part_schema.json` (`UiPartSchema` as JSON Schema, generated
 at `14f9e1f` by `scripts/gen-agent-py-parity.ts`) is frozen the same way.
 Its source, `lib/shared/generative-ui/schemas.ts`, still ships in the

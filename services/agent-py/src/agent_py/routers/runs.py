@@ -53,7 +53,10 @@ H2/H3): which harness runs the run (`runs/agents.py`; absent =
 `standard`). Checked with the model, before anything is created: `400
 unknown_agent` / `agent_unavailable` / `agent_interactive_only`. An
 interactive run records it (`runs.metadata.agent` / `.handler`); a
-background run is always `standard` (the worker stamps `handler`).
+background run is always `standard` (the worker stamps `handler`). A
+capped agent (`claude-sdk`: `CLAUDE_SDK_MAX_SESSIONS`, H16) reserves a
+slot before the run is created; none free is `503 harness_busy`
+(contract 0.10.0), with no row.
 """
 
 from __future__ import annotations
@@ -85,11 +88,13 @@ from ..runs.access import (
 from ..runs.agents import AgentRefused, check_agent, known_agents, served_agents
 from ..runs.context import check_attachment_input
 from ..runs.credentials import split_state
+from ..runs.harness import CappedHarness, Reservation, reserve_harness
 from ..runs.history import AttachmentRejected, check_attachments, last_user_text
 from ..runs.model import ContractStatus, RunCursor, RunMode, RunOwner, RunRecord, run_to_contract
 from ..runs.native_harness import validate_run_options
 from ..runs.repository import (
     AnswerInvalid,
+    CreateResult,
     InvalidPageToken,
     PreviousRunAlreadyAnswered,
     PreviousRunAlreadyResumed,
@@ -448,6 +453,7 @@ async def start_run(
 
     previous_run_id: str | None = None
     created = False
+    reservation: Reservation | None = None
     if retry:
         assert existing is not None
         run = existing
@@ -502,8 +508,15 @@ async def start_run(
                 max_steps=fp.maxSteps,
                 lease_seconds=settings.RUNS_LEASE_SECONDS,
             )
+        # A capped agent (`claude-sdk`, H16) holds a slot for the run before
+        # anything is created: none free → `503 harness_busy`, no row.
+        if mode == "interactive":
+            reservation = reserve_harness(services.harnesses.for_agent(agent))
+            if reservation is None:
+                _raise(503, "harness_busy", CappedHarness.BUSY_MESSAGE)
+        created_result: CreateResult | None = None
         try:
-            result = await repo.create(owner, spec)
+            result = created_result = await repo.create(owner, spec)
         except RunIdConflict:
             _run_id_conflict()
         except ThreadNotFound:
@@ -525,6 +538,9 @@ async def start_run(
             _raise(503, "unavailable", "Too many runs in progress on this server. Retry shortly.")
         except ValueError as exc:
             _raise(400, "invalid_request", str(exc))
+        finally:
+            if created_result is None and reservation is not None:
+                reservation.release()  # refused: the run was not created
         run, created = result.run, result.created
 
     headers = {"Location": _location(run.id)}
@@ -535,12 +551,17 @@ async def start_run(
             {"runId": run.id, "status": run.status}, status_code=202, headers=headers
         )
 
+    if not created and reservation is not None:
+        reservation.release()  # a retry: the run is already running
+        reservation = None
     if created:
         if anonymous:
             services.memory_repo.tag_client(run.id, client_key)
         if ephemeral:
             services.memory_repo.mark_unlisted(run.id)
-        harness = services.harnesses.for_agent(agent)
+        harness = (
+            reservation.harness if reservation is not None else services.harnesses.for_agent(agent)
+        )
         await _record_agent(repo, run.id, agent=agent, handler=harness.name)
         services.driver.start(
             run=run,

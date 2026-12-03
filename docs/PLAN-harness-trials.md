@@ -1,6 +1,6 @@
 # Plan: harness trials
 
-Status: **Waves 1 (#320), 2 (#321) and 3 (#322) merged; wave 4 built on branch `harness-w4-deepagents`; wave 6's spike done.** Decided in a design
+Status: **Waves 1 (#320), 2 (#321), 3 (#322) and 4 (#328) merged; wave 6 (the Claude SDK adapter) built on branch `harness-w6-claude-sdk`.** Decided in a design
 interview on 2026-12-01 (H1–H22 below). Research:
 [`RESEARCH-harness-trials.md`](RESEARCH-harness-trials.md). This is Phase 6's
 "harness trials" item of [`PLAN-frontend-backend-split.md`](PLAN-frontend-backend-split.md).
@@ -41,7 +41,7 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 | H8 | For planning-heavy, multi-step work **and** as a general-chat alternative |
 | H9 | Each harness saves its pause/resume state in the run's opaque `checkpoint` (Q31) — a small custom checkpointer (deepagents) or session store (Claude SDK); no new tables |
 | H10 | deepagents keeps its planning (→ the `plan` event), in-process sub-agents (→ inline `handoff` enter/exit) and virtual files (in run state, no disk) |
-| H11 | `anthropic` is bumped in its own wave first; each harness is an optional extra with every version pinned exactly, included in the default image, imported only when enabled |
+| H11 | `anthropic` is bumped in its own wave first; each harness is an optional extra with every version pinned exactly, imported only when enabled. `deep` is in the default image; `claude-sdk` (its bundled CLI is ~367 MB, the image ~670 MB → ~1.24 GB with `deep`) is opt-in via `AGENT_PY_EXTRAS` (`--build-arg AGENT_PY_EXTRAS="deep claude-sdk"`; owner, 2026-12-03) — listing it in `RUNS_AGENTS` on an image without it stops the service at boot |
 | H12 | Agents offered on Sonnet 4.6, Haiku 4.5, the Minimax models and the DeepSeek models, at first |
 | H13 | The browser shows an **Agent** dropdown next to the model picker (Standard / Deep agent / Claude SDK) and sends `forwardedProps.agent` (additive contract change). `GET /v1/models` lists each model's agents; the dropdown follows it. Default: Standard |
 | H14 | A direct **`deepseek`** provider (`DEEPSEEK_API_KEY`, DeepSeek's Anthropic-format endpoint), first for `deepseek/*`, the gateway as fallback |
@@ -60,6 +60,8 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 | H27 | The model is one setting for every chat, the agent is per chat. While a chat's model doesn't offer its agent, the chat runs Standard with a note but **keeps its choice**, back once the model offers it again |
 | H28 | A model stream is complete at its `message_stop` **or** a `message_delta` carrying a stop reason; only one with neither (cut mid-content) fails. Send one test chat through a provider when its key is first added (the gateway, OpenRouter and Ollama aren't checked live) |
 | H29 | A `deep` resume continues only from the paused run's stored LangGraph thread. Without it (none stored, an anonymous run's state expired, another harness's) the resume fails `invalid_state` ("send the message again") rather than rebuilding the turn from the browser's history as the native harness does. The browser's history is not re-read on a resume: the thread is the state |
+| H30 | Claude SDK input: each run is a fresh CLI session (the browser owns the history, Q15), so the history before the last user message goes to the model as one rendered block at the start of that message (images and documents kept as blocks); only a pause's state is a stored session. Accepted for the trial (owner, 2026-12-03); wave 7's evaluation shows whether it matters |
+| H31 | Claude SDK resume: agent-py works out every answer before the session resumes (an approved tool runs once, in agent-py, in a step of its own; a declined one is the native harness's "declined" text), and the CLI's re-run of the last deferred call returns that result — no `PostToolUse` rewrite, no hook `deny` for a rejection. The fallback resumes the stored session unedited with the answers as a user message, or, with no stored session, starts a fresh one from the browser's history plus the answers |
 
 ## Waves
 
@@ -67,10 +69,10 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 |---|---|---|
 | 1 ✅ #320 | `anthropic` 0.105 → 1.17 (H17): `temperature` moves to `extra_body` (1.x dropped the keyword; the wire is unchanged); the real-SDK tests' transport moves to `httpx2` | — |
 | 2 ✅ #321 | The `deepseek` provider (H14, H20) and the Minimax clean-up (H21); stream fixes (H28) | — (parallel with 1) |
-| 3 (#322) | The agent choice (H26, H27): `forwardedProps.agent` in the contract, `GET /v1/models` lists each model's agents, the Agent dropdown, the refusals (unknown agent, agent not offered for the model, a background run) | — (parallel with 1, 2) |
-| 4 (branch `harness-w4-deepagents`) | deepagents adapter: text, tools, approvals / `askUser` with resume from the checkpoint, cancel | 1, 3 |
+| 3 ✅ #322 | The agent choice (H26, H27): `forwardedProps.agent` in the contract, `GET /v1/models` lists each model's agents, the Agent dropdown, the refusals (unknown agent, agent not offered for the model, a background run) | — (parallel with 1, 2) |
+| 4 ✅ #328 | deepagents adapter: text, tools, approvals / `askUser` with resume from the checkpoint, cancel | 1, 3 |
 | 5 | deepagents planning and sub-agents (H10) | 4 |
-| 6 | Claude SDK adapter (the pause/resume spike is done: H18, H23–H25), session store into the checkpoint, the lockdown (no built-in tools, no settings discovery, a per-run temp directory), the session cap (H16) | 3 |
+| 6 (branch `harness-w6-claude-sdk`) | Claude SDK adapter (the pause/resume spike is done: H18, H23–H25), session store into the checkpoint, the lockdown (no built-in tools, no settings discovery, a per-run temp directory), the session cap (H16) — built: `runs/claude_sdk_harness.py`, contract 0.10.0 (`503 harness_busy`, `checkpoint_too_large`), H30/H31; the `claude-sdk` extra opt-in in the image (H11) | 3 |
 | 7 | The evaluation script and the first comparison (H5) | 4 (6 for the full comparison) |
 
 The heavy gates (`test:e2e`, `test:db`, `e2e-live`) share fixed ports and

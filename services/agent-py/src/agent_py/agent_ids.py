@@ -17,12 +17,12 @@ DEEP_AGENT = "deep"
 """LangChain deepagents (`runs/deep_harness.py`, harness trials wave 4);
 served when `RUNS_AGENTS` lists it and the `deep` extra is installed."""
 
-RESERVED_AGENTS: tuple[str, ...] = ("claude-sdk",)
-"""Ids a later wave implements (the Claude Agent SDK). Known — the
-catalog and `RUNS_AGENTS` may name them — but never served until a
-harness is registered for them."""
+CLAUDE_SDK_AGENT = "claude-sdk"
+"""The Claude Agent SDK (`runs/claude_sdk_harness.py`, harness trials
+wave 6); served when `RUNS_AGENTS` lists it. Needs the `claude-sdk` extra
+(opt-in in the image): listed without it, the service stops at boot."""
 
-CATALOG_AGENTS: frozenset[str] = frozenset({STANDARD_AGENT, DEEP_AGENT, *RESERVED_AGENTS})
+CATALOG_AGENTS: frozenset[str] = frozenset({STANDARD_AGENT, DEEP_AGENT, CLAUDE_SDK_AGENT})
 """What a `config/models.json` model's `agents` may list."""
 
 STUB_ALT_AGENT = "stub-alt"
@@ -38,9 +38,9 @@ KNOWN_AGENTS: frozenset[str] = CATALOG_AGENTS | frozenset(TEST_AGENTS)
 
 __all__ = [
     "CATALOG_AGENTS",
+    "CLAUDE_SDK_AGENT",
     "DEEP_AGENT",
     "KNOWN_AGENTS",
-    "RESERVED_AGENTS",
     "STANDARD_AGENT",
     "STUB_ALT_AGENT",
     "TEST_AGENTS",

@@ -2,18 +2,22 @@
 
 * the catalog's per-model `agents` (validated at boot: only known ids);
 * `RUNS_AGENTS` (the agents the deploy offers; unknown ids stop boot);
-* served = enabled AND implemented (`deep` / `claude-sdk` are reserved,
-  never served yet; `stub-alt` exists only under `RUNS_STUB_HARNESS`);
+* served = enabled AND implemented (`deep` with its extra since wave 4 —
+  without it unserved, with a warning; `claude-sdk` since wave 6 —
+  without its extra the service stops at boot; `stub-alt` exists only
+  under `RUNS_STUB_HARNESS`);
 * `GET /v1/models` lists `agents` per model, `standard` first;
 * `POST /v1/runs` picks the harness by `forwardedProps.agent`, refusing
   `unknown_agent` / `agent_unavailable` / `agent_interactive_only`
-  (400, nothing created) and records the agent on the run.
+  (400, nothing created) and records the agent on the run; a capped
+  agent with no free session is `503 harness_busy` (H16), nothing created.
 """
 
 from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 import time
 import uuid
 from collections.abc import Iterator
@@ -34,11 +38,13 @@ from agent_py.model_allowlist import (
 )
 from agent_py.runs import agents, wiring
 from agent_py.runs.agents import (
+    AgentHarnesses,
     AgentRefused,
     agents_for_model,
     check_agent,
     served_agents,
 )
+from agent_py.runs.harness import CappedHarness
 from agent_py.runs.wiring import RunServices, build_run_services
 from agent_py.settings import Settings, get_settings
 
@@ -126,14 +132,16 @@ def test_an_unknown_runs_agents_id_refuses_boot() -> None:
 
 
 def test_served_is_enabled_and_implemented() -> None:
-    # `claude-sdk` has no harness yet: enabled, still not served. `deep` is
-    # (wave 4), with its extra installed (the dev group has it).
+    # `deep` (wave 4, its extra installed: the dev group has it) and
+    # `claude-sdk` (wave 6) have harnesses: served when enabled.
     assert served_agents(Settings(RUNS_AGENTS="standard,deep,claude-sdk")) == (
         STANDARD_AGENT,
         "deep",
+        "claude-sdk",
     )
-    assert served_agents(Settings(RUNS_AGENTS="claude-sdk")) == (STANDARD_AGENT,)
-    assert served_agents(Settings()) == (STANDARD_AGENT,)  # deep is opt-in
+    assert served_agents(Settings(RUNS_AGENTS="claude-sdk")) == (STANDARD_AGENT, "claude-sdk")
+    assert served_agents(Settings(RUNS_AGENTS="deep")) == (STANDARD_AGENT, "deep")
+    assert served_agents(Settings()) == (STANDARD_AGENT,)  # both are opt-in
     # The test agent exists only under the stub harness.
     assert served_agents(Settings(RUNS_AGENTS="stub-alt")) == (STANDARD_AGENT,)
     assert served_agents(Settings(RUNS_AGENTS="stub-alt", RUNS_STUB_HARNESS=True)) == (
@@ -258,11 +266,15 @@ def test_models_list_standard_only_by_default(monkeypatch: pytest.MonkeyPatch) -
     assert models and all(m["agents"] == ["standard"] for m in models)
 
 
-def test_models_list_reserved_agents_never_until_implemented(
+def test_models_list_no_agent_where_the_catalog_offers_none(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    models = _models(monkeypatch, RUNS_AGENTS="standard,claude-sdk", RUNS_STUB_HARNESS="false")
-    assert all(m["agents"] == ["standard"] for m in models)
+    # Enabled but not offered by the catalog for the model: still only
+    # `standard` there (the Gemini / OpenAI models list no agents).
+    raw = json.loads(find_models_config().read_text())  # type: ignore[union-attr]
+    bare = {m["id"] for m in raw["models"] if not m.get("agents")}
+    models = _models(monkeypatch, RUNS_AGENTS="standard,deep,claude-sdk", RUNS_STUB_HARNESS="false")
+    assert all(m["agents"] == ["standard"] for m in models if m["id"] in bare)
 
 
 def test_models_list_deep_on_the_models_that_list_it_when_enabled(
@@ -270,10 +282,20 @@ def test_models_list_deep_on_the_models_that_list_it_when_enabled(
 ) -> None:
     raw = json.loads(find_models_config().read_text())  # type: ignore[union-attr]
     listing = {m["id"] for m in raw["models"] if "deep" in m.get("agents", [])}
-    models = _models(monkeypatch, RUNS_AGENTS="standard,deep,claude-sdk", RUNS_STUB_HARNESS="false")
+    models = _models(monkeypatch, RUNS_AGENTS="standard,deep", RUNS_STUB_HARNESS="false")
     assert models
     for m in models:
         assert m["agents"] == (["standard", "deep"] if m["id"] in listing else ["standard"])
+
+
+def test_models_list_both_trial_agents_in_catalog_order_when_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    models = _models(monkeypatch, RUNS_AGENTS="standard,claude-sdk,deep", RUNS_STUB_HARNESS="false")
+    by_id = {m["id"]: m["agents"] for m in models}
+    # Catalog order (`deep`, `claude-sdk`), not `RUNS_AGENTS` order.
+    assert by_id["anthropic/claude-haiku-4.5"] == ["standard", "deep", "claude-sdk"]
+    assert by_id["anthropic/claude-sonnet-4.6"] == ["standard", "deep", "claude-sdk"]
 
 
 def test_deep_is_not_served_without_its_extra(
@@ -306,6 +328,43 @@ def test_the_deep_harness_is_built_lazily_and_shares_the_tool_budgets() -> None:
     standard = harnesses.standard
     assert deep.name == "deep-v1" and standard.name == "loop-v1"
     assert deep._budget is standard._budget  # type: ignore[attr-defined]
+
+
+def test_the_claude_sdk_harness_shares_the_tool_budgets() -> None:
+    harnesses = agents.build_agent_harnesses(Settings(RUNS_AGENTS="standard,deep,claude-sdk"))
+    capped = harnesses.for_agent("claude-sdk")
+    assert isinstance(capped, CappedHarness)
+    inner = capped.inner
+    assert inner._budget is harnesses.standard._budget  # type: ignore[attr-defined]
+    assert inner._budget is harnesses.for_agent("deep")._budget  # type: ignore[attr-defined]
+
+
+def test_claude_sdk_without_its_extra_stops_boot_saying_how_to_build_the_image(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """H11: the extra is opt-in in the image; listing the agent without it
+    stops the service at boot, naming the build arg."""
+    monkeypatch.setitem(sys.modules, "claude_agent_sdk", None)
+    with pytest.raises(RuntimeError, match=r'AGENT_PY_EXTRAS="deep claude-sdk"'):
+        agents.build_agent_harnesses(Settings(RUNS_AGENTS="standard,claude-sdk"))
+
+
+def test_models_list_claude_sdk_where_the_catalog_offers_it_when_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Wave 6: `RUNS_AGENTS=standard,claude-sdk` serves it on the catalog
+    models listing it (here the Anthropic ones: only those are served)."""
+    models = _models(monkeypatch, RUNS_AGENTS="standard,claude-sdk", RUNS_STUB_HARNESS="false")
+    by_id = {m["id"]: m["agents"] for m in models}
+    assert by_id["anthropic/claude-haiku-4.5"] == ["standard", "claude-sdk"]
+    assert by_id["anthropic/claude-sonnet-4.6"] == ["standard", "claude-sdk"]
+    assert all(a == ["standard"] for mid, a in by_id.items() if mid not in _CLAUDE_SDK_MODELS)
+    # Not enabled → not offered, whatever the catalog says.
+    models = _models(monkeypatch, RUNS_AGENTS="standard", RUNS_STUB_HARNESS="false")
+    assert all(m["agents"] == ["standard"] for m in models)
+
+
+_CLAUDE_SDK_MODELS = {"anthropic/claude-haiku-4.5", "anthropic/claude-sonnet-4.6"}
 
 
 def test_models_list_the_test_agent_under_the_stub_harness(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -468,6 +527,36 @@ def test_the_alt_agent_is_unknown_without_the_stub_harness(monkeypatch: pytest.M
         r = c.post("/v1/runs", json=_body(agent="stub-alt"))
     assert r.status_code == 400
     assert r.json()["code"] == "unknown_agent"
+
+
+def test_a_capped_agent_with_no_free_session_is_503_harness_busy(
+    client: TestClient, services: RunServices
+) -> None:
+    """H16: the slot is reserved before the run is created — none free is
+    `503 harness_busy` with no row; it frees when the run ends."""
+    capped = CappedHarness(services.harnesses.for_agent(STUB_ALT_AGENT), max_sessions=1)
+    by_agent = dict(services.harnesses.by_agent)
+    by_agent[STUB_ALT_AGENT] = capped
+    object.__setattr__(services, "harnesses", AgentHarnesses(by_agent=by_agent))
+    held = capped.reserve()
+    assert held is not None
+    body = _body(agent="stub-alt")
+    r = client.post("/v1/runs", json=body)
+    assert r.status_code == 503
+    assert r.json()["code"] == "harness_busy"
+    assert not services.memory_repo.contains(body["runId"])
+    # Other agents are not capped by it.
+    assert client.post("/v1/runs", json=_body()).status_code == 200
+    held.release()
+    body = _body(agent="stub-alt")
+    r = client.post("/v1/runs", json=body)
+    assert r.status_code == 200
+    assert _final_text(r.text) == "Stub-alt reply to: hello"
+    assert capped.live == 0  # released when the run ended
+    # A refused start releases its slot too (here: a run id taken by another thread).
+    retry = dict(body, threadId=str(uuid.uuid4()))
+    assert client.post("/v1/runs", json=retry).status_code == 409
+    assert capped.live == 0
 
 
 def test_an_empty_agent_is_a_validation_error(client: TestClient) -> None:

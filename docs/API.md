@@ -160,13 +160,19 @@ harness that runs a run; a run names one in `forwardedProps.agent`
 what runs behind an id (Q8). A model lists `standard` plus the agents
 the deploy serves (agent-py's `RUNS_AGENTS`, enabled **and**
 implemented) that its catalog entry's `agents` lets it run on — `deep`
-(LangChain deepagents, wave 4) where `RUNS_AGENTS` enables it;
-`claude-sdk` is a reserved id with no harness yet. By default every model
+(LangChain deepagents, wave 4) and `claude-sdk` (the Claude Agent SDK,
+wave 6; its extra is opt-in in the agent-py image) where `RUNS_AGENTS`
+enables them. By default every model
 lists `["standard"]` (the stub suites also offer the test agent
 `stub-alt` on every model). `POST /v1/runs` refuses, `400`
 before anything is created: an unknown id `unknown_agent`; any agent but
 `standard` on a background run `agent_interactive_only` (H3); a known
-agent the model doesn't list here `agent_unavailable`. The chat's
+agent the model doesn't list here `agent_unavailable`. A capped agent
+(`claude-sdk`, `CLAUDE_SDK_MAX_SESSIONS`) with no free session answers
+`503 harness_busy` (contract 0.10.0, H16), also before anything is
+created; a trial agent's run that would pause with more saved state than
+`RUNS_CHECKPOINT_MAX_BYTES` fails with `error.code`
+`checkpoint_too_large` (H19). The chat's
 **Agent** menu (next to the model picker) offers a model's list when it
 has more than one entry; the choice is saved per chat
 (`Conversation.runAgent`, store v38), and a chat whose agent its model

@@ -321,7 +321,8 @@ registry `runs/agents.py` maps each served agent id to a harness
 non-standard one on a background run (`400 unknown_agent` /
 `agent_unavailable` / `agent_interactive_only`) before any row exists,
 and an interactive run records it in `runs.metadata.agent` /
-`.handler`.
+`.handler`. The `claude-sdk` agent (harness trials wave 6) is
+`runs/claude_sdk_harness.py` — see [The Claude SDK agent](#the-claude-sdk-agent) below.
 
 #### The `deep` agent (harness trials wave 4)
 
@@ -580,6 +581,66 @@ ignored), a forced `tool_choice` refused in thinking mode (so no
 `supportsStructuredOutput`), `cache_control` and
 `disable_parallel_tool_use` ignored.
 
+
+## The Claude SDK agent
+
+`RUNS_AGENTS=standard,claude-sdk` offers the **Claude SDK** agent
+(`runs/claude_sdk_harness.py`, harness trials wave 6,
+`docs/PLAN-harness-trials.md`) on the catalog models that list it
+(`config/models.json` `agents`). Interactive runs only (H3). Each run
+drives one Claude Code CLI session — the binary `claude-agent-sdk`
+bundles (the `claude-sdk` extra, pinned exactly: `0.2.189`, CLI
+`2.1.332`; ~170 MB wheel, ~370 MB unpacked) — with agent-py's own tools
+and the same events as the native harness.
+
+- **Install (H11).** The `claude-sdk` extra is **opt-in in the image**:
+  the default build (`AGENT_PY_EXTRAS="deep"`) leaves it out, because
+  its bundled CLI (~367 MB) nearly doubles the image (~670 MB → ~1.24 GB). Build
+  with it:
+  `docker build -f services/agent-py/Dockerfile --build-arg AGENT_PY_EXTRAS="deep claude-sdk" .`
+  (space- or comma-separated; compose: `build: { args: { AGENT_PY_EXTRAS: "deep claude-sdk" } }`).
+  On the host: `uv sync --extra claude-sdk` (the dev group has it).
+  Listing `claude-sdk` in `RUNS_AGENTS` without the SDK installed stops
+  the service at boot with that hint.
+- **Input (H30).** Each run is a fresh CLI session: the browser owns the
+  history, so the chat's earlier history goes to the model as one block
+  at the start of the user message (images and documents kept as
+  blocks). Accepted for the trial; wave 7's evaluation shows whether it
+  matters.
+
+- **Lockdown (H25).** A fresh temp directory per run (`cwd`, `HOME`,
+  `CLAUDE_CONFIG_DIR`), removed when it ends; no built-in tools (only
+  ours reach the model), no settings / CLAUDE.md / skills discovery,
+  bundled skills, auto memory, telemetry, error reporting, the updater
+  and the CLI's non-essential traffic off. The session's environment is
+  built explicitly: every variable of agent-py's own is blanked except
+  `PATH`, locale, temp-dir, CA and proxy ones, so no host credential
+  reaches the CLI — only the run's provider key. At start the CLI still
+  fetches its policy limits from the provider's base URL with that key.
+- **Models.** The run's provider (`model_routes.py`) via the CLI's own
+  variables: Anthropic with `ANTHROPIC_API_KEY`; any other
+  Anthropic-format provider (Gateway, OpenRouter, Minimax, DeepSeek,
+  Ollama) with `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN`; every model
+  variable names the provider's model id. Thinking follows the chat's
+  reasoning effort (off unless asked).
+- **Tools (H4).** Skills, `askUser` / `renderUI`, MCP, memory and client
+  tools, as in-process SDK tools (all `readOnlyHint`, so a batch runs in
+  parallel). Approvals, `askUser`, `renderUI` and client tools pause the
+  run (`Interrupted`) after the batch's other calls finish; attachments
+  and thinking work. A background run or a message part that is not
+  text / image / document fails `unsupported`.
+- **Resume (H23, H31).** The checkpoint is the CLI's transcript. Every answer
+  is worked out first (an approved tool runs once); every pending call
+  but the last is answered inside the transcript and the session resumes
+  exactly; when the transcript isn't as expected, the answers go to the
+  model as a user message instead. The transcript is the CLI's
+  undocumented format, so the SDK is pinned and
+  `tests/test_claude_sdk_transcript.py` replays a recorded one;
+  `tests/test_claude_sdk_live.py` (`CLAUDE_SDK_LIVE=1`) checks it against
+  the real CLI — re-record its fixture when the pin moves.
+- **Cost.** ~220 MB RSS and ~0.5 s startup per live session;
+  `CLAUDE_SDK_MAX_SESSIONS` (default 4) caps them (`503 harness_busy`).
+
 ## Configuration
 
 | Env var | Required? | What it does |
@@ -597,9 +658,10 @@ ignored), a forced `tool_choice` refused in thinking mode (so no
 | `SCHEDULER_INTERVAL_SECONDS` | No | Default `60` (the former Vercel Cron's cadence). Seconds between dispatcher ticks. |
 | `VISION_MODEL` | No | The catalog model `/v1/extract`'s PDF vision pass uses when it is flagged `supportsVision` and served here; else the first such model; none → no vision pass. |
 | `REQUIRE_AUTH_FOR_AI` | No | Default off. `true` / `1` (with `SUPABASE_JWT_SECRET` or a JWKS URL set) refuses anonymous runs with `401 auth_required`, and anonymous calls to the signed-out endpoints ([Signed-out calls](#signed-out-calls-wave-12-q123q134); `/v1/extract` is served without its vision pass). Strict values (`true` / `false` / `1` / `0`); anything else fails anonymous starts with 500 — never silently open. |
+| `CLAUDE_SDK_MAX_SESSIONS` | No | Default `4` (H16/H24). How many `claude-sdk` runs this process runs at once — each is a Claude Code CLI subprocess (~220 MB RSS, ~0.5 s to start). A start past it answers `503 harness_busy` before anything is created (a resume too); the slot frees when the run ends. |
+| `RUNS_CHECKPOINT_MAX_BYTES` | No | Default `10485760` (10 MiB; at least `1024`). The most a trial agent may store as a paused turn's state (`runs.checkpoint`, as JSON; harness trials H19). Past it the run fails `checkpoint_too_large` instead of pausing. The `deep` agent's is its LangGraph thread (the whole turn, attachments included); the `claude-sdk` agent's the CLI's transcript (~13–20 KB for one short turn, ~8–12 KB more per turn). |
 | `RUNS_STUB_HARNESS` | No | Default `false` (runs use the native harness and `ANTHROPIC_API_KEY`; without a key every run fails `unavailable`). `true` runs every run on the model-free stub (`runs/stub_harness.py`, steered by `forwardedProps.conformance`) — for the contract conformance suite only. |
-| `RUNS_AGENTS` | No | Default `standard`. Comma-separated agent ids this deploy offers (harness trials, H13); a run picks one with `forwardedProps.agent` (absent = `standard`, which is always offered). An agent is served only when it is listed here **and** implemented (`runs/agents.py`): `deep` is LangChain deepagents ([The `deep` agent](#the-deep-agent-harness-trials-wave-4)), served when the `deep` extra is installed (the default image has it; without it the service boots without `deep` and logs `runs.agent_not_installed`); `claude-sdk` is a reserved id with no harness yet, so never served; `stub-alt` is a test agent (a second stub, `Stub-alt reply to: …`) that exists only under `RUNS_STUB_HARNESS=true`, where `deep` runs its real graph over a model-free transport (`Deep stub reply to: …`). Which models offer an agent is each catalog model's `agents` (`config/models.json`; `stub-alt` is offered for every model). `GET /v1/models` lists each model's agents; a run naming one outside its model's list is `400 agent_unavailable`, an unknown id `400 unknown_agent`, and any agent but `standard` on a background run `400 agent_interactive_only`. An id outside `standard` / `deep` / `claude-sdk` / `stub-alt` stops the service at boot. |
-| `RUNS_CHECKPOINT_MAX_BYTES` | No | Default `10485760` (10 MiB; at least `1024`). The most a trial agent may store as a paused turn's state (`runs.checkpoint`, as JSON; harness trials H19). Past it the run fails `checkpoint_too_large` instead of pausing. Today: the `deep` agent's LangGraph thread (the whole turn, attachments included). |
+| `RUNS_AGENTS` | No | Default `standard`. Comma-separated agent ids this deploy offers (harness trials, H13); a run picks one with `forwardedProps.agent` (absent = `standard`, which is always offered). An agent is served only when it is listed here **and** implemented (`runs/agents.py`): `deep` is LangChain deepagents ([The `deep` agent](#the-deep-agent-harness-trials-wave-4)), served when the `deep` extra is installed (the default image has it; without it the service boots without `deep` and logs `runs.agent_not_installed`); `claude-sdk` is the Claude Agent SDK ([The Claude SDK agent](#the-claude-sdk-agent)), served when the `claude-sdk` extra is installed — the default image leaves it out (H11), so build with `--build-arg AGENT_PY_EXTRAS="deep claude-sdk"`; listing it without the SDK installed stops the service at boot, saying so; `stub-alt` is a test agent (a second stub, `Stub-alt reply to: …`) that exists only under `RUNS_STUB_HARNESS=true`, where `deep` runs its real graph over a model-free transport (`Deep stub reply to: …`). Which models offer an agent is each catalog model's `agents` (`config/models.json`; `stub-alt` is offered for every model). `GET /v1/models` lists each model's agents; a run naming one outside its model's list is `400 agent_unavailable`, an unknown id `400 unknown_agent`, and any agent but `standard` on a background run `400 agent_interactive_only`. An id outside `standard` / `deep` / `claude-sdk` / `stub-alt` stops the service at boot. |
 | `RUNS_LEASE_SECONDS` / `RUNS_HEARTBEAT_SECONDS` | No | Defaults `60` / `5`. An executing interactive run's lease and how often it is extended (also the latency of a cancel served by another replica). |
 | `RUNS_REAPER_INTERVAL_SECONDS` | No | Default `15`. Runs maintenance loop: reap lapsed interactive runs, drop expired in-memory runs and their logs (the Postgres retention sweep runs every 10 min regardless). |
 | `RUNS_MEMORY_TTL_SECONDS` / `RUNS_MEMORY_MAX_RUNS` | No | Defaults `900` / `2000`. How long an in-memory run is kept after it ends; how many runs memory holds at once (past it, starts answer 503). |

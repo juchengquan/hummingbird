@@ -44,19 +44,22 @@ from typing import Literal, Protocol
 
 from ..emitter import RunEmitter
 from .credentials import LocalMcpCredential
-from .model import Cancelled, RunMode, RunOutcome, Succeeded
+from .model import Cancelled, Failed, RunMode, RunOutcome, Succeeded
 
 __all__ = [
     "ApplyAnswers",
     "CancelSignal",
+    "CappedHarness",
     "HarnessAdapter",
     "HarnessOutcome",
     "HarnessResult",
+    "Reservation",
     "ResumeAnswer",
     "RunInput",
     "ScriptStep",
     "ScriptedHarness",
     "Yielded",
+    "reserve_harness",
 ]
 
 
@@ -194,6 +197,82 @@ class HarnessAdapter(Protocol):
     async def run(
         self, run_input: RunInput, emitter: RunEmitter, cancel: CancelSignal
     ) -> HarnessResult: ...
+
+
+# --- Session cap (harness trials H16) ------------------------------------------
+
+
+@dataclass(frozen=True)
+class Reservation:
+    """A slot a capped harness holds for one run: `harness` runs it and
+    frees the slot when that run ends; `release` frees it for a run that
+    is never started (the start was refused after the reservation).
+    Releasing twice is harmless."""
+
+    harness: HarnessAdapter
+    release: Callable[[], None]
+
+
+class CappedHarness:
+    """A harness that runs at most `max_sessions` runs at once (the
+    `claude-sdk` agent: each run is a CLI subprocess, H16/H24). The runs
+    route reserves a slot before it creates the run (`reserve_harness`)
+    and answers `503 harness_busy` when there is none; a run started
+    without a reservation (tests, a caller that skips the route) takes a
+    slot itself, or fails `harness_busy`."""
+
+    BUSY_MESSAGE = "This agent is busy with other chats on this server. Retry shortly."
+
+    def __init__(self, inner: HarnessAdapter, max_sessions: int) -> None:
+        self.inner = inner
+        self.name = inner.name
+        self.max_sessions = max_sessions
+        self.live = 0
+
+    def reserve(self) -> Reservation | None:
+        if self.live >= self.max_sessions:
+            return None
+        self.live += 1
+        released = False
+
+        def release() -> None:
+            nonlocal released
+            if not released:
+                released = True
+                self.live -= 1
+
+        return Reservation(harness=_ReservedRun(self.inner, release), release=release)
+
+    async def run(
+        self, run_input: RunInput, emitter: RunEmitter, cancel: CancelSignal
+    ) -> HarnessResult:
+        reservation = self.reserve()
+        if reservation is None:
+            return HarnessResult(Failed("harness_busy", self.BUSY_MESSAGE))
+        return await reservation.harness.run(run_input, emitter, cancel)
+
+
+class _ReservedRun:
+    def __init__(self, inner: HarnessAdapter, release: Callable[[], None]) -> None:
+        self._inner = inner
+        self._release = release
+        self.name = inner.name
+
+    async def run(
+        self, run_input: RunInput, emitter: RunEmitter, cancel: CancelSignal
+    ) -> HarnessResult:
+        try:
+            return await self._inner.run(run_input, emitter, cancel)
+        finally:
+            self._release()
+
+
+def reserve_harness(harness: HarnessAdapter) -> Reservation | None:
+    """A slot on `harness` for one run: a `CappedHarness`'s (None when it
+    is full), else the harness itself with nothing to release."""
+    if isinstance(harness, CappedHarness):
+        return harness.reserve()
+    return Reservation(harness=harness, release=lambda: None)
 
 
 # --- Fake ----------------------------------------------------------------------

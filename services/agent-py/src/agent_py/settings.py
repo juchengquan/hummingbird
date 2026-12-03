@@ -402,17 +402,22 @@ class Settings(BaseSettings):
     a run may name one in `forwardedProps.agent`. `standard` (the native
     harness) is always offered, listed or not. An agent is served only when
     it is listed here AND implemented: `deep` (LangChain deepagents,
-    `runs/deep_harness.py`) when the `deep` extra is installed; `claude-sdk`
-    is a reserved id with no harness yet (never served); `stub-alt` is a
-    test agent that exists only under `RUNS_STUB_HARNESS=true`. An id
-    outside those stops the service at boot. Which models offer an agent is
-    the catalog's per-model `agents` (`config/models.json`)."""
+    `runs/deep_harness.py`) when the `deep` extra is installed (listed
+    without it: unserved, with a warning); `claude-sdk` (the Claude Agent
+    SDK, `runs/claude_sdk_harness.py`) when the `claude-sdk` extra is
+    installed (listed without it: the service stops at boot — the default
+    image leaves it out, build with `AGENT_PY_EXTRAS="deep claude-sdk"`);
+    `stub-alt` is a test agent that exists only under
+    `RUNS_STUB_HARNESS=true`. An id outside those stops the service at
+    boot. Which models offer an agent is the catalog's per-model `agents`
+    (`config/models.json`)."""
 
     RUNS_CHECKPOINT_MAX_BYTES: int = Field(default=10 * 1024 * 1024, ge=1024)
     """The most a trial harness may store as a paused run's state
     (`runs.checkpoint`, as JSON), in bytes (harness trials H19; default
     10 MiB). Past it the run fails `checkpoint_too_large` instead of
-    pausing. The `deep` agent's state is its LangGraph thread."""
+    pausing. The `deep` agent's state is its LangGraph thread; the
+    `claude-sdk` agent's its stored CLI session."""
 
     @field_validator("RUNS_AGENTS", mode="after")
     @classmethod
@@ -434,6 +439,11 @@ class Settings(BaseSettings):
             if agent not in out:
                 out.append(agent)
         return tuple(out)
+
+    CLAUDE_SDK_MAX_SESSIONS: int = Field(default=4, ge=1)
+    """Concurrent `claude-sdk` sessions this process runs (harness trials
+    H16/H24): each is a Claude Code CLI subprocess (~220 MB RSS, ~0.5 s
+    to start). A run start past it answers `503 harness_busy`."""
 
     RUNS_LEASE_SECONDS: float = 60.0
     """Lease an interactive run holds on its row (`runs.lease_expires_at`
