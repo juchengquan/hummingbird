@@ -357,9 +357,11 @@ Planning and sub-agents are always on (wave 5, H10, H32):
   stream as the parent's do, its text does not — what it reports is the
   `task` call's result. Its approvals and `askUser` pause the whole run;
   the checkpoint holds the sub-agent's state too, and a resume continues
-  inside it. At most 3 `task` calls start per model turn (later ones get
-  an error result); every model call, the sub-agents' included, spends
-  the run's `maxSteps` — 20 for a `deep` run whose request sets none.
+  inside it. At most `DEEP_MAX_PARALLEL_SUBAGENTS` (default 3) `task`
+  calls start per model turn (later ones get an error result); every
+  model call, the sub-agents' included, spends the run's `maxSteps` —
+  `DEEP_DEFAULT_MAX_STEPS` (default 20) for a `deep` run whose request
+  sets none.
 - **Virtual files** stay in the run's state (`StateBackend`, so in the
   checkpoint); no disk backend is reachable.
 
@@ -685,6 +687,8 @@ and the same events as the native harness.
 | `RUNS_CHECKPOINT_MAX_BYTES` | No | Default `10485760` (10 MiB; at least `1024`). The most a trial agent may store as a paused turn's state (`runs.checkpoint`, as JSON; harness trials H19). Past it the run fails `checkpoint_too_large` instead of pausing. The `deep` agent's is its LangGraph thread (the whole turn, attachments included); the `claude-sdk` agent's the CLI's transcript (~13–20 KB for one short turn, ~8–12 KB more per turn). |
 | `RUNS_STUB_HARNESS` | No | Default `false` (runs use the native harness and `ANTHROPIC_API_KEY`; without a key every run fails `unavailable`). `true` runs every run on the model-free stub (`runs/stub_harness.py`, steered by `forwardedProps.conformance`) — for the contract conformance suite only. |
 | `RUNS_AGENTS` | No | Default `standard`. Comma-separated agent ids this deploy offers (harness trials, H13); a run picks one with `forwardedProps.agent` (absent = `standard`, which is always offered). An agent is served only when it is listed here **and** implemented (`runs/agents.py`): `deep` is LangChain deepagents ([The `deep` agent](#the-deep-agent-harness-trials)), served when the `deep` extra is installed (the default image has it; without it the service boots without `deep` and logs `runs.agent_not_installed`); `claude-sdk` is the Claude Agent SDK ([The Claude SDK agent](#the-claude-sdk-agent)), served when the `claude-sdk` extra is installed — the default image leaves it out (H11), so build with `--build-arg AGENT_PY_EXTRAS="deep claude-sdk"`; listing it without the SDK installed stops the service at boot, saying so; `stub-alt` is a test agent (a second stub, `Stub-alt reply to: …`) that exists only under `RUNS_STUB_HARNESS=true`, where `deep` runs its real graph over a model-free transport (`Deep stub reply to: …`). Which models offer an agent is each catalog model's `agents` (`config/models.json`; `stub-alt` is offered for every model). `GET /v1/models` lists each model's agents; a run naming one outside its model's list is `400 agent_unavailable`, an unknown id `400 unknown_agent`, and any agent but `standard` on a background run `400 agent_interactive_only`. An id outside `standard` / `deep` / `claude-sdk` / `stub-alt` stops the service at boot. |
+| `DEEP_DEFAULT_MAX_STEPS` | No | Default `20` (1 to 50). The `deep` agent's model-call budget when the request sets no `maxSteps`; planning and sub-agents spend it too (harness trials H32). |
+| `DEEP_MAX_PARALLEL_SUBAGENTS` | No | Default `3` (1 to 10). How many sub-agents (`task` calls) one `deep` model turn may start; later ones get an error result asking the model to wait (H32). |
 | `RUNS_LEASE_SECONDS` / `RUNS_HEARTBEAT_SECONDS` | No | Defaults `60` / `5`. An executing interactive run's lease and how often it is extended (also the latency of a cancel served by another replica). |
 | `RUNS_REAPER_INTERVAL_SECONDS` | No | Default `15`. Runs maintenance loop: reap lapsed interactive runs, drop expired in-memory runs and their logs (the Postgres retention sweep runs every 10 min regardless). |
 | `RUNS_MEMORY_TTL_SECONDS` / `RUNS_MEMORY_MAX_RUNS` | No | Defaults `900` / `2000`. How long an in-memory run is kept after it ends; how many runs memory holds at once (past it, starts answer 503). |

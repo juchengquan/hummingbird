@@ -412,6 +412,17 @@ class Settings(BaseSettings):
     boot. Which models offer an agent is the catalog's per-model `agents`
     (`config/models.json`)."""
 
+    DEEP_DEFAULT_MAX_STEPS: int = Field(default=20, ge=1, le=50)
+    """The `deep` agent's model-call budget for a run whose request sets no
+    `maxSteps` (harness trials H32; default 20, from 1 to 50 like `maxSteps`).
+    Planning and sub-agents spend model calls too, so it sits above the
+    standard agent's."""
+
+    DEEP_MAX_PARALLEL_SUBAGENTS: int = Field(default=3, ge=1, le=10)
+    """How many `task` calls (sub-agents) one `deep` model turn may start
+    (harness trials H32; default 3, from 1 to 10). Later ones get an error result
+    asking the model to wait. Sub-agents run one level deep."""
+
     RUNS_CHECKPOINT_MAX_BYTES: int = Field(default=10 * 1024 * 1024, ge=1024)
     """The most a trial harness may store as a paused run's state
     (`runs.checkpoint`, as JSON), in bytes (harness trials H19; default

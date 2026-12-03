@@ -14,7 +14,7 @@ import asyncio
 import base64
 import dataclasses
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -314,10 +314,11 @@ def harness(
     tools: Callable[[RunInput], Any] | None = None,
     hooks: HarnessHooks | None = None,
     max_bytes: int = 10 * 1024 * 1024,
+    settings: Mapping[str, Any] | None = None,
 ) -> DeepHarness:
     client = wire.client()
     return build_deep_harness(
-        Settings(RUNS_CHECKPOINT_MAX_BYTES=max_bytes),
+        Settings(RUNS_CHECKPOINT_MAX_BYTES=max_bytes, **(settings or {})),
         client_factory=lambda _t: client,  # type: ignore[arg-type,return-value]
         build_tools=tools or toolset(),
         hooks=hooks or _hooks(),
@@ -333,13 +334,14 @@ async def _drive(
     hooks: HarnessHooks | None = None,
     cancel: asyncio.Event | None = None,
     max_bytes: int = 10 * 1024 * 1024,
+    settings: Mapping[str, Any] | None = None,
 ) -> _Run:
     events: list[TaskEvent] = []
 
     async def sink(e: TaskEvent) -> None:
         events.append(e)
 
-    h = harness(wire, tools=tools, hooks=hooks, max_bytes=max_bytes)
+    h = harness(wire, tools=tools, hooks=hooks, max_bytes=max_bytes, settings=settings)
     result = await h.run(inp, RunEmitter(run_id=inp.run_id, sink=sink), cancel or asyncio.Event())
     return _Run(result, events, wire)
 
@@ -1182,6 +1184,23 @@ async def test_at_most_three_subagents_start_per_model_turn() -> None:
     assert isinstance(r.result.outcome, Succeeded)
 
 
+async def test_the_subagent_cap_is_a_setting() -> None:
+    r = await _drive(
+        _Wire(
+            Reply([task("t1", "job 1"), task("t2", "job 2")]),
+            Reply([text("r")]),
+            Reply([text("One asked to wait.")]),
+        ),
+        run_input(),
+        settings={"DEEP_MAX_PARALLEL_SUBAGENTS": 1},
+    )
+    handoffs = _of(r.events, HandoffEvent)
+    assert [h.phase for h in handoffs] == ["enter", "exit"]
+    refused = next(o for o in _of(r.events, ToolOutputEvent) if o.tool_call_id == "t2")
+    assert refused.is_error and "at most 1 sub-agent run" in refused.output
+    assert isinstance(r.result.outcome, Succeeded)
+
+
 async def test_exits_follow_the_most_recent_enter() -> None:
     events: list[TaskEvent] = []
 
@@ -1222,6 +1241,31 @@ async def test_a_deep_run_without_max_steps_gets_the_deep_budget() -> None:
     assert isinstance(out, Failed) and out.code == "max_steps"
     assert str(DEEP_DEFAULT_MAX_STEPS) in out.message
     assert len(r.wire.requests) == DEEP_DEFAULT_MAX_STEPS > 6
+
+
+async def test_the_deep_budget_is_a_setting() -> None:
+    replies = [Reply([call(f"c{i}", "webSearch")]) for i in range(8)]
+    r = await _drive(
+        _Wire(*replies),
+        run_input(),
+        tools=toolset(tool("webSearch")),
+        settings={"DEEP_DEFAULT_MAX_STEPS": 7},
+    )
+    out = r.result.outcome
+    assert isinstance(out, Failed) and out.code == "max_steps" and "7" in out.message
+    assert len(r.wire.requests) == 7
+
+
+async def test_a_request_max_steps_wins_over_the_setting() -> None:
+    r = await _drive(
+        _Wire(*[Reply([call(f"c{i}", "webSearch")]) for i in range(3)]),
+        run_input(options={"maxSteps": 2}),
+        tools=toolset(tool("webSearch")),
+        settings={"DEEP_DEFAULT_MAX_STEPS": 30},
+    )
+    out = r.result.outcome
+    assert isinstance(out, Failed) and out.code == "max_steps"
+    assert len(r.wire.requests) == 2
 
 
 # --- a sub-agent that pauses ----------------------------------------------------------------------

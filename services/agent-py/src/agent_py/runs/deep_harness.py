@@ -43,9 +43,10 @@ events would read as the parent's answer). Parallel `task` calls run
 concurrently; an inline `exit` closes the most recent open `enter` of
 its agent, so one that ends first waits for those started after it
 (`_exit_handoffs`). At most `MAX_PARALLEL_SUBAGENTS` start per model
-turn; later ones get an error result. A run whose request sets no
-`maxSteps` gets `DEEP_DEFAULT_MAX_STEPS` model calls (planning and
-sub-agents spend them too).
+turn (`DEEP_MAX_PARALLEL_SUBAGENTS`, default 3); later ones get an
+error result. A run whose request sets no `maxSteps` gets
+`DEEP_DEFAULT_MAX_STEPS` model calls (default 20; planning and
+sub-agents spend them too). Both are settings (H32).
 
 **Tools (H4).** The native harness's toolset — the hooks' tool
 contributors: skills (`webSearch`, `webFetch`, `generateImage`,
@@ -227,9 +228,11 @@ TASK_TOOL = "task"
 #: The one sub-agent type (H32).
 SUBAGENT_NAME = "general-purpose"
 #: `task` calls one model turn may make; later ones are refused (H32).
+#: The default of `DEEP_MAX_PARALLEL_SUBAGENTS`.
 MAX_PARALLEL_SUBAGENTS = 3
 #: The model-call budget of a `deep` run whose request sets no `maxSteps`:
-#: planning and sub-agents spend model calls too (H32).
+#: planning and sub-agents spend model calls too (H32). The default of the
+#: `DEEP_DEFAULT_MAX_STEPS` setting.
 DEEP_DEFAULT_MAX_STEPS = 20
 _SUBAGENT_DESCRIPTION = (
     "A general-purpose sub-agent with the same tools as you, for a self-contained "
@@ -241,10 +244,15 @@ _SUBAGENT_FRAMING = (
     "Do it with your tools, then answer with one complete final report. The calling "
     "agent sees only that last message, not your intermediate work."
 )
-_TOO_MANY_SUBAGENTS = (
-    f"Not started: at most {MAX_PARALLEL_SUBAGENTS} sub-agents run at once. "
-    "Wait for these results, then start the rest."
-)
+
+
+def _too_many_subagents(cap: int) -> str:
+    return (
+        f"Not started: at most {cap} {'sub-agent' if cap == 1 else 'sub-agents'} run at once. "
+        "Wait for these results, then start the rest."
+    )
+
+
 _PLAN_STATUSES: frozenset[str] = frozenset(("pending", "in_progress", "completed"))
 
 ClientFactory = Callable[[ModelTarget | None], AsyncAnthropicClient | None]
@@ -530,6 +538,7 @@ class _Turn:
     run_tools: RunToolContext
     meter: UsageMeter
     tainted_by: str | None
+    max_parallel_subagents: int = MAX_PARALLEL_SUBAGENTS
     model_calls: int = 0
     executed: list[str] = field(default_factory=list)
 
@@ -646,8 +655,10 @@ class _Bridge(AgentMiddleware):
         (a gated call: `GraphInterrupt`) or fails leaves its enter open —
         the stream's close ends it (RUN_EVENTS.md § 6.4)."""
         write = get_stream_writer()
-        if _task_index(request, call_id) >= MAX_PARALLEL_SUBAGENTS:
-            run = ToolRun(_TOO_MANY_SUBAGENTS, _TOO_MANY_SUBAGENTS, True)
+        cap = self._turn.max_parallel_subagents
+        if _task_index(request, call_id) >= cap:
+            refusal = _too_many_subagents(cap)
+            run = ToolRun(refusal, refusal, True)
             write({"k": "tool_run", "id": call_id, "name": TASK_TOOL, "run": run})
             return ToolMessage(
                 content=run.text, tool_call_id=call_id, name=TASK_TOOL, status="error"
@@ -771,6 +782,8 @@ class DeepHarness:
         consume_budget: BudgetPolicy | None = None,
         suggestions: bool = True,
         max_tokens: int = DEFAULT_MAX_TOKENS,
+        default_max_steps: int = DEEP_DEFAULT_MAX_STEPS,
+        max_parallel_subagents: int = MAX_PARALLEL_SUBAGENTS,
     ) -> None:
         self._client_factory = client_factory
         self._checkpoint_max_bytes = checkpoint_max_bytes
@@ -780,6 +793,8 @@ class DeepHarness:
         self._budget = consume_budget
         self._suggestions = suggestions
         self._max_tokens = max_tokens
+        self._default_max_steps = default_max_steps
+        self._max_parallel_subagents = max_parallel_subagents
 
     async def run(
         self, run_input: RunInput, emitter: RunEmitter, cancel: CancelSignal
@@ -883,7 +898,7 @@ class DeepHarness:
         max_steps = (
             opts.max_steps
             if run_input.options.get("maxSteps") is not None
-            else DEEP_DEFAULT_MAX_STEPS
+            else self._default_max_steps
         )
         turn = _Turn(
             api_id=model.api_id,
@@ -895,6 +910,7 @@ class DeepHarness:
             run_tools=ctx.run_tools,
             meter=meter,
             tainted_by=tainted,
+            max_parallel_subagents=self._max_parallel_subagents,
         )
         config: dict[str, Any] = {
             "configurable": {"thread_id": thread},
@@ -1417,4 +1433,6 @@ def build_deep_harness(
             consume_budget if consume_budget is not None else ToolBudgets.from_settings(settings)
         ),
         suggestions=(not stub) if suggestions is None else suggestions,
+        default_max_steps=settings.DEEP_DEFAULT_MAX_STEPS,
+        max_parallel_subagents=settings.DEEP_MAX_PARALLEL_SUBAGENTS,
     )
