@@ -107,6 +107,9 @@ ignore = ["E501"]  # line length handled by formatter
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# `harness_eval/` (the evaluation script, not part of the service) is
+# imported by its tests from the project root.
+pythonpath = ["."]
 filterwarnings = [
     # Upstream Starlette deprecation that triggers when FastAPI's
     # TestClient imports it; harmless and out of our control.
