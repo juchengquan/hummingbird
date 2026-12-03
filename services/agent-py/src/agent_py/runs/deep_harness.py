@@ -1,7 +1,7 @@
 """The `deep` agent — LangChain deepagents behind `HarnessAdapter`.
 
-Harness trials wave 4 (`docs/PLAN-harness-trials.md`, H3/H4/H9/H10/H19):
-a second harness for interactive runs. This module imports LangChain, so
+Harness trials waves 4 and 5 (`docs/PLAN-harness-trials.md`,
+H3/H4/H9/H10/H19/H32): a second harness for interactive runs. This module imports LangChain, so
 nothing imports it unless `RUNS_AGENTS` enables `deep` and the `deep`
 extra is installed (`runs/agents.py` imports it lazily, H11).
 
@@ -13,14 +13,40 @@ path. No forced `tool_choice`; Anthropic's prompt-caching middleware only
 on the direct `anthropic` route (it is swapped for a no-op elsewhere).
 Thinking follows the run's `reasoningEffort` as on the native harness
 (`reasoning_effort.thinking_params`), off on a resume whose paused turn
-did not think. Planning (`write_todos`) and sub-agents (`task`) are off
-this wave (H10; wave 5): the default general-purpose sub-agent is disabled
-by a `HarnessProfile` registered for the `anthropic` provider, and no
-sub-agents are passed. The filesystem middleware is cut to `read_file`
-(its minimum: it reads back large tool results the harness moved into the
-run's virtual files) on the default `StateBackend` — run state, never
-disk. The system prompt is the native harness's (`harness_hooks`
-prompt sections); deepagents adds no base prompt.
+did not think. The filesystem middleware is cut to `read_file` (its
+minimum: it reads back large tool results the harness moved into the
+run's virtual files) on the `StateBackend` — run state, so the
+checkpoint, never disk: every backend the graph gets is one. The system
+prompt is the native harness's (`harness_hooks` prompt sections);
+deepagents adds no base prompt, `TodoListMiddleware` its planning
+guidance.
+
+**Planning and sub-agents (wave 5, H10, H32)** — always on.
+`TodoListMiddleware` offers `write_todos`; each call becomes a `plan`
+event with the whole list (`_plan_items`: ids are the positions, the
+statuses map one to one), and no `tool_input` / `tool_output` — the tool
+still runs, so the model gets its result and the state its `todos`.
+The `task` tool runs one sub-agent type, `general-purpose`, passed by
+that name in `subagents=` (so deepagents adds no default one; nothing is
+registered process-wide): the run's `ChatAnthropic`, the same tools, our
+prompt plus `_SUBAGENT_FRAMING`, and its own `_Bridge` on the run's
+`_Turn` — so its calls run, gate, taint and stream exactly as the main
+agent's, and its model calls spend the same `max_steps` budget. It has
+no `write_todos` (its plan would replace the run's) and no `task`
+(depth 1). A `task` call is `tool_input`, `handoff` `enter` (subgoal =
+the description), the sub-agent's `tool_input` / `tool_output`s,
+`handoff` `exit`, then the call's `tool_output` (the sub-agent's report)
+— all in the step of the model call that made it: a sub-agent's model
+calls open no step, and its tokens (text, reasoning) are not streamed,
+because RUN_EVENTS.md has no inline attribution (an inline sub-agent's
+events would read as the parent's answer). Parallel `task` calls run
+concurrently; an inline `exit` closes the most recent open `enter` of
+its agent, so one that ends first waits for those started after it
+(`_exit_handoffs`). At most `MAX_PARALLEL_SUBAGENTS` start per model
+turn (`DEEP_MAX_PARALLEL_SUBAGENTS`, default 3); later ones get an
+error result. A run whose request sets no `maxSteps` gets
+`DEEP_DEFAULT_MAX_STEPS` model calls (default 20; planning and
+sub-agents spend them too). Both are settings (H32).
 
 **Tools (H4).** The native harness's toolset — the hooks' tool
 contributors: skills (`webSearch`, `webFetch`, `generateImage`,
@@ -36,10 +62,11 @@ native ones. deepagents' own `read_file` runs through its handler.
 offered no tool at all (not even `read_file`).
 
 **Events.** The graph is driven with `astream(stream_mode=["messages",
-"custom"])` in a task of its own; this coroutine is the only one that
-calls the emitter, in stream order: the bridge writes `model_start` /
-`model_end` / `tool_run` custom events, the `model` node's message
-chunks are the tokens (text, and reasoning from thinking blocks). So a
+"custom"], subgraphs=True)` in a task of its own; this coroutine is the
+only one that calls the emitter, in stream order: the bridges write
+`model_start` / `model_end` / `tool_run` / `plan` / `handoff` custom
+events, the main graph's `model` node's message chunks are the tokens
+(text, and reasoning from thinking blocks). So a
 step is `step_start`, tokens, a `tool_input` per call, then each call's
 `tool_output` (+ parts), `step_end` — the native shape (RUN_EVENTS.md).
 
@@ -49,7 +76,12 @@ LangGraph `interrupt()` in the bridge before anything runs. Parallel
 calls are one super-step: the step's other calls still run (their writes
 are kept), and every gated call pauses, so the run ends `Interrupted`
 with one `PendingInterrupt` per gated call (id = the tool call id), as
-the native harness does. The state goes into the run's opaque
+the native harness does — a sub-agent's included: its `interrupt()`
+bubbles out of the `task` call (the parent's other calls still run), and
+a resume re-enters the `task` call, whose sub-agent continues from its
+own checkpoint (LangGraph's subgraph namespace in the same thread). The
+sub-agent's `enter` is emitted again by the resume; the paused run's
+stays open and the stream's close ends it (RUN_EVENTS.md § 6.4). The state goes into the run's opaque
 `checkpoint`, no tables (research option (b)):
 
     {"harness": "deep-v1", "version": 1,
@@ -58,10 +90,11 @@ the native harness does. The state goes into the run's opaque
      "taintedBy": "<first untrusted tool>" | null,
      "allowedMcpServerIds": ["<server id>"] | null}
 
-`graph` is the per-run `InMemorySaver`'s whole thread — deepagents keeps
-`messages` in a `DeltaChannel`, rebuilt by replaying ancestor writes, so
-one checkpoint alone is not the state — with every serialised value
-base64'd. A resume rebuilds the saver from it (msgpack loading pinned to
+`graph` is the per-run `InMemorySaver`'s whole thread — every namespace
+(a sub-agent's state is a subgraph namespace of it), and every
+checkpoint: deepagents keeps `messages` in a `DeltaChannel`, rebuilt by
+replaying ancestor writes, so one checkpoint alone is not the state —
+with every serialised value base64'd. A resume rebuilds the saver from it (msgpack loading pinned to
 LangGraph's safe types: messages, `Send`, `Interrupt`, …), records that
 it applies the answers (`RunInput.apply_answers`, Q63), and continues
 with `Command(resume={interrupt id: answer})`: an approved call runs, a
@@ -74,11 +107,13 @@ turn from the browser's history (H29). State over `RUNS_CHECKPOINT_MAX_BYTES`
 (H19) fails the run `checkpoint_too_large` instead of pausing.
 
 **Cancel.** The task driving `astream` is cancelled the moment the
-cancel signal fires (the model stream or tool in flight is abandoned);
+cancel signal fires (the model stream or tool in flight is abandoned,
+a sub-agent's too);
 the emitter is never interrupted mid-append. An open step is closed, and
 the run returns `Cancelled`.
 
-**Limits.** `maxSteps` caps model calls (`max_steps`), as natively.
+**Limits.** `maxSteps` caps model calls (`max_steps`), the sub-agents'
+included; `DEEP_DEFAULT_MAX_STEPS` when the request sets none.
 Background runs are refused (`unsupported`; the registry already answers
 them `400 agent_interactive_only`, H3). Token usage is what
 langchain-anthropic reports — the `message_delta` usage only, so input
@@ -97,16 +132,9 @@ from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
 import structlog
-from deepagents import (
-    FilesystemMiddleware,
-    FsToolName,
-    GeneralPurposeSubagentProfile,
-    HarnessProfile,
-    create_deep_agent,
-    register_harness_profile,
-)
+from deepagents import FilesystemMiddleware, FsToolName, SubAgent, create_deep_agent
 from deepagents.backends import StateBackend
-from langchain.agents.middleware import AgentMiddleware
+from langchain.agents.middleware import AgentMiddleware, TodoListMiddleware
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import (
     AIMessage,
@@ -137,7 +165,7 @@ from ..chat_loop import (
     race_cancel,
 )
 from ..emitter import RunEmitter
-from ..events import SuggestionsEvent
+from ..events import PlanEvent, PlanItem, PlanItemStatus, SuggestionsEvent
 from ..model_allowlist import UnknownModelError, get_model_allowlist
 from ..model_routes import ANTHROPIC_DIRECT, ModelTarget, client_for
 from ..providers.anthropic_provider import AsyncAnthropicClient, IncompleteStreamError
@@ -192,6 +220,40 @@ _THREAD = "deep"
 #: the run's virtual files: they never taint a turn).
 _FS_TOOLS: tuple[FsToolName, ...] = ("read_file",)
 _UNUSED_KEY = "unused-the-async-client-carries-the-credential"
+#: deepagents' planning tool (`TodoListMiddleware`): shown as the `plan`
+#: event, never as a tool call.
+PLAN_TOOL = "write_todos"
+#: deepagents' sub-agent tool (`SubAgentMiddleware`).
+TASK_TOOL = "task"
+#: The one sub-agent type (H32).
+SUBAGENT_NAME = "general-purpose"
+#: `task` calls one model turn may make; later ones are refused (H32).
+#: The default of `DEEP_MAX_PARALLEL_SUBAGENTS`.
+MAX_PARALLEL_SUBAGENTS = 3
+#: The model-call budget of a `deep` run whose request sets no `maxSteps`:
+#: planning and sub-agents spend model calls too (H32). The default of the
+#: `DEEP_DEFAULT_MAX_STEPS` setting.
+DEEP_DEFAULT_MAX_STEPS = 20
+_SUBAGENT_DESCRIPTION = (
+    "A general-purpose sub-agent with the same tools as you, for a self-contained "
+    "part of the work (research, a multi-step lookup). It sees only the description "
+    "you give it and returns one final report."
+)
+_SUBAGENT_FRAMING = (
+    "You are a sub-agent: another agent gave you the task in the user message. "
+    "Do it with your tools, then answer with one complete final report. The calling "
+    "agent sees only that last message, not your intermediate work."
+)
+
+
+def _too_many_subagents(cap: int) -> str:
+    return (
+        f"Not started: at most {cap} {'sub-agent' if cap == 1 else 'sub-agents'} run at once. "
+        "Wait for these results, then start the rest."
+    )
+
+
+_PLAN_STATUSES: frozenset[str] = frozenset(("pending", "in_progress", "completed"))
 
 ClientFactory = Callable[[ModelTarget | None], AsyncAnthropicClient | None]
 """A model target → the raw SDK client serving it (None → the default
@@ -476,17 +538,21 @@ class _Turn:
     run_tools: RunToolContext
     meter: UsageMeter
     tainted_by: str | None
+    max_parallel_subagents: int = MAX_PARALLEL_SUBAGENTS
     model_calls: int = 0
     executed: list[str] = field(default_factory=list)
 
 
 class _Bridge(AgentMiddleware):
     """Runs our tools, gates them with `interrupt()`, counts model calls,
-    and reports each model call / tool run to the event stream."""
+    and reports each model call / tool run to the event stream. The main
+    agent and the sub-agent each have one (`sub`), sharing the run's
+    `_Turn`: one model-call budget, one taint, one set of gates."""
 
-    def __init__(self, turn: _Turn) -> None:
+    def __init__(self, turn: _Turn, *, sub: bool = False) -> None:
         super().__init__()
         self._turn = turn
+        self._sub = sub
 
     @property
     def name(self) -> str:
@@ -500,7 +566,7 @@ class _Bridge(AgentMiddleware):
         if not turn.offer_tools:
             request = request.override(tools=[])
         write = get_stream_writer()
-        write({"k": "model_start"})
+        write({"k": "model_start", "sub": self._sub})
         response = await handler(request)
         messages = getattr(response, "result", None) or []
         message = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
@@ -539,11 +605,32 @@ class _Bridge(AgentMiddleware):
         elif name in turn.tools:
             run = await execute_tool(turn.tools[name], name, args, context)
             ran = True
-        else:
+        elif name == PLAN_TOOL:
+            # The list is the `plan` event; the model still gets the
+            # tool's own result (and the state its `todos`).
             result = await handler(request)
-            text = _text_of(getattr(result, "content", ""))
-            is_error = getattr(result, "status", "success") == "error"
-            run, ran = ToolRun(text, text[:200], is_error), False
+            todos = _command_update(result).get("todos")
+            if isinstance(todos, list):
+                get_stream_writer()({"k": "plan", "todos": todos})
+            return result
+        elif name == TASK_TOOL:
+            return await self._task(request, handler, call_id, args)
+        else:
+            # deepagents' own tool (`read_file`): its result passes
+            # through as it is (a `Command` keeps its state update).
+            result = await handler(request)
+            message = _tool_message(result)
+            text = _text_of(message.content) if message is not None else ""
+            is_error = message is not None and message.status == "error"
+            get_stream_writer()(
+                {
+                    "k": "tool_run",
+                    "id": call_id,
+                    "name": name,
+                    "run": ToolRun(text, text[:200], is_error),
+                }
+            )
+            return result
         if ran:
             turn.executed.append(name)
             if turn.tainted_by is None and name not in TRUSTED_TOOLS:
@@ -555,6 +642,101 @@ class _Bridge(AgentMiddleware):
             name=name,
             status="error" if run.is_error else "success",
         )
+
+    async def _task(
+        self,
+        request: Any,
+        handler: Callable[[Any], Awaitable[Any]],
+        call_id: str,
+        args: Mapping[str, Any],
+    ) -> Any:
+        """A `task` call: the sub-agent runs inside `handler` (deepagents'
+        tool), between a `handoff` enter and exit. A sub-agent that pauses
+        (a gated call: `GraphInterrupt`) or fails leaves its enter open —
+        the stream's close ends it (RUN_EVENTS.md § 6.4)."""
+        write = get_stream_writer()
+        cap = self._turn.max_parallel_subagents
+        if _task_index(request, call_id) >= cap:
+            refusal = _too_many_subagents(cap)
+            run = ToolRun(refusal, refusal, True)
+            write({"k": "tool_run", "id": call_id, "name": TASK_TOOL, "run": run})
+            return ToolMessage(
+                content=run.text, tool_call_id=call_id, name=TASK_TOOL, status="error"
+            )
+        known = args.get("subagent_type") == SUBAGENT_NAME
+        if known:
+            subgoal = args.get("description")
+            write(
+                {
+                    "k": "handoff",
+                    "phase": "enter",
+                    "id": call_id,
+                    "subgoal": subgoal if isinstance(subgoal, str) else None,
+                }
+            )
+        result = await handler(request)
+        if known:
+            write({"k": "handoff", "phase": "exit", "id": call_id})
+        message = _tool_message(result)
+        text = _text_of(message.content) if message is not None else ""
+        is_error = message is None or message.status == "error"
+        write(
+            {
+                "k": "tool_run",
+                "id": call_id,
+                "name": TASK_TOOL,
+                "run": ToolRun(text, text[:200], is_error),
+            }
+        )
+        return result
+
+
+def _task_index(request: Any, call_id: str) -> int:
+    """Where `call_id` sits among the `task` calls of the model turn that
+    made it (0 when the turn isn't found)."""
+    state = getattr(request, "state", None)
+    messages = state.get("messages") if isinstance(state, Mapping) else None
+    for m in reversed(messages or []):
+        if isinstance(m, AIMessage) and any(c["id"] == call_id for c in m.tool_calls):
+            ids = [c["id"] for c in m.tool_calls if c["name"] == TASK_TOOL]
+            return ids.index(call_id)
+    return 0
+
+
+def _command_update(result: object) -> Mapping[str, Any]:
+    update = result.update if isinstance(result, Command) else None
+    return update if isinstance(update, Mapping) else {}
+
+
+def _tool_message(result: object) -> ToolMessage | None:
+    """A tool handler's `ToolMessage` — itself, or the one a `Command`
+    writes."""
+    if isinstance(result, ToolMessage):
+        return result
+    messages = _command_update(result).get("messages")
+    for m in messages if isinstance(messages, list) else []:
+        if isinstance(m, ToolMessage):
+            return m
+    return None
+
+
+def _plan_items(todos: Sequence[object]) -> tuple[PlanItem, ...]:
+    """deepagents' todo list (`[{content, status}]`) as our plan: ids are
+    the 1-based positions, statuses map one to one (an unknown one is
+    `pending`)."""
+    items: list[PlanItem] = []
+    for i, todo in enumerate(todos):
+        if not isinstance(todo, Mapping):
+            continue
+        status = todo.get("status")
+        items.append(
+            PlanItem(
+                id=str(i + 1),
+                text=str(todo.get("content") or ""),
+                status=cast(PlanItemStatus, status if status in _PLAN_STATUSES else "pending"),
+            )
+        )
+    return tuple(items)
 
 
 def _resume_answer(call_id: str, raw: object) -> ResumeAnswer | None:
@@ -573,23 +755,6 @@ class _NoPromptCaching(AgentMiddleware):
     @property
     def name(self) -> str:
         return "AnthropicPromptCachingMiddleware"
-
-
-_profiles_registered = False
-
-
-def _register_profiles() -> None:
-    """No default general-purpose sub-agent (so no `task` tool) for any
-    `ChatAnthropic` model (H10: sub-agents are wave 5). Model-level
-    profiles (Claude's prompt suffixes) inherit it."""
-    global _profiles_registered
-    if _profiles_registered:
-        return
-    register_harness_profile(
-        "anthropic",
-        HarnessProfile(general_purpose_subagent=GeneralPurposeSubagentProfile(enabled=False)),
-    )
-    _profiles_registered = True
 
 
 # --- The adapter ----------------------------------------------------------------------------
@@ -617,8 +782,9 @@ class DeepHarness:
         consume_budget: BudgetPolicy | None = None,
         suggestions: bool = True,
         max_tokens: int = DEFAULT_MAX_TOKENS,
+        default_max_steps: int = DEEP_DEFAULT_MAX_STEPS,
+        max_parallel_subagents: int = MAX_PARALLEL_SUBAGENTS,
     ) -> None:
-        _register_profiles()
         self._client_factory = client_factory
         self._checkpoint_max_bytes = checkpoint_max_bytes
         self._build_tools = build_tools
@@ -627,6 +793,8 @@ class DeepHarness:
         self._budget = consume_budget
         self._suggestions = suggestions
         self._max_tokens = max_tokens
+        self._default_max_steps = default_max_steps
+        self._max_parallel_subagents = max_parallel_subagents
 
     async def run(
         self, run_input: RunInput, emitter: RunEmitter, cancel: CancelSignal
@@ -727,9 +895,14 @@ class DeepHarness:
             tainted = seed_taint(hooks.taint_seeds, run_input, opts, ctx, history)
 
         system = await build_system_prompt(hooks.prompt_sections, run_input, opts, ctx)
+        max_steps = (
+            opts.max_steps
+            if run_input.options.get("maxSteps") is not None
+            else self._default_max_steps
+        )
         turn = _Turn(
             api_id=model.api_id,
-            max_steps=opts.max_steps,
+            max_steps=max_steps,
             tools=tools,
             gated=gated,
             client_names=client_names,
@@ -737,10 +910,11 @@ class DeepHarness:
             run_tools=ctx.run_tools,
             meter=meter,
             tainted_by=tainted,
+            max_parallel_subagents=self._max_parallel_subagents,
         )
         config: dict[str, Any] = {
             "configurable": {"thread_id": thread},
-            "recursion_limit": 10 * opts.max_steps + 25,
+            "recursion_limit": 10 * max_steps + 25,
         }
 
         thinking = thinking_params(model.catalog_id, opts.reasoning_effort)
@@ -756,17 +930,42 @@ class DeepHarness:
                 ),
                 thinking=thinking.thinking if thinking and think else None,
             )
-            middleware: list[Any] = [
-                FilesystemMiddleware(backend=StateBackend(), tools=list(_FS_TOOLS)),
-                _Bridge(turn),
-            ]
-            if target.provider != ANTHROPIC_DIRECT:
-                middleware.append(_NoPromptCaching())
+            lc_tools = [_lc_tool(d) for d in tools.values()]
+            no_caching: list[Any] = (
+                [] if target.provider == ANTHROPIC_DIRECT else [_NoPromptCaching()]
+            )
+            # The one sub-agent: the run's model, tools, gates and prompt,
+            # our bridge (so its calls run, pause and stream as the main
+            # agent's do); no planning and no `task` (depth 1). Passing it
+            # by deepagents' default name replaces the default one.
+            subagent: SubAgent = {
+                "name": SUBAGENT_NAME,
+                "description": _SUBAGENT_DESCRIPTION,
+                "system_prompt": f"{system}\n\n{_SUBAGENT_FRAMING}"
+                if system
+                else _SUBAGENT_FRAMING,
+                "model": chat,
+                "tools": lc_tools,
+                "middleware": cast(
+                    "list[AgentMiddleware]",
+                    [
+                        FilesystemMiddleware(backend=StateBackend(), tools=list(_FS_TOOLS)),
+                        _Bridge(turn, sub=True),
+                        *no_caching,
+                    ],
+                ),
+            }
             return create_deep_agent(
                 model=chat,
-                tools=[_lc_tool(d) for d in tools.values()],
+                tools=lc_tools,
                 system_prompt=system,
-                middleware=middleware,
+                middleware=[
+                    FilesystemMiddleware(backend=StateBackend(), tools=list(_FS_TOOLS)),
+                    TodoListMiddleware(),
+                    _Bridge(turn),
+                    *no_caching,
+                ],
+                subagents=[subagent],
                 backend=StateBackend(),
                 checkpointer=saver,
             )
@@ -912,13 +1111,16 @@ class DeepHarness:
         """Run the graph in a task of its own and emit what it streams, in
         order. Returns `(text, step_open)` when the graph stopped (done or
         interrupted), else how it ended. A resume's answered calls run in
-        a step of their own, as on the native harness."""
-        queue: asyncio.Queue[tuple[str, Any] | _Done] = asyncio.Queue()
+        a step of their own, as on the native harness. A sub-agent's work
+        stays in the step of the `task` call that started it: its model
+        calls open no step and its tokens are not streamed (only its tool
+        calls and the report the parent gets, as the `task` result)."""
+        queue: asyncio.Queue[tuple[tuple[str, ...], str, Any] | _Done] = asyncio.Queue()
 
         async def produce() -> None:
             try:
-                stream: AsyncIterator[tuple[str, Any]] = graph.astream(
-                    graph_input, config, stream_mode=["messages", "custom"]
+                stream: AsyncIterator[tuple[tuple[str, ...], str, Any]] = graph.astream(
+                    graph_input, config, stream_mode=["messages", "custom"], subgraphs=True
                 )
                 async for item in stream:
                     queue.put_nowait(item)
@@ -933,6 +1135,10 @@ class DeepHarness:
         waiter = asyncio.ensure_future(cancel.wait())
         text: list[str] = []
         step_open = False
+        # Inline sub-agents entered and not yet exited, in enter order, and
+        # those whose exit waits for a later one's (`_exit_handoffs`).
+        open_subagents: list[str] = []
+        finished: set[str] = set()
         if resuming:
             await emitter.start_step()
             step_open = True
@@ -962,16 +1168,20 @@ class DeepHarness:
                     if step_open:
                         await emitter.end_step()
                     return _failure(item.error, turn)
-                mode, chunk = item
+                ns, mode, chunk = item
                 if mode == "custom" and isinstance(chunk, Mapping):
                     kind = chunk.get("k")
                     if kind == "model_start":
+                        if chunk.get("sub"):
+                            continue  # a sub-agent's call: inside the current step
                         if step_open:
                             await emitter.end_step()
                         await emitter.start_step()
                         step_open = True
                     elif kind == "model_end":
                         for call_id, name, args in chunk.get("calls") or ():
+                            if name == PLAN_TOOL:
+                                continue  # shown as the plan
                             await emitter.tool_input(
                                 tool_call_id=call_id, tool_name=name, args=args
                             )
@@ -982,7 +1192,19 @@ class DeepHarness:
                             tool_name=chunk["name"],
                             run=chunk["run"],
                         )
+                    elif kind == "plan":
+                        await emitter.emit(PlanEvent, items=_plan_items(chunk["todos"]))
+                    elif kind == "handoff" and chunk.get("phase") == "enter":
+                        open_subagents.append(chunk["id"])
+                        await emitter.handoff(
+                            agent=SUBAGENT_NAME, phase="enter", subgoal=chunk.get("subgoal")
+                        )
+                    elif kind == "handoff":
+                        finished.add(chunk["id"])
+                        await _exit_handoffs(emitter, open_subagents, finished)
                 elif mode == "messages":
+                    if ns:
+                        continue  # a sub-agent's tokens: not the answer
                     message, meta = chunk
                     if not isinstance(message, AIMessageChunk) or not isinstance(meta, Mapping):
                         continue
@@ -1028,6 +1250,15 @@ class DeepHarness:
             waiter.cancel()
         if values:
             await emitter.emit(SuggestionsEvent, values=tuple(values))
+
+
+async def _exit_handoffs(emitter: RunEmitter, open_ids: list[str], finished: set[str]) -> None:
+    """Emit the `handoff` exits that can be: an inline `exit` closes the
+    most recent open `enter` of its agent (RUN_EVENTS.md § 3.2), so a
+    sub-agent that ends before one started after it waits for that one."""
+    while open_ids and open_ids[-1] in finished:
+        finished.discard(open_ids.pop())
+        await emitter.handoff(agent=SUBAGENT_NAME, phase="exit")
 
 
 def _deltas(content: object) -> list[tuple[Any, str]]:
@@ -1202,4 +1433,6 @@ def build_deep_harness(
             consume_budget if consume_budget is not None else ToolBudgets.from_settings(settings)
         ),
         suggestions=(not stub) if suggestions is None else suggestions,
+        default_max_steps=settings.DEEP_DEFAULT_MAX_STEPS,
+        max_parallel_subagents=settings.DEEP_MAX_PARALLEL_SUBAGENTS,
     )

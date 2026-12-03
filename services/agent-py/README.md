@@ -324,7 +324,7 @@ and an interactive run records it in `runs.metadata.agent` /
 `.handler`. The `claude-sdk` agent (harness trials wave 6) is
 `runs/claude_sdk_harness.py` — see [The Claude SDK agent](#the-claude-sdk-agent) below.
 
-#### The `deep` agent (harness trials wave 4)
+#### The `deep` agent (harness trials)
 
 `runs/deep_harness.py` runs an interactive run on LangChain
 **deepagents** (`create_deep_agent`, pinned exactly in the `deep` extra,
@@ -333,13 +333,38 @@ imported only when `RUNS_AGENTS` lists `deep`). The model is a
 provider serves it; the system prompt, the tools (skills, cloud and local
 MCP, memory, `askUser` / `renderUI`, the client's tools), the taint rules
 and the result hooks are the native harness's, and so are the events
-(`tool_output`, image / file parts, steps). Planning and sub-agents are
-off this wave; deepagents' filesystem is cut to `read_file` on its
-in-state backend (never disk). A gated call pauses through LangGraph
-`interrupt()`; the run's LangGraph thread is stored in `runs.checkpoint`
-(capped by `RUNS_CHECKPOINT_MAX_BYTES`) and a resume continues from it —
-without it (an anonymous run's expired state) the resume fails
-`invalid_state`. Interactive runs only (`400 agent_interactive_only`).
+(`tool_output`, image / file parts, steps). deepagents' filesystem is cut
+to `read_file` on its in-state backend (never disk). A gated call pauses
+through LangGraph `interrupt()`; the run's LangGraph thread is stored in
+`runs.checkpoint` (capped by `RUNS_CHECKPOINT_MAX_BYTES`) and a resume
+continues from it — without it (an anonymous run's expired state) the
+resume fails `invalid_state`. Interactive runs only (`400
+agent_interactive_only`).
+
+Planning and sub-agents are always on (wave 5, H10, H32):
+
+- **Planning** — deepagents' `write_todos` (`TodoListMiddleware`). Each
+  call is a `plan` event with the whole list (`hummingbird.plan`;
+  statuses `pending` / `in_progress` / `completed`, ids the positions),
+  not a tool card; the model still gets the tool's result. Chat keeps the
+  plan in its run view but doesn't draw it yet.
+- **Sub-agents** — deepagents' `task` tool with one in-process
+  `general-purpose` sub-agent: the run's model, route, tools, gates and
+  system prompt (plus a short sub-agent framing), no planning and no
+  `task` of its own (depth 1). A `task` call is a `handoff` `enter` (the
+  description as its subgoal) … `exit` (→ `SUBAGENT_STARTED` /
+  `SUBAGENT_FINISHED`) inside the call's step; the sub-agent's tool calls
+  stream as the parent's do, its text does not — what it reports is the
+  `task` call's result. Its approvals and `askUser` pause the whole run;
+  the checkpoint holds the sub-agent's state too, and a resume continues
+  inside it. At most `DEEP_MAX_PARALLEL_SUBAGENTS` (default 3) `task`
+  calls start per model turn (later ones get an error result); every
+  model call, the sub-agents' included, spends the run's `maxSteps` —
+  `DEEP_DEFAULT_MAX_STEPS` (default 20) for a `deep` run whose request
+  sets none.
+- **Virtual files** stay in the run's state (`StateBackend`, so in the
+  checkpoint); no disk backend is reachable.
+
 The module docstring has the details; `tests/test_deep_harness.py` drives
 it over a scripted Anthropic wire.
 An interrupted run stores its harness checkpoint with its outcome
@@ -661,7 +686,9 @@ and the same events as the native harness.
 | `CLAUDE_SDK_MAX_SESSIONS` | No | Default `4` (H16/H24). How many `claude-sdk` runs this process runs at once — each is a Claude Code CLI subprocess (~220 MB RSS, ~0.5 s to start). A start past it answers `503 harness_busy` before anything is created (a resume too); the slot frees when the run ends. |
 | `RUNS_CHECKPOINT_MAX_BYTES` | No | Default `10485760` (10 MiB; at least `1024`). The most a trial agent may store as a paused turn's state (`runs.checkpoint`, as JSON; harness trials H19). Past it the run fails `checkpoint_too_large` instead of pausing. The `deep` agent's is its LangGraph thread (the whole turn, attachments included); the `claude-sdk` agent's the CLI's transcript (~13–20 KB for one short turn, ~8–12 KB more per turn). |
 | `RUNS_STUB_HARNESS` | No | Default `false` (runs use the native harness and `ANTHROPIC_API_KEY`; without a key every run fails `unavailable`). `true` runs every run on the model-free stub (`runs/stub_harness.py`, steered by `forwardedProps.conformance`) — for the contract conformance suite only. |
-| `RUNS_AGENTS` | No | Default `standard`. Comma-separated agent ids this deploy offers (harness trials, H13); a run picks one with `forwardedProps.agent` (absent = `standard`, which is always offered). An agent is served only when it is listed here **and** implemented (`runs/agents.py`): `deep` is LangChain deepagents ([The `deep` agent](#the-deep-agent-harness-trials-wave-4)), served when the `deep` extra is installed (the default image has it; without it the service boots without `deep` and logs `runs.agent_not_installed`); `claude-sdk` is the Claude Agent SDK ([The Claude SDK agent](#the-claude-sdk-agent)), served when the `claude-sdk` extra is installed — the default image leaves it out (H11), so build with `--build-arg AGENT_PY_EXTRAS="deep claude-sdk"`; listing it without the SDK installed stops the service at boot, saying so; `stub-alt` is a test agent (a second stub, `Stub-alt reply to: …`) that exists only under `RUNS_STUB_HARNESS=true`, where `deep` runs its real graph over a model-free transport (`Deep stub reply to: …`). Which models offer an agent is each catalog model's `agents` (`config/models.json`; `stub-alt` is offered for every model). `GET /v1/models` lists each model's agents; a run naming one outside its model's list is `400 agent_unavailable`, an unknown id `400 unknown_agent`, and any agent but `standard` on a background run `400 agent_interactive_only`. An id outside `standard` / `deep` / `claude-sdk` / `stub-alt` stops the service at boot. |
+| `RUNS_AGENTS` | No | Default `standard`. Comma-separated agent ids this deploy offers (harness trials, H13); a run picks one with `forwardedProps.agent` (absent = `standard`, which is always offered). An agent is served only when it is listed here **and** implemented (`runs/agents.py`): `deep` is LangChain deepagents ([The `deep` agent](#the-deep-agent-harness-trials)), served when the `deep` extra is installed (the default image has it; without it the service boots without `deep` and logs `runs.agent_not_installed`); `claude-sdk` is the Claude Agent SDK ([The Claude SDK agent](#the-claude-sdk-agent)), served when the `claude-sdk` extra is installed — the default image leaves it out (H11), so build with `--build-arg AGENT_PY_EXTRAS="deep claude-sdk"`; listing it without the SDK installed stops the service at boot, saying so; `stub-alt` is a test agent (a second stub, `Stub-alt reply to: …`) that exists only under `RUNS_STUB_HARNESS=true`, where `deep` runs its real graph over a model-free transport (`Deep stub reply to: …`). Which models offer an agent is each catalog model's `agents` (`config/models.json`; `stub-alt` is offered for every model). `GET /v1/models` lists each model's agents; a run naming one outside its model's list is `400 agent_unavailable`, an unknown id `400 unknown_agent`, and any agent but `standard` on a background run `400 agent_interactive_only`. An id outside `standard` / `deep` / `claude-sdk` / `stub-alt` stops the service at boot. |
+| `DEEP_DEFAULT_MAX_STEPS` | No | Default `20` (1 to 50). The `deep` agent's model-call budget when the request sets no `maxSteps`; planning and sub-agents spend it too (harness trials H32). |
+| `DEEP_MAX_PARALLEL_SUBAGENTS` | No | Default `3` (1 to 10). How many sub-agents (`task` calls) one `deep` model turn may start; later ones get an error result asking the model to wait (H32). |
 | `RUNS_LEASE_SECONDS` / `RUNS_HEARTBEAT_SECONDS` | No | Defaults `60` / `5`. An executing interactive run's lease and how often it is extended (also the latency of a cancel served by another replica). |
 | `RUNS_REAPER_INTERVAL_SECONDS` | No | Default `15`. Runs maintenance loop: reap lapsed interactive runs, drop expired in-memory runs and their logs (the Postgres retention sweep runs every 10 min regardless). |
 | `RUNS_MEMORY_TTL_SECONDS` / `RUNS_MEMORY_MAX_RUNS` | No | Defaults `900` / `2000`. How long an in-memory run is kept after it ends; how many runs memory holds at once (past it, starts answer 503). |

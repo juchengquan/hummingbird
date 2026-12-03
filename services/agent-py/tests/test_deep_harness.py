@@ -14,7 +14,7 @@ import asyncio
 import base64
 import dataclasses
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -24,6 +24,8 @@ from anthropic import AsyncAnthropic
 
 from agent_py.emitter import RunEmitter
 from agent_py.events import (
+    HandoffEvent,
+    PlanEvent,
     TaskEvent,
     TokenEvent,
     ToolFileEvent,
@@ -32,10 +34,14 @@ from agent_py.events import (
     ToolOutputEvent,
 )
 from agent_py.model_routes import ModelTarget
+from agent_py.runs.agui_encoder import AgUiRunEncoder
 from agent_py.runs.deep_harness import (
+    DEEP_DEFAULT_MAX_STEPS,
     HARNESS_NAME,
     DeepHarness,
     RunSaver,
+    _exit_handoffs,
+    _plan_items,
     build_deep_harness,
     checkpoint_size,
     stub_client_factory,
@@ -49,6 +55,8 @@ from agent_py.settings import Settings
 from agent_py.tools.ask_user import build_ask_user_tool
 from agent_py.tools.registry import ToolDescriptor, ToolError, ToolInvocationResult
 from agent_py.tools.render_ui import build_render_ui_tool
+
+from .runs_support import assert_valid, run_record
 
 MODEL = "anthropic/claude-sonnet-4.6"
 API_ID = "upstream-model"
@@ -306,10 +314,11 @@ def harness(
     tools: Callable[[RunInput], Any] | None = None,
     hooks: HarnessHooks | None = None,
     max_bytes: int = 10 * 1024 * 1024,
+    settings: Mapping[str, Any] | None = None,
 ) -> DeepHarness:
     client = wire.client()
     return build_deep_harness(
-        Settings(RUNS_CHECKPOINT_MAX_BYTES=max_bytes),
+        Settings(RUNS_CHECKPOINT_MAX_BYTES=max_bytes, **(settings or {})),
         client_factory=lambda _t: client,  # type: ignore[arg-type,return-value]
         build_tools=tools or toolset(),
         hooks=hooks or _hooks(),
@@ -325,13 +334,14 @@ async def _drive(
     hooks: HarnessHooks | None = None,
     cancel: asyncio.Event | None = None,
     max_bytes: int = 10 * 1024 * 1024,
+    settings: Mapping[str, Any] | None = None,
 ) -> _Run:
     events: list[TaskEvent] = []
 
     async def sink(e: TaskEvent) -> None:
         events.append(e)
 
-    h = harness(wire, tools=tools, hooks=hooks, max_bytes=max_bytes)
+    h = harness(wire, tools=tools, hooks=hooks, max_bytes=max_bytes, settings=settings)
     result = await h.run(inp, RunEmitter(run_id=inp.run_id, sink=sink), cancel or asyncio.Event())
     return _Run(result, events, wire)
 
@@ -399,8 +409,14 @@ async def test_streamed_text_becomes_tokens_in_one_step() -> None:
     req = r.request()
     assert req["model"] == API_ID and req["stream"] is True
     assert req["messages"] == [{"role": "user", "content": "hi"}]
-    # The tools: ours + deepagents' `read_file`; no planning, no sub-agents.
-    assert {t["name"] for t in req["tools"]} == {"askUser", "renderUI", "read_file"}
+    # The tools: ours + deepagents' `read_file`, planning and sub-agents.
+    assert {t["name"] for t in req["tools"]} == {
+        "askUser",
+        "renderUI",
+        "read_file",
+        "write_todos",
+        "task",
+    }
     assert "tool_choice" not in req and "temperature" not in req
     # A non-Anthropic route: no prompt caching, no betas.
     assert "cache_control" not in json.dumps(req)
@@ -415,7 +431,10 @@ async def test_the_system_prompt_is_the_native_harness_s() -> None:
             options={"systemPrompt": "You are Humm."},
         ),
     )
-    assert r.request()["system"] == "You are Humm.\n\nBe brief."
+    # Ours first, then deepagents' planning guidance (`TodoListMiddleware`).
+    ours, planning = r.request()["system"]
+    assert ours == {"type": "text", "text": "You are Humm.\n\nBe brief."}
+    assert planning["text"].startswith("\n\n## `write_todos`")
 
 
 async def test_the_anthropic_route_keeps_prompt_caching() -> None:
@@ -971,3 +990,561 @@ async def test_a_paused_call_stays_gated_when_the_resume_drops_its_approval() ->
     )
     assert delete.calls == []  # type: ignore[attr-defined]
     assert r2.request()["messages"][-1]["content"][0]["content"] == DECLINED_APPROVAL
+
+
+# --- planning and sub-agents (wave 5, H10) -------------------------------------------------
+
+
+def todos(*items: tuple[str, str]) -> dict[str, Any]:
+    return {"todos": [{"content": c, "status": s} for c, s in items]}
+
+
+def task(cid: str, description: str, subagent_type: str = "general-purpose") -> dict[str, Any]:
+    return call(cid, "task", description=description, subagent_type=subagent_type)
+
+
+def _of(events: list[TaskEvent], kind: type[Any]) -> list[Any]:
+    return [e for e in events if isinstance(e, kind)]
+
+
+async def test_write_todos_becomes_the_plan_event_with_the_whole_list_each_time() -> None:
+    r = await _drive(
+        _Wire(
+            Reply(
+                [
+                    call(
+                        "p1",
+                        "write_todos",
+                        **todos(("Find it", "in_progress"), ("Say it", "pending")),
+                    )
+                ]
+            ),
+            Reply(
+                [
+                    text("Found."),
+                    call(
+                        "p2",
+                        "write_todos",
+                        **todos(("Find it", "completed"), ("Say it", "in_progress")),
+                    ),
+                ]
+            ),
+            Reply([text("It is blue.")]),
+        ),
+        run_input(),
+    )
+    plans = _of(r.events, PlanEvent)
+    assert [[(i.id, i.text, i.status) for i in p.items] for p in plans] == [
+        [("1", "Find it", "in_progress"), ("2", "Say it", "pending")],
+        [("1", "Find it", "completed"), ("2", "Say it", "in_progress")],
+    ]
+    # The plan only: no tool card for `write_todos`.
+    assert not [e for e in r.events if isinstance(e, (ToolInputEvent, ToolOutputEvent))]
+    assert r.kinds() == [
+        "step_start",
+        "plan",
+        "step_end",
+        "step_start",
+        "token",
+        "token",
+        "plan",
+        "step_end",
+        "step_start",
+        "token",
+        "token",
+        "step_end",
+    ]
+    # The model still gets the tool's own result: the graph stays whole.
+    result = r.request(1)["messages"][-1]["content"][0]
+    assert result["tool_use_id"] == "p1" and result["content"].startswith("Updated todo list")
+    out = r.result.outcome
+    assert isinstance(out, Succeeded) and out.result.text == "Found.It is blue."
+    assert not out.result.memory_tainted  # planning runs nothing
+
+
+def test_plan_items_map_deepagents_todos() -> None:
+    items = _plan_items(
+        [
+            {"content": "a", "status": "pending"},
+            {"content": "b", "status": "in_progress"},
+            {"content": "c", "status": "completed"},
+            {"content": "d", "status": "blocked"},
+            "not a todo",
+        ]
+    )
+    assert [(i.id, i.text, i.status) for i in items] == [
+        ("1", "a", "pending"),
+        ("2", "b", "in_progress"),
+        ("3", "c", "completed"),
+        ("4", "d", "pending"),
+    ]
+
+
+async def _subagent_run(*, search: ToolDescriptor) -> _Run:
+    return await _drive(
+        _Wire(
+            Reply([text("Delegating."), task("t1", "Find out about foxes")]),
+            Reply([text("Sub-agent musing."), call("s1", "webSearch", q="foxes")]),
+            Reply([text("Foxes are canids.")]),
+            Reply([text("They are canids.")]),
+        ),
+        run_input(options={"systemPrompt": "You are Humm."}),
+        tools=toolset(search),
+    )
+
+
+async def test_a_task_call_runs_the_subagent_between_handoffs() -> None:
+    search = tool("webSearch", result="FOUND")
+    r = await _subagent_run(search=search)
+    assert search.calls == [{"q": "foxes"}]  # type: ignore[attr-defined]
+    assert r.kinds() == [
+        "step_start",
+        "token",
+        "token",
+        "tool_input",  # task
+        "handoff",
+        "tool_input",  # the sub-agent's webSearch
+        "tool_output",
+        "handoff",
+        "tool_output",  # task: the sub-agent's report
+        "step_end",
+        "step_start",
+        "token",
+        "token",
+        "step_end",
+    ]
+    enter, leave = _of(r.events, HandoffEvent)
+    assert (enter.agent, enter.phase, enter.subgoal, enter.child_task_id) == (
+        "general-purpose",
+        "enter",
+        "Find out about foxes",
+        None,
+    )
+    assert (leave.agent, leave.phase) == ("general-purpose", "exit")
+    outputs = _of(r.events, ToolOutputEvent)
+    assert [(o.tool_call_id, o.output) for o in outputs] == [
+        ("s1", "FOUND"),
+        ("t1", "Foxes are canids."),
+    ]
+    # The sub-agent's own text is not the answer.
+    streamed = "".join(e.text for e in _of(r.events, TokenEvent))
+    assert streamed == "Delegating.They are canids."
+    # The sub-agent: only the task, our tools (no planning, no `task`),
+    # our prompt with its framing; the same model.
+    sub = r.request(1)
+    assert sub["messages"] == [{"role": "user", "content": "Find out about foxes"}]
+    assert {t["name"] for t in sub["tools"]} == {"webSearch", "askUser", "renderUI", "read_file"}
+    assert sub["model"] == API_ID
+    system = sub["system"] if isinstance(sub["system"], str) else sub["system"][0]["text"]
+    assert system.startswith("You are Humm.\n\nYou are a sub-agent")
+    # The parent gets the report as the `task` result, then finishes.
+    parent = r.request(3)["messages"][-1]["content"][0]
+    assert (parent["tool_use_id"], parent["content"]) == ("t1", "Foxes are canids.")
+    out = r.result.outcome
+    assert isinstance(out, Succeeded) and out.result.text == "Delegating.They are canids."
+    assert out.result.memory_tainted  # the sub-agent's webSearch taints the turn
+    assert sum(u.input_tokens for u in out.usage) == 28  # all four model calls
+
+
+async def test_the_parent_offers_the_task_tool_for_our_subagent_only() -> None:
+    r = await _drive(_Wire(Reply([text("ok")])), run_input())
+    (task_tool,) = [t for t in r.request()["tools"] if t["name"] == "task"]
+    assert "- general-purpose: A general-purpose sub-agent" in task_tool["description"]
+    assert task_tool["input_schema"]["required"] == ["description", "subagent_type"]
+
+
+async def test_an_unknown_subagent_type_is_a_result_without_a_handoff() -> None:
+    r = await _drive(
+        _Wire(Reply([task("t1", "x", subagent_type="nope")]), Reply([text("ok")])),
+        run_input(),
+    )
+    assert not _of(r.events, HandoffEvent)
+    (out,) = _of(r.events, ToolOutputEvent)
+    assert out.tool_call_id == "t1" and "does not exist" in out.output
+    assert isinstance(r.result.outcome, Succeeded)
+
+
+async def test_at_most_three_subagents_start_per_model_turn() -> None:
+    r = await _drive(
+        _Wire(
+            Reply([task(f"t{i}", f"job {i}") for i in range(1, 5)]),
+            Reply([text("r")]),
+            Reply([text("r")]),
+            Reply([text("r")]),
+            Reply([text("All four asked; three ran.")]),
+        ),
+        run_input(),
+    )
+    handoffs = _of(r.events, HandoffEvent)
+    assert [h.phase for h in handoffs].count("enter") == 3
+    assert [h.phase for h in handoffs].count("exit") == 3
+    refused = next(o for o in _of(r.events, ToolOutputEvent) if o.tool_call_id == "t4")
+    assert refused.is_error and "at most 3 sub-agents" in refused.output
+    assert len(r.wire.requests) == 5
+    assert isinstance(r.result.outcome, Succeeded)
+
+
+async def test_the_subagent_cap_is_a_setting() -> None:
+    r = await _drive(
+        _Wire(
+            Reply([task("t1", "job 1"), task("t2", "job 2")]),
+            Reply([text("r")]),
+            Reply([text("One asked to wait.")]),
+        ),
+        run_input(),
+        settings={"DEEP_MAX_PARALLEL_SUBAGENTS": 1},
+    )
+    handoffs = _of(r.events, HandoffEvent)
+    assert [h.phase for h in handoffs] == ["enter", "exit"]
+    refused = next(o for o in _of(r.events, ToolOutputEvent) if o.tool_call_id == "t2")
+    assert refused.is_error and "at most 1 sub-agent run" in refused.output
+    assert isinstance(r.result.outcome, Succeeded)
+
+
+async def test_exits_follow_the_most_recent_enter() -> None:
+    events: list[TaskEvent] = []
+
+    async def sink(e: TaskEvent) -> None:
+        events.append(e)
+
+    emitter = RunEmitter(run_id="r", sink=sink)
+    open_ids, finished = ["a", "b", "c"], set()
+    finished.add("a")
+    await _exit_handoffs(emitter, open_ids, finished)
+    assert events == [] and open_ids == ["a", "b", "c"]  # "a" waits for b and c
+    finished.add("c")
+    await _exit_handoffs(emitter, open_ids, finished)
+    assert len(events) == 1 and open_ids == ["a", "b"]
+    finished.add("b")
+    await _exit_handoffs(emitter, open_ids, finished)
+    assert len(events) == 3 and open_ids == [] and finished == set()
+
+
+async def test_subagent_model_calls_spend_the_run_s_step_budget() -> None:
+    r = await _drive(
+        _Wire(
+            Reply([task("t1", "dig")]),
+            Reply([call("s1", "webSearch")]),
+        ),
+        run_input(options={"maxSteps": 2}),
+        tools=toolset(tool("webSearch")),
+    )
+    out = r.result.outcome
+    assert isinstance(out, Failed) and out.code == "max_steps"
+    assert len(r.wire.requests) == 2 and _balanced(r.events)
+
+
+async def test_a_deep_run_without_max_steps_gets_the_deep_budget() -> None:
+    replies = [Reply([call(f"c{i}", "webSearch")]) for i in range(DEEP_DEFAULT_MAX_STEPS)]
+    r = await _drive(_Wire(*replies), run_input(), tools=toolset(tool("webSearch")))
+    out = r.result.outcome
+    assert isinstance(out, Failed) and out.code == "max_steps"
+    assert str(DEEP_DEFAULT_MAX_STEPS) in out.message
+    assert len(r.wire.requests) == DEEP_DEFAULT_MAX_STEPS > 6
+
+
+async def test_the_deep_budget_is_a_setting() -> None:
+    replies = [Reply([call(f"c{i}", "webSearch")]) for i in range(8)]
+    r = await _drive(
+        _Wire(*replies),
+        run_input(),
+        tools=toolset(tool("webSearch")),
+        settings={"DEEP_DEFAULT_MAX_STEPS": 7},
+    )
+    out = r.result.outcome
+    assert isinstance(out, Failed) and out.code == "max_steps" and "7" in out.message
+    assert len(r.wire.requests) == 7
+
+
+async def test_a_request_max_steps_wins_over_the_setting() -> None:
+    r = await _drive(
+        _Wire(*[Reply([call(f"c{i}", "webSearch")]) for i in range(3)]),
+        run_input(options={"maxSteps": 2}),
+        tools=toolset(tool("webSearch")),
+        settings={"DEEP_DEFAULT_MAX_STEPS": 30},
+    )
+    out = r.result.outcome
+    assert isinstance(out, Failed) and out.code == "max_steps"
+    assert len(r.wire.requests) == 2
+
+
+# --- a sub-agent that pauses ----------------------------------------------------------------------
+
+_APPROVE = {"requireApprovalFor": ["deleteNote"]}
+
+
+async def _paused_in_subagent(delete: ToolDescriptor) -> _Run:
+    return await _drive(
+        _Wire(
+            Reply([task("t1", "Delete n1")]),
+            Reply([text("Deleting."), call("s1", "deleteNote", q="n1")]),
+        ),
+        run_input(options=_APPROVE),
+        tools=toolset(delete),
+    )
+
+
+async def test_an_approval_inside_a_subagent_pauses_the_run_with_the_subgraph_state() -> None:
+    delete = tool("deleteNote")
+    r = await _paused_in_subagent(delete)
+    out = r.result.outcome
+    assert isinstance(out, Interrupted)
+    (pending,) = out.interrupts
+    assert (pending.id, pending.request_kind, pending.tool) == ("s1", "approval", "deleteNote")
+    assert delete.calls == []  # type: ignore[attr-defined]
+    # The sub-agent is still in: no exit, no `task` result.
+    assert r.kinds() == ["step_start", "tool_input", "handoff", "tool_input", "step_end"]
+    cp = _stored(r.result.checkpoint)
+    assert cp["pending"] == [
+        {"toolCallId": "s1", "toolName": "deleteNote", "args": {"q": "n1"}, "client": False}
+    ]
+    # The whole thread: the parent's checkpoints and the sub-agent's.
+    namespaces = {row[0] for row in cp["graph"]["storage"]}  # type: ignore[index]
+    assert "" in namespaces and any(ns.startswith("tools:") for ns in namespaces)
+    assert checkpoint_size(cp) < 40_000
+
+
+async def test_an_approved_subagent_call_resumes_inside_the_subagent() -> None:
+    delete = tool("deleteNote", result="DELETED")
+    r1 = await _paused_in_subagent(delete)
+    applied: list[str] = []
+    r2 = await _resume(
+        r1,
+        _Wire(Reply([text("Deleted it.")]), Reply([text("All done.")])),
+        (ResumeAnswer("s1", "resolved", {"approved": True}),),
+        tools=toolset(delete),
+        options=_APPROVE,
+        applied=applied,
+    )
+    assert applied == ["applied"] and delete.calls == [{"q": "n1"}]  # type: ignore[attr-defined]
+    assert r2.kinds() == [
+        "step_start",
+        "handoff",  # enter: the sub-agent goes on
+        "tool_output",  # s1
+        "handoff",  # exit
+        "tool_output",  # t1
+        "step_end",
+        "step_start",
+        "token",
+        "token",
+        "step_end",
+    ]
+    # The sub-agent continues its own conversation from the checkpoint…
+    sub = r2.request(0)["messages"]
+    assert sub[0] == {"role": "user", "content": "Delete n1"}
+    assert sub[-1]["content"][0] == {
+        "type": "tool_result",
+        "content": "DELETED",
+        "tool_use_id": "s1",
+        "is_error": False,
+    }
+    # …and the parent gets its report.
+    parent = r2.request(1)["messages"]
+    assert parent[-1]["content"][0]["content"] == "Deleted it."
+    out = r2.result.outcome
+    assert isinstance(out, Succeeded) and out.result.text == "All done."
+
+
+async def test_a_rejected_subagent_call_tells_the_subagent() -> None:
+    delete = tool("deleteNote")
+    r1 = await _paused_in_subagent(delete)
+    r2 = await _resume(
+        r1,
+        _Wire(Reply([text("Not deleted.")]), Reply([text("Kept.")])),
+        (ResumeAnswer("s1", "resolved", {"approved": False}),),
+        tools=toolset(delete),
+        options=_APPROVE,
+    )
+    assert delete.calls == []  # type: ignore[attr-defined]
+    assert r2.request(0)["messages"][-1]["content"][0]["content"] == DECLINED_APPROVAL
+    assert isinstance(r2.result.outcome, Succeeded)
+
+
+async def test_ask_user_inside_a_subagent_pauses_and_the_answer_reaches_it() -> None:
+    r1 = await _drive(
+        _Wire(
+            Reply([task("t1", "Ask which colour")]),
+            Reply([call("s1", "askUser", prompt="Which colour?")]),
+        ),
+        run_input(),
+    )
+    out1 = r1.result.outcome
+    assert isinstance(out1, Interrupted)
+    assert [(i.id, i.request_kind) for i in out1.interrupts] == [("s1", "input")]
+    r2 = await _resume(
+        r1,
+        _Wire(Reply([text("They said blue.")]), Reply([text("Blue it is.")])),
+        (ResumeAnswer("s1", "resolved", {"value": "blue"}),),
+    )
+    assert r2.request(0)["messages"][-1]["content"][0]["content"] == "blue"
+    assert r2.request(1)["messages"][-1]["content"][0]["content"] == "They said blue."
+    out2 = r2.result.outcome
+    assert isinstance(out2, Succeeded) and out2.result.text == "Blue it is."
+
+
+async def test_gated_calls_in_the_parent_and_a_subagent_pause_together() -> None:
+    delete = tool("deleteNote", result="DELETED")
+    tools = toolset(delete)
+    r1 = await _drive(
+        _Wire(
+            Reply([task("t1", "Ask a name"), call("d1", "deleteNote", q="n1")]),
+            Reply([call("s1", "askUser", prompt="Name?")]),
+        ),
+        run_input(options=_APPROVE),
+        tools=tools,
+    )
+    out1 = r1.result.outcome
+    assert isinstance(out1, Interrupted)
+    assert [(i.id, i.request_kind) for i in out1.interrupts] == [
+        ("d1", "approval"),  # the parent's call first (its turn's order)…
+        ("s1", "input"),  # …then the sub-agent's
+    ]
+    r2 = await _resume(
+        r1,
+        _Wire(Reply([text("Ada.")]), Reply([text("Both done.")])),
+        (
+            ResumeAnswer("s1", "resolved", {"value": "Ada"}),
+            ResumeAnswer("d1", "resolved", {"approved": True}),
+        ),
+        tools=tools,
+        options=_APPROVE,
+    )
+    assert delete.calls == [{"q": "n1"}]  # type: ignore[attr-defined]
+    results = r2.request(1)["messages"][-1]["content"]
+    assert [(b["tool_use_id"], b["content"]) for b in results] == [
+        ("t1", "Ada."),
+        ("d1", "DELETED"),
+    ]
+    assert isinstance(r2.result.outcome, Succeeded)
+
+
+async def test_cancel_inside_a_subagent_returns_cancelled() -> None:
+    search = tool("webSearch")
+    wire = _Wire(Reply([task("t1", "dig")]), Reply([text("Never finishes")], hang=True))
+    cancel = asyncio.Event()
+
+    async def stop() -> None:
+        await wire.hanging.wait()
+        await asyncio.sleep(0.05)
+        cancel.set()
+
+    stopper = asyncio.ensure_future(stop())
+    r = await asyncio.wait_for(
+        _drive(wire, run_input(), tools=toolset(search), cancel=cancel), timeout=10
+    )
+    await stopper
+    assert isinstance(r.result.outcome, Cancelled)
+    assert _balanced(r.events)
+    assert [e.phase for e in _of(r.events, HandoffEvent)] == ["enter"]  # closed by the stream
+    await asyncio.wait_for(wire.closed.wait(), timeout=5)
+
+
+async def test_a_subagent_checkpoint_over_the_cap_fails_the_run() -> None:
+    r = await _drive(
+        _Wire(
+            Reply([task("t1", "x" * 3000)]),
+            Reply([call("s1", "askUser", prompt="Which?")]),
+        ),
+        run_input(),
+        max_bytes=4096,
+    )
+    out = r.result.outcome
+    assert isinstance(out, Failed) and out.code == "checkpoint_too_large"
+    assert r.result.checkpoint is None
+
+
+# --- the encoded stream -----------------------------------------------------------------------------
+
+
+def _encode(r: _Run, status: str, **row: Any) -> list[dict[str, Any]]:
+    enc = AgUiRunEncoder(r.events[0].run_id)
+    out: list[dict[str, Any]] = []
+    for e in r.events:
+        out.extend(enc.encode(e))
+    out.extend(enc.finish(run_record(run_id=r.events[0].run_id, status=status, **row)))
+    for ev in out:
+        assert_valid(ev)
+    return out
+
+
+async def test_the_agui_stream_carries_the_plan_and_the_subagent() -> None:
+    r = await _drive(
+        _Wire(
+            Reply([call("p1", "write_todos", **todos(("Dig", "in_progress")))]),
+            Reply([task("t1", "Dig into foxes")]),
+            Reply([call("s1", "webSearch", q="foxes")]),
+            Reply([text("Foxes dug.")]),
+            Reply([text("Done.")]),
+        ),
+        run_input(),
+        tools=toolset(tool("webSearch")),
+    )
+    events = _encode(r, "done")
+    (plan,) = [e for e in events if e.get("activityType") == "hummingbird.plan"]
+    assert plan["type"] == "ACTIVITY_SNAPSHOT"
+    assert plan["content"] == {"items": [{"id": "1", "text": "Dig", "status": "in_progress"}]}
+    (started,) = [e for e in events if e["type"] == "SUBAGENT_STARTED"]
+    (finished,) = [e for e in events if e["type"] == "SUBAGENT_FINISHED"]
+    assert started["subagentRunId"] == finished["subagentRunId"]
+    assert started["name"] == "general-purpose"
+    assert started["metadata"] == {"hummingbird": {"subgoal": "Dig into foxes"}}
+    types = [e["type"] for e in events]
+    i, j = types.index("SUBAGENT_STARTED"), types.index("SUBAGENT_FINISHED")
+    # The sub-agent's tool call sits between them; the `task` result after.
+    assert [e.get("toolCallId") for e in events[i:j] if e["type"] == "TOOL_CALL_RESULT"] == ["s1"]
+    assert [e.get("toolCallId") for e in events[j:] if e["type"] == "TOOL_CALL_RESULT"] == ["t1"]
+    assert not [e for e in events if e.get("toolCallName") == "write_todos"]
+    assert types[-1] == "RUN_FINISHED"
+
+
+async def test_a_paused_subagent_is_closed_by_the_stream() -> None:
+    r = await _paused_in_subagent(tool("deleteNote"))
+    out = r.result.outcome
+    assert isinstance(out, Interrupted)
+    events = _encode(r, "paused", open_interrupts=tuple(i.to_agui() for i in out.interrupts))
+    types = [e["type"] for e in events]
+    assert types.count("SUBAGENT_STARTED") == types.count("SUBAGENT_FINISHED") == 1
+    assert types.index("SUBAGENT_FINISHED") < types.index("RUN_FINISHED")
+
+
+# --- configuration -----------------------------------------------------------------------------------
+
+
+async def test_no_process_wide_harness_profile_is_registered() -> None:
+    """Wave 4 turned sub-agents off with a profile registered for every
+    `anthropic` model in the process; the sub-agent is now the run's own."""
+    from deepagents.profiles.harness import harness_profiles
+
+    before = dict(harness_profiles._HARNESS_PROFILES)
+    r = await _drive(_Wire(Reply([text("ok")])), run_input())
+    assert isinstance(r.result.outcome, Succeeded)
+    assert before == harness_profiles._HARNESS_PROFILES
+    anthropic = harness_profiles._HARNESS_PROFILES.get("anthropic")
+    gp = anthropic.general_purpose_subagent if anthropic is not None else None
+    assert gp is None or gp.enabled is not False
+
+
+async def test_files_live_in_run_state_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every backend the graph is given — the agent's, its middleware's, the
+    sub-agent's — is the `StateBackend`: no `FilesystemBackend` (disk)."""
+    import deepagents.backends as backends
+
+    from agent_py.runs import deep_harness
+
+    built: list[dict[str, Any]] = []
+    real = deep_harness.create_deep_agent
+
+    def spy(**kwargs: Any) -> Any:
+        built.append(kwargs)
+        return real(**kwargs)
+
+    monkeypatch.setattr(deep_harness, "create_deep_agent", spy)
+    r = await _subagent_run(search=tool("webSearch"))
+    assert isinstance(r.result.outcome, Succeeded)
+    (kw,) = built
+    (sub,) = kw["subagents"]
+    middleware = [*kw["middleware"], *sub["middleware"]]
+    backends_seen = [kw["backend"], *(getattr(m, "backend", None) for m in middleware)]
+    assert all(isinstance(b, backends.StateBackend) for b in backends_seen if b is not None)
+    assert not any(isinstance(b, backends.FilesystemBackend) for b in backends_seen)
+    assert len([b for b in backends_seen if b is not None]) >= 3
