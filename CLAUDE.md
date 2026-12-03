@@ -48,6 +48,7 @@ bun run test:db:upgrade               # a populated 0051 database migrated to 00
 bun run check:agent-py                # ruff check + ruff format --check + mypy + pytest (mirrors the agent-py CI job)
 bun run fixtures:runs                 # re-record agent-py run streams for lib/client/runs tests (after changing runs output)
 bun run fixtures:runs --background    # …and the background-run set (real executor on a throwaway Postgres; needs Docker)
+bun run eval:harness --dry-run        # the harness-trials evaluation (H5): cases + a token estimate; --stub runs it free, --serve on real models (spends money; services/agent-py/README.md § Harness evaluation)
 
 # Frontend↔backend contract (spec-first, docs/PLAN-frontend-backend-split.md)
 bun run contract:gen                  # packages/contract/openapi.yaml → TS types + agent-py Pydantic models
@@ -459,6 +460,7 @@ asyncpg · structlog · pytest · ruff · mypy.
 | `services/agent-py/src/agent_py/executor.py` | `execute_start` — stamps handler, runs loop, updates task row terminal. Step fn is a Phase 2a stub; Phase 2b swaps in the real model call. |
 | `services/agent-py/src/agent_py/poller.py` | Async tick loop. Dispatch tree: dry-run → release; live + opted-out user → fail job + task; live + task already terminal → job done, no run; live otherwise → execute `start` / `continue` / `respond` under a heartbeated lease, then mark_done/failed. |
 | `services/agent-py/tests/` | The agent-py suite: `bun run check:agent-py` runs it without a database (the Postgres tests skip); `bun run test:db` runs every test on a throwaway Postgres with every migration; `bun run test:db:upgrade` stops it at 0051, seeds what 0051's writers left and checks 0052 upgrades it (`test_migration_0052_upgrade_pg.py`; `TEST_DB_LAST_MIGRATION` in `scripts/test-db.sh`). |
+| `services/agent-py/harness_eval/` | The harness-trials evaluation script (H5, wave 7) — not part of the service or its image: drives a running agent-py over `/v1/runs` for each task × agent × model, writes transcripts + a summary. `bun run eval:harness`; `services/agent-py/README.md` § Harness evaluation. |
 | `services/agent-py/Dockerfile` | Multi-stage uv build, slim runtime, non-root user. Build context is the **repo root** (`docker build -f services/agent-py/Dockerfile .`) so the image ships `config/models.json`. |
 | `docker-compose.yml` (repo root) | Spins up the agent service alongside `bun dev`. |
 | `apps/web/lib/shared/agent-py-types.generated.ts` | TS types generated from FastAPI's OpenAPI doc — the **source of truth** for the Python ⇄ TS contract. Regen with `bun run codegen:agent-types`. CI fails on drift via `codegen:agent-types:check`. |

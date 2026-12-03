@@ -386,6 +386,87 @@ maintenance loop also runs `runs/compaction.py`'s retention sweep every
 after 24 h, purge them — and the run's stored checkpoint — after 30
 days; background logs and checkpoints untouched).
 
+## Harness evaluation (harness trials wave 7)
+
+`harness_eval/` is the evaluation script of
+[`docs/PLAN-harness-trials.md`](../../docs/PLAN-harness-trials.md) (H5):
+a fixed task set run on each agent × model, measured, with transcripts
+for the owner to judge quality. It is a client of `/v1/runs`, not part
+of the service (not in the image), and agent-agnostic: it names agents
+by id (`forwardedProps.agent`) and runs whatever the target's `GET
+/v1/models` offers for each model, so a new agent needs no change here.
+
+```bash
+cd services/agent-py              # or `bun run eval:harness …` from the root
+uv run python -m harness_eval --dry-run              # the cases, run count, a token guess; calls nothing
+uv run python -m harness_eval --stub                 # end to end on the stub harness: free
+uv run python -m harness_eval --serve --env-file /path/to/services/agent-py/.env   # real models: spends money
+uv run python -m harness_eval --url http://127.0.0.1:8000 --agents standard,deep --models anthropic/claude-haiku-4.5
+uv run python -m harness_eval --report harness_eval/results/<dir> --prices prices.json   # re-render, with costs
+```
+
+- **Target.** `--serve` starts this checkout's agent-py on a free port
+  (`uvicorn`, never `docker compose`) reading its own `.env` — the
+  provider keys come from there (`--env-file` names another; the script
+  reads only which keys are set, never prints a value) — with
+  `RUNS_AGENTS=standard,deep,claude-sdk` (`--serve-agents`) and limits
+  sized for one client running cases back to back (the anonymous start
+  limits, the per-IP web-tool window). `--url` uses a running agent-py
+  as it is (a `429` is waited out); `--stub` runs the model-free stub
+  (`RUNS_STUB_HARNESS=true`, no env file). Runs are anonymous and
+  interactive, so no Supabase is needed.
+- **Cases.** `--only` / `--skip` tasks, `--agents`, `--models` (default
+  `anthropic/claude-haiku-4.5` and `minimax/minimax-m3.1-flash`, those the
+  target serves). A combination the target doesn't offer is listed as
+  skipped, not called. Before real runs it prints the count and a token
+  guess and asks (`--yes` skips the prompt; without a terminal it
+  refuses).
+- **Tasks** (`harness_eval/tasks.toml`, format in `tasks.py`): plain chat,
+  two reasoning tasks without tools, one web search, a multi-step
+  research task, independent sub-questions (delegation), `webFetch` gated
+  by approval (approved, and denied), an `askUser` turn, a three-turn
+  conversation, a summary of a given text, a strict output format; and,
+  optional (`--include-optional`), `runCode`. A task's `needs` names
+  tools the deploy must offer (`webSearch` needs `TAVILY_API_KEY`;
+  `--serve` reads that from the `.env`'s key names, `--tools` overrides),
+  else it is skipped. Each has a "what a good answer looks like" note;
+  nothing is graded automatically. Pauses are answered as the task says
+  (approve / deny, a canned `askUser` answer or choice; a `renderUI` part
+  is declined) with a resume run per RUN_EVENTS.md § 4.2, and a
+  multi-turn task sends the history as the browser does (Q15: the user
+  messages and the assistant's text).
+- **Output** (`harness_eval/results/<UTC time>/`, gitignored; `--out`):
+  `summary.md` (tasks × agent · model: outcome, wall time / time to first
+  token, tokens in / out, model steps / tool calls; totals per agent ·
+  model), `by-task/<task>.md` (every case's answer one after another),
+  `transcripts/<case>.md` (user messages, answers, each run's text,
+  reasoning, tool calls with input and trimmed output, plan / sub-agent
+  events, pauses and answers, the measurements), `results.json`,
+  `events/<case>.jsonl` (every AG-UI event with its arrival time) and,
+  with `--serve` / `--stub`, `agent-py.log`.
+- **Measurements**, summed over a case's runs (resumes included): wall
+  time, time to first text token, model steps (a resume's answer-only
+  step counted apart), tool calls by name, tokens from the closing
+  events' `usage`, the outcome (`succeeded`, `failed: <code>` —
+  `max_steps` is one — `refused: <code>`, `timeout`, …). Tokens are shown
+  as `≥N` when a run reported none — **a paused run reports no usage**
+  (the `Interrupted` outcome carries none), nor does a cancelled one — and
+  as `n/a` when a run reported output without input: the `deep` agent
+  reads usage only from `message_delta` (langchain-anthropic #42045), so a
+  provider that sends input tokens only in `message_start` shows 0. The
+  usage includes each turn's follow-up-suggestion call on the default
+  model.
+- **Cost** only from a price map you supply (`--prices`, JSON, US$ per
+  million tokens per model: `{"<model>": {"input": …, "output": …,
+  "cachedInput"?: …, "cacheWriteInput"?: …}}`, keyed by the usage row's
+  model or the catalog id; `report.py` documents it). The catalog has no
+  prices and the script assumes none.
+- **Tests** (`tests/test_harness_eval.py`: the SSE parser, the fold over
+  the recorded run streams, the measurements, the task file, the HTTP
+  driver over a fake agent-py; `tests/test_harness_eval_stub.py`: end to
+  end against agent-py on the stub harness, every agent) spend nothing
+  and run in `bun run check:agent-py`.
+
 ## Background tasks (wave 5c)
 
 The rules the executor and migration 0045 keep (decisions Q55–Q60 of

@@ -1,6 +1,6 @@
 # Plan: harness trials
 
-Status: **Waves 1 (#320), 2 (#321), 3 (#322), 4 (#328) and 6 (#329) merged; wave 5 built on branch `harness-w5-deep-planning`.** Decided in a design
+Status: **Waves 1 (#320), 2 (#321), 3 (#322), 4 (#328), 5 (#330) and 6 (#329) merged; wave 7's evaluation script built on branch `harness-w7-eval` (the first comparison waits on the owner's scope and budget, H34).** Decided in a design
 interview on 2026-12-01 (H1–H22 below). Research:
 [`RESEARCH-harness-trials.md`](RESEARCH-harness-trials.md). This is Phase 6's
 "harness trials" item of [`PLAN-frontend-backend-split.md`](PLAN-frontend-backend-split.md).
@@ -64,6 +64,10 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 | H31 | Claude SDK resume: agent-py works out every answer before the session resumes (an approved tool runs once, in agent-py, in a step of its own; a declined one is the native harness's "declined" text), and the CLI's re-run of the last deferred call returns that result — no `PostToolUse` rewrite, no hook `deny` for a rejection. The fallback resumes the stored session unedited with the answers as a user message, or, with no stored session, starts a fresh one from the browser's history plus the answers |
 | H32 | `deep` planning and sub-agents are **always on** (no on/off setting). One in-process `general-purpose` sub-agent with the run's model, route, tools, approvals and system prompt; depth 1 (a sub-agent has no `task` and no `write_todos`); at most 3 `task` calls start per model turn (later ones get an error result); every model call, the sub-agents' included, spends the run's `maxSteps`, which is **20** for a `deep` run whose request sets none (planning and delegation spend model calls; chat's default 6 would end most planned turns). Both numbers are settings: `DEEP_MAX_PARALLEL_SUBAGENTS` (1 to 10) and `DEEP_DEFAULT_MAX_STEPS` (1 to 50); depth stays 1. Configured per graph (`subagents=`), nothing registered process-wide |
 | H33 | RUN_EVENTS.md attributes nothing to an inline sub-agent, so its **text and reasoning are not streamed** (they would read as the answer): its tool calls stream in the step of the `task` call, between `handoff` `enter` (subgoal = the task description) and `exit`, and its report is the `task` call's result. Parallel sub-agents run concurrently; an `exit` waits for every sub-agent started after it, so the encoder's "most recent unmatched `enter`" names the right one. A `write_todos` call is shown only as the `plan` event (no tool card; the model still gets its result) |
+| H34 | *Proposed (wave 7).* The evaluation's defaults: the models `anthropic/claude-haiku-4.5` and `minimax/minimax-m3.1-flash` (cheap, both offer every agent, both served by the owner's keys), every agent the target serves for them, one run per case. The first comparison's scope and budget are the owner's call |
+| H35 | *Proposed (wave 7).* The task set (`harness_eval/tasks.toml`): 12 tasks — plain chat, two reasoning tasks without tools, one web search, a research task that rewards planning, independent sub-questions that reward delegation, `webFetch` gated by approval (approved and denied), an `askUser` turn, a three-turn conversation, a summary of a given text, a strict output format — plus an optional `runCode` task. Only tools an anonymous run gets without extra infrastructure; a task that needs a keyed tool (`webSearch`: `TAVILY_API_KEY`) is skipped where it's missing, and the research / delegation tasks carry start URLs for `webFetch` so they run either way. No automatic grading: each task has a "what a good answer looks like" note |
+| H36 | *Proposed (wave 7).* The script is a client of `/v1/runs` (anonymous, interactive; the browser's history and resume rules), not part of the service. Real runs go to an agent-py it starts from the checkout (`--serve`, the developer's `.env`) with the anonymous start limits and the per-IP web-tool window raised, so a public limit never decides a case; nothing in agent-py changes |
+| H37 | *Proposed (wave 7).* Tokens come only from the runs' `usage`; what it can't tell is flagged, not shown as 0: `≥` when a run reported none (a pause reports no usage), `n/a` when output came without input (the `deep` agent on a provider reporting input only in `message_start`). Cost only from a price map the owner supplies; the catalog gets no prices |
 
 ## Waves
 
@@ -73,16 +77,23 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 | 2 ✅ #321 | The `deepseek` provider (H14, H20) and the Minimax clean-up (H21); stream fixes (H28) | — (parallel with 1) |
 | 3 ✅ #322 | The agent choice (H26, H27): `forwardedProps.agent` in the contract, `GET /v1/models` lists each model's agents, the Agent dropdown, the refusals (unknown agent, agent not offered for the model, a background run) | — (parallel with 1, 2) |
 | 4 ✅ #328 | deepagents adapter: text, tools, approvals / `askUser` with resume from the checkpoint, cancel | 1, 3 |
-| 5 (branch `harness-w5-deep-planning`) | deepagents planning and sub-agents (H10, H32, H33): `write_todos` → `plan`, an in-process sub-agent → `handoff` enter/exit, its approvals / `askUser` pause and resume inside it, virtual files in run state | 4 |
+| 5 ✅ #330 | deepagents planning and sub-agents (H10, H32, H33): `write_todos` → `plan`, an in-process sub-agent → `handoff` enter/exit, its approvals / `askUser` pause and resume inside it, virtual files in run state | 4 |
 | 6 ✅ #329 | Claude SDK adapter (the pause/resume spike is done: H18, H23–H25), session store into the checkpoint, the lockdown (no built-in tools, no settings discovery, a per-run temp directory), the session cap (H16) — built: `runs/claude_sdk_harness.py`, contract 0.10.0 (`503 harness_busy`, `checkpoint_too_large`), H30/H31; the `claude-sdk` extra opt-in in the image (H11) | 3 |
-| 7 | The evaluation script and the first comparison (H5) | 4 (6 for the full comparison) |
+| 7 (branch `harness-w7-eval`) | The evaluation script (H5, H34–H37): `services/agent-py/harness_eval/`, `bun run eval:harness` (`services/agent-py/README.md` § Harness evaluation). Then the first comparison, on the owner's go | 4 (6 for the full comparison) |
 
 The heavy gates (`test:e2e`, `test:db`, `e2e-live`) share fixed ports and
 Docker on one machine, so waves written in parallel run them one at a time.
 
 ## Later
 
-- `anthropic` 2.x / API version `2026-10-21` (H17).
-- Background runs on a trial agent (H3).
-- Replacing the native harness (H1).
+- `anthropic` 2.x / API version `2026-10-21` (H17). The evaluation script
+  is the live check per provider: run it before and after on each
+  provider's models (`--models`).
+- Background runs on a trial agent (H3). The script runs interactive,
+  anonymous turns only; a signed-in mode (bearer token, Supabase) would
+  add background runs and the memory tools.
+- Replacing the native harness (H1) — decided on the evaluation's
+  results, then daily use (H5).
+- Evaluation: repeated runs per case (`--repeat`, medians) once a latency
+  difference matters — one run per case is noisy; cases in parallel.
 - Chat draws the `plan` event, as its own frontend wave (today it keeps it in the run view only, so a `deep` chat's plan is in the stream and the log but not on screen); inline attribution of a sub-agent's own text (H33).
