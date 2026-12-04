@@ -269,6 +269,39 @@ async def test_live_tail_without_a_seal_ends_on_the_row() -> None:
     assert live == replay
 
 
+async def test_entries_stream_live_when_the_harness_starts_after_the_stream() -> None:
+    """`startRun` streams from cursor 0 at once, and a harness that takes
+    a while to start (the `deep` graph, the `claude-sdk` CLI) emits its
+    first entry after the stream subscribed to the empty log. Each entry
+    must still go out as it is appended, not in one burst when the run
+    ends (harness trials wave 8)."""
+    log = MemoryRunEventLog(tick=0.02)
+    holder: list[RunRecord | None] = [run_record(status="running")]
+    stream = _stream(log, holder)
+    assert _parse(await stream.__anext__())[1]["type"] == "RUN_STARTED"
+    b = Log()
+
+    async def next_type() -> object:
+        return _parse(await asyncio.wait_for(stream.__anext__(), 1.0))[1]["type"]
+
+    # The stream is now waiting on the empty log (the harness is starting).
+    waiting = asyncio.create_task(next_type())
+    await asyncio.sleep(0.1)
+    await log.append(b.step_start())
+    assert await waiting == "STEP_STARTED"  # the row is still running
+    await log.append(b.text("Hel"))
+    assert await next_type() == "TEXT_MESSAGE_START"
+    assert await next_type() == "TEXT_MESSAGE_CONTENT"
+    await log.append(b.text("lo"))
+    assert await next_type() == "TEXT_MESSAGE_CONTENT"
+    await log.append(b.step_end())
+    await log.append(b.result("done", final_text="Hello"))
+    holder[0] = run_record(status="done")
+    await log.seal(R)
+    rest = [_parse(f)[1]["type"] for f in await _collect(stream)]
+    assert rest == ["TEXT_MESSAGE_END", "STEP_FINISHED", "RUN_FINISHED"]
+
+
 async def test_paused_waiting_on_children_keeps_tailing() -> None:
     b = Log()
     b.step_start()

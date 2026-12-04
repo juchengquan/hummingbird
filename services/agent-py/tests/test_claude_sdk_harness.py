@@ -192,6 +192,30 @@ async def test_text_streams_as_tokens_in_one_step(tmp_path: Path) -> None:
     assert not list(tmp_path.iterdir())
 
 
+async def test_text_is_emitted_as_the_cli_streams_it(tmp_path: Path) -> None:
+    """Each `text_delta` reaches the emitter when the CLI sends it, not
+    once the model call ends (harness trials wave 8: the `claude-sdk`
+    agent's text reached the chat in one burst)."""
+    cli = FakeCli(Script([Turn(text="Hello there", gap=0.15)]))
+    events: list[TaskEvent] = []
+
+    async def sink(e: TaskEvent) -> None:
+        events.append(e)
+        if e.kind == "token":
+            cli.sessions[0].timeline.append(f"token {e.text}")  # type: ignore[attr-defined]
+
+    h = harness(cli, tmp_path)
+    inp = run_input([user("hi")])
+    result = await h.run(inp, RunEmitter(run_id=inp.run_id, sink=sink), asyncio.Event())
+    assert isinstance(result.outcome, Succeeded)
+    assert cli.sessions[0].timeline == [
+        "sent Hello ",
+        "token Hello ",
+        "sent there ",
+        "token there ",
+    ]
+
+
 async def test_thinking_follows_the_reasoning_effort(tmp_path: Path) -> None:
     cli = FakeCli(Script([Turn(text="ok")]), Script([Turn(thinking="hmm", text="ok")]))
     h = harness(cli, tmp_path)

@@ -54,6 +54,9 @@ class Turn:
     thinking: str = ""
     hang: bool = False
     """Stream `text`, then wait until the session is interrupted."""
+    gap: float = 0.0
+    """Wait this long before each text delta, noting `sent <delta>` in
+    `Played.timeline` as it goes out."""
 
 
 @dataclass
@@ -78,6 +81,7 @@ class Played:
     tool_results: dict[str, dict[str, Any]] = field(default_factory=dict)
     lost: list[str] = field(default_factory=list)
     rerun: str | None = None
+    timeline: list[str] = field(default_factory=list)
     interrupted: bool = False
     disconnected: bool = False
     resumed_entries: list[dict[str, Any]] | None = None
@@ -219,6 +223,9 @@ class _Session:
                 yield self._delta({"type": "thinking_delta", "thinking": turn.thinking})
             if turn.text:
                 for word in turn.text.split(" "):
+                    if turn.gap:
+                        await asyncio.sleep(turn.gap)
+                        self.played.timeline.append(f"sent {word} ")
                     yield self._delta({"type": "text_delta", "text": word + " "})
                 if turn.hang:
                     await self._interrupt.wait()

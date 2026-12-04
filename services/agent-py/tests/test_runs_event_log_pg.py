@@ -139,6 +139,7 @@ async def test_contract(pool: asyncpg.Pool, user: uuid.UUID) -> None:
     await contract.check_append_read_last_seq(PgRunEventLog(pool), new)
     await contract.check_subscribe_follows_and_stops_on_seal(PgRunEventLog(pool), new)
     await contract.check_subscribe_after_and_early_stop(PgRunEventLog(pool), new)
+    await contract.check_subscribe_before_the_first_append(PgRunEventLog(pool), new)
     await contract.check_compact_and_purge(PgRunEventLog(pool), new)
 
 

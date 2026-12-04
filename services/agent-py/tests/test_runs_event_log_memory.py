@@ -34,6 +34,7 @@ async def test_contract_append_read_last_seq() -> None:
 async def test_contract_subscribe() -> None:
     await contract.check_subscribe_follows_and_stops_on_seal(MemoryRunEventLog(), _new_run)
     await contract.check_subscribe_after_and_early_stop(MemoryRunEventLog(), _new_run)
+    await contract.check_subscribe_before_the_first_append(MemoryRunEventLog(), _new_run)
 
 
 async def test_contract_compact_and_purge() -> None:

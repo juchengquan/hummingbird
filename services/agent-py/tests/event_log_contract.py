@@ -67,6 +67,28 @@ async def check_subscribe_follows_and_stops_on_seal(log: RunEventLog, new_run: N
         await log.append(tok(run, 5))
 
 
+async def check_subscribe_before_the_first_append(log: RunEventLog, new_run: NewRun) -> None:
+    """A run nothing was appended to yet is followed like any other: a
+    stream subscribes while the harness is still starting (a `deep` /
+    `claude-sdk` run, harness trials wave 8), and each entry must reach
+    it when appended, not once the run is over."""
+    run = await new_run()
+    sub = log.subscribe(run)
+
+    async def first_entries() -> list[int]:
+        async for batch in sub:
+            if batch:
+                return [e.seq for e in batch]
+        return []  # the subscription ended without an entry
+
+    got = asyncio.create_task(first_entries())
+    await asyncio.sleep(0.3)  # the stream is subscribed; the harness hasn't emitted
+    assert not got.done(), "the subscription ended before the run's first entry"
+    await log.append(tok(run, 1))
+    assert await asyncio.wait_for(got, 2) == [1]
+    await sub.aclose()  # type: ignore[attr-defined]
+
+
 async def check_subscribe_after_and_early_stop(log: RunEventLog, new_run: NewRun) -> None:
     run = await new_run()
     for s in (1, 2, 3):

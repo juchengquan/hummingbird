@@ -87,6 +87,8 @@ class Reply:
     """End the stream without a stop reason (H28)."""
     status: int = 200
     usage: tuple[int, int] = (7, 3)
+    gap: float = 0.0
+    """Send the events one by one, waiting this long before each delta."""
 
 
 def _events(reply: Reply) -> list[dict[str, Any]]:
@@ -182,6 +184,8 @@ class _Wire:
         self.headers: list[dict[str, str]] = []
         self.hanging = asyncio.Event()
         self.closed = asyncio.Event()
+        self.timeline: list[str] = []
+        """With a `gap`: `sent <delta>` as each delta goes out (tests add theirs)."""
 
     async def _handle(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(json.loads(request.content))
@@ -195,6 +199,19 @@ class _Wire:
                 json={"type": "error", "error": {"type": "api_error", "message": "boom"}},
             )
         events = _events(reply)
+        if reply.gap:
+            timeline, gap = self.timeline, reply.gap
+
+            async def spaced() -> AsyncIterator[bytes]:
+                for e in events:
+                    if e["type"] == "content_block_delta":
+                        await asyncio.sleep(gap)
+                        timeline.append(f"sent {e['delta'].get('text')}")
+                    yield _sse([e])
+
+            return httpx2.Response(
+                200, content=spaced(), headers={"content-type": "text/event-stream"}
+            )
         if not reply.hang:
             return httpx2.Response(
                 200, content=_sse(events), headers={"content-type": "text/event-stream"}
@@ -421,6 +438,24 @@ async def test_streamed_text_becomes_tokens_in_one_step() -> None:
     # A non-Anthropic route: no prompt caching, no betas.
     assert "cache_control" not in json.dumps(req)
     assert "anthropic-beta" not in r.wire.headers[0]
+
+
+async def test_text_is_emitted_as_the_provider_streams_it() -> None:
+    """Each delta reaches the emitter when the provider sends it, not once
+    the model call ends (harness trials wave 8: the `deep` agent's text
+    reached the chat in one burst)."""
+    wire = _Wire(Reply([text("Hello world")], gap=0.15))
+    events: list[TaskEvent] = []
+
+    async def sink(e: TaskEvent) -> None:
+        events.append(e)
+        if isinstance(e, TokenEvent):
+            wire.timeline.append(f"token {e.text}")
+
+    h = harness(wire)
+    result = await h.run(run_input(), RunEmitter(run_id="run-1", sink=sink), asyncio.Event())
+    assert isinstance(result.outcome, Succeeded)
+    assert wire.timeline == ["sent Hello", "token Hello", "sent  world", "token  world"]
 
 
 async def test_the_system_prompt_is_the_native_harness_s() -> None:
