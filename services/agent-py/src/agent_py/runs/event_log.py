@@ -67,7 +67,9 @@ class RunEventLog(Protocol):
     def subscribe(self, run_id: str, *, after_seq: int = 0) -> AsyncIterator[list[TaskEvent]]:
         """Follow the log: yields batches of entries with `seq > after_seq`,
         ascending and without repeats — first everything already stored,
-        then new entries as they are appended.
+        then new entries as they are appended. A run nothing was appended
+        to yet is followed like any other: a stream subscribes as its run
+        starts, before a slow-starting harness's first entry.
 
         While nothing arrives it yields an **empty batch** at least every
         `tick` seconds (implementation-defined; the Postgres poll interval,

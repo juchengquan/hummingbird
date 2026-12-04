@@ -11,6 +11,9 @@ driver seals after writing the terminal entries). Its entries are
 dropped `ttl` (default 15 min) after that. A run that is never sealed
 (a driver bug, a crashed task) is dropped once nothing was appended to
 it for `idle_ttl` (default 2 h — longer than any interactive lease).
+`subscribe` (like `seal`) makes the record of a run nothing was appended
+to yet, so a stream that subscribes before its harness's first entry
+follows it live; an empty record nobody writes to expires the same way.
 Expiry is checked lazily on every call, so no background task is
 needed; `sweep()` runs the same check on demand.
 
@@ -198,10 +201,17 @@ class MemoryRunEventLog:
 
     async def subscribe(self, run_id: str, *, after_seq: int = 0) -> AsyncIterator[list[TaskEvent]]:
         cursor = after_seq
+        # A run nothing was appended to yet is followed from here: a stream
+        # subscribes as the run starts, and a harness that takes a while to
+        # (the `deep` graph, the `claude-sdk` CLI) emits its first entry
+        # later. Its record is made now, as `seal` makes one, so that entry
+        # lands in it and wakes this loop (harness trials wave 8).
+        run = self._live(run_id)
+        if run is None:
+            run = self._runs[run_id] = _Run(touched_at=self._clock())
         while True:
-            run = self._live(run_id)
-            if run is None:
-                return
+            if self._live(run_id) is not run:
+                return  # dropped: expired or evicted
             timed_out = False
             async with run.cond:
                 batch = await self.read(run_id, after_seq=cursor)
