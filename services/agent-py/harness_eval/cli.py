@@ -33,7 +33,7 @@ from .tasks import DEFAULT_TASKS, Task, TaskFileError, load_tasks
 __all__ = ["DEFAULT_MODELS", "main"]
 
 DEFAULT_MODELS: tuple[str, ...] = ("anthropic/claude-haiku-4.5", "minimax/minimax-m3.1-flash")
-"""Proposed H34: the two cheapest models offering every agent on the
+"""H34: the two cheapest models offering every agent on the
 owner's keys. `--models` overrides; models the target doesn't serve are
 dropped (none left → the target's default model)."""
 
