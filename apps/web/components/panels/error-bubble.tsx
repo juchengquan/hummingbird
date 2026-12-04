@@ -82,7 +82,7 @@ interface ErrorBubbleProps {
  *   - `answer_applied`  → Retry (sends the turn again — its question
  *                          can't be answered twice, Q63) + Dismiss
  *   - `agent_unavailable` → Retry + Change model + Dismiss, with a hint
- *                          to pick Standard in the Agent menu (harness
+ *                          to pick Native in the Agent menu (harness
  *                          trials; a send re-reads the chat's agent)
  *   - `unknown`         → Retry + Change model + Dismiss
  *

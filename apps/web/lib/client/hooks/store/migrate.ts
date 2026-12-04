@@ -9,7 +9,7 @@ import { isInlineDataUrl, messageBlobKey, messageBlobRef } from "@/shared/messag
  * step in `runMigrations`. Wired into the `version` field of the persist
  * config in `use-store.ts`.
  */
-export const STORE_VERSION = 41
+export const STORE_VERSION = 42
 
 /**
  * Sequential schema migrations from older persisted shapes to the
@@ -761,8 +761,27 @@ export function runMigrations(
     // Pins were never persisted (session-only); a stray key goes too.
     delete state.pinnedExplanations
   }
+  if (fromVersion < 42) {
+    // Harness trials H38: the native agent's id `standard` became
+    // `native`; absence still means it, so the default is never stored.
+    // A saved `standard` goes (it is the native agent), and so does a
+    // saved `native` — a v41 build, whose default was `standard`, keeps a
+    // `native` picked from a newer agent-py's list. Other ids stay.
+    const convs = state.conversations
+    if (Array.isArray(convs)) {
+      state.conversations = convs.map((c) => {
+        if (!c || typeof c !== "object" || !("runAgent" in c)) return c
+        const { runAgent, ...rest } = c as Record<string, unknown>
+        return (FORMER_NATIVE_AGENT_IDS as readonly unknown[]).includes(runAgent) ? rest : c
+      })
+    }
+  }
   return persistedState
 }
+
+/** The saved `runAgent` values v42 drops: the native agent, by its id
+ *  before H38 and its id since (absence means it). */
+const FORMER_NATIVE_AGENT_IDS = ["standard", "native"] as const
 
 /** The rail tab ids v41 folded into `saved`. */
 const RETIRED_SAVED_TABS = ["notes", "artifacts", "pins"] as const

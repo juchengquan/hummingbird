@@ -264,7 +264,7 @@ describe("v<38 — a chat's agent (harness trials wave 3)", () => {
   type Conv = { id: string; runAgent?: unknown }
   const convs = (out: unknown) => (out as { conversations: Conv[] }).conversations
 
-  test("a valid agent id is kept; standard, empty or non-string values go (absent = standard)", () => {
+  test("a valid agent id is kept; standard, empty or non-string values go (absent = the native agent)", () => {
     const out = runMigrations(
       {
         conversations: [
@@ -285,8 +285,8 @@ describe("v<38 — a chat's agent (harness trials wave 3)", () => {
   })
 
   test("already-v38 state is not touched", () => {
-    expect(runMigrations({ conversations: [{ id: "b", runAgent: "standard" }] }, 38)).toEqual({
-      conversations: [{ id: "b", runAgent: "standard" }],
+    expect(runMigrations({ conversations: [{ id: "b", runAgent: "" }] }, 38)).toEqual({
+      conversations: [{ id: "b", runAgent: "" }],
     })
   })
 })
@@ -404,5 +404,46 @@ describe("v<41 — Notes / Artifacts / Pins became Saved; the artifact tick goes
   test("already-v41 state is not touched", () => {
     const state = { resourcesSidebarTab: "notes", conversations: [{ id: "a", selectedArtifactIds: ["x"] }] }
     expect(runMigrations(structuredClone(state), 41)).toEqual(state)
+  })
+})
+
+describe("v<42 — the native agent's id became `native` (harness trials H38)", () => {
+  type Conv = { id: string; title?: string; runAgent?: unknown }
+  const convs = (out: unknown) => (out as { conversations: Conv[] }).conversations
+
+  test("a saved `standard` or `native` goes (absent = native); other agents stay", () => {
+    const out = runMigrations(
+      {
+        conversations: [
+          { id: "a", runAgent: "standard" },
+          { id: "b", runAgent: "native" },
+          { id: "c", runAgent: "deep" },
+          { id: "d", runAgent: "claude-sdk" },
+          { id: "e" },
+        ],
+      },
+      41,
+    )
+    expect(convs(out)).toEqual([
+      { id: "a" },
+      { id: "b" },
+      { id: "c", runAgent: "deep" },
+      { id: "d", runAgent: "claude-sdk" },
+      { id: "e" },
+    ])
+  })
+
+  test("the rest of a conversation is kept", () => {
+    const out = runMigrations({ conversations: [{ id: "a", title: "t", runAgent: "standard" }] }, 41)
+    expect(convs(out)).toEqual([{ id: "a", title: "t" }])
+  })
+
+  test("conversations that aren't an array pass through", () => {
+    expect(runMigrations({ conversations: "x" }, 41)).toEqual({ conversations: "x" })
+  })
+
+  test("already-v42 state is not touched", () => {
+    const state = { conversations: [{ id: "a", runAgent: "standard" }] }
+    expect(runMigrations(structuredClone(state), 42)).toEqual(state)
   })
 })

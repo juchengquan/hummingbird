@@ -151,7 +151,10 @@ describe("partializeState — frozen persisted shape", () => {
     // a conversation's `selectedArtifactIds` goes and it may carry
     // `savedItemIds` / `selectedSavedItemIds` (right rail wave 2) — inside
     // `conversations`, so the key set is unchanged.
-    expect(STORE_VERSION).toBe(41)
+    // v42: a conversation's saved `runAgent` `standard` / `native` goes
+    // (the native agent's id became `native`, harness trials H38) —
+    // inside `conversations`, so the key set is unchanged.
+    expect(STORE_VERSION).toBe(42)
   })
 
   test("v41: a conversation's Use in chat links persist with it", () => {

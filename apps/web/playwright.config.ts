@@ -57,9 +57,9 @@ const AGENT_PY_ENV: Record<string, string> = {
   AGENT_PY_ENV_FILE: "",
   RUNS_STUB_HARNESS: "true",
   // The test agent `stub-alt` (a second stub, offered on every model), so
-  // `e2e/run-agents.spec.ts` can pick an agent other than Standard. Every
+  // `e2e/run-agents.spec.ts` can pick an agent other than Native. Every
   // chat header therefore shows the Agent menu in this suite.
-  RUNS_AGENTS: "standard,stub-alt",
+  RUNS_AGENTS: "native,stub-alt",
   CORS_ALLOWED_ORIGINS: WEB_ORIGIN,
   // No Supabase: anonymous runs only, in memory; no poller work.
   SUPABASE_URL: "",

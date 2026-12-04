@@ -494,9 +494,9 @@ export function ChatHeader({
         )}
 
         {/* Agent picker (harness trials wave 3) — which agent runs this
-            chat's turns. Only when the model offers more than Standard
+            chat's turns. Only when the model offers more than Native
             here (agent-py's `/v1/models`), and not in Task mode: tasks
-            always run Standard (H3). Saved per chat. */}
+            always run Native (H3). Saved per chat. */}
         {!renaming && !noModelProvider && !runAsTask && agents.length > 1 && (
           <Select
             value={effectiveAgent(conversation.runAgent, chatModel)}

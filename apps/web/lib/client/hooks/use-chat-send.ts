@@ -425,7 +425,7 @@ export function useChatSend(): UseChatSendResult {
             : undefined,
           memoryBypass: conv?.memoryOff || undefined,
           // The chat's agent (harness trials), when this turn's model
-          // offers it — else the run goes on Standard.
+          // offers it — else the run goes on Native.
           agent: agentForRun(conv?.runAgent, modelForCall),
           verifyCitations: useStore.getState().verifyCitations || undefined,
           localFilesOnly: useStore.getState().localFilesOnly || undefined,

@@ -121,9 +121,10 @@ describe("buildRunInput — new options", () => {
     expect(input.forwardedProps).toBeUndefined()
   })
 
-  test("agent (contract 0.9.0): sent when it isn't standard", () => {
+  test("agent (contract 0.9.0): sent when it isn't native (nor its former id, H38)", () => {
     const base = { conversationId: "c1", history: [msg("u1", "user", "hi")], runId: "r1" }
     expect(buildRunInput({ ...base, agent: "stub-alt" }).forwardedProps).toEqual({ agent: "stub-alt" })
+    expect(buildRunInput({ ...base, agent: "native" }).forwardedProps).toBeUndefined()
     expect(buildRunInput({ ...base, agent: "standard" }).forwardedProps).toBeUndefined()
     expect(buildRunInput({ ...base, agent: undefined }).forwardedProps).toBeUndefined()
   })
