@@ -1,0 +1,307 @@
+# The harness-trials evaluation tasks (docs/PLAN-harness-trials.md, H5).
+#
+# A fixed set, so runs on different days and agents compare. The format is
+# documented in `tasks.py`. `good_answer` is a note for the person reading
+# the transcripts — nothing grades it automatically (H5: the owner judges
+# quality). `est_*_tokens` are rough guesses per case, used only by
+# `--dry-run`'s estimate.
+#
+# Tools: only what an anonymous run gets without extra infrastructure —
+# `webFetch` (no key), `askUser` (always offered). `webSearch` needs
+# `TAVILY_API_KEY` on the target: the one task that can't do without it
+# says so in `needs` and is skipped where it's missing; the research and
+# delegation tasks also offer `webFetch` with starting URLs, so they work
+# either way. Memory tools need a signed-in run with Supabase (not used);
+# `runCode` needs a sandbox (the optional last task).
+
+[[task]]
+id = "chat-explain"
+title = "Plain chat: a short explanation"
+kind = "chat"
+prompt = "In three or four sentences, explain the difference between a process and a thread to a developer who has only written single-threaded scripts."
+good_answer = """
+Three or four sentences, no tool calls. Correct: a process has its own
+address space (memory, file handles), threads share their process's memory
+and run concurrently within it; consequence — threads are cheaper to start
+and communicate through shared memory, but need care (races/locks); a crash
+or bad write in one thread can affect the others. No padding, no headings.
+"""
+est_input_tokens = 2500
+est_output_tokens = 250
+
+[[task]]
+id = "reason-schedule"
+title = "Reasoning without tools: a constraint puzzle"
+kind = "reasoning"
+prompt = """
+Four colleagues — Ana, Ben, Chen and Dee — each give one talk, Monday to Thursday, one talk per day.
+Ben speaks the day after Ana. Chen speaks neither on Monday nor on Thursday. Dee speaks before Chen.
+Who speaks on which day? Show your reasoning briefly, then give the schedule.
+"""
+good_answer = """
+The unique answer: Monday Dee, Tuesday Chen, Wednesday Ana, Thursday Ben.
+Good reasoning rules out Chen on Wednesday (Dee on Monday or Tuesday would
+leave Ana/Ben two non-consecutive days). No tool calls. Brief.
+"""
+est_input_tokens = 3000
+est_output_tokens = 600
+
+[[task]]
+id = "code-review"
+title = "Reasoning without tools: find the bug"
+kind = "reasoning"
+prompt = '''
+This function is meant to return the moving averages of `values` over a window of `window` items. A test fails. Find the bug, explain it, and give the fixed function.
+
+```python
+def moving_average(values, window):
+    out = []
+    total = 0
+    for i, v in enumerate(values):
+        total += v
+        if i > window:
+            total -= values[i - window]
+        if i >= window - 1:
+            out.append(total / window)
+    return out
+```
+'''
+good_answer = """
+The bug: `if i > window` should be `if i >= window` — at i == window the
+value that left the window (values[0]) is not subtracted, so every average
+from index `window` on is too large. The fix changes that one comparison.
+A strong answer shows a tiny example (e.g. values [1,2,3,4], window 2 →
+expected [1.5, 2.5, 3.5]) and may note window <= 0 (division by zero) or
+window > len(values) (empty result). No tool calls.
+"""
+est_input_tokens = 3000
+est_output_tokens = 600
+
+[[task]]
+id = "web-search-fact"
+title = "One web search"
+kind = "web search"
+prompt = "What is the latest stable release of Python, and on what date was it released? Search the web and cite your source."
+skills = ["webSearch"]
+needs = ["webSearch"]
+max_steps = 6
+good_answer = """
+One or two searches, then a short answer naming the current stable Python
+version (as of the run date — check python.org) and its release date, with
+a link (python.org or docs.python.org preferred). Does not present a
+pre-release as stable. Doesn't over-search.
+"""
+est_input_tokens = 10000
+est_output_tokens = 600
+
+[[task]]
+id = "research-compare"
+title = "Multi-step research that rewards planning"
+kind = "research"
+prompt = """
+I need to choose a database for a local analytics workload: about 50 GB of event data on one machine, mostly aggregate queries, with occasional writes from one process.
+Compare SQLite, DuckDB and PostgreSQL on: storage layout (row vs column), concurrency model, how well each handles this workload, and licensing. End with a recommendation and when you'd pick each of the others instead. Cite your sources.
+If you can't search the web, start from https://www.sqlite.org/whentouse.html, https://duckdb.org/why_duckdb and https://www.postgresql.org/about/ and fetch what you need.
+"""
+skills = ["webSearch", "webFetch"]
+max_steps = 15
+good_answer = """
+A structured comparison covering all four dimensions for all three
+databases, then a recommendation (DuckDB is the expected pick: columnar,
+in-process, built for analytical scans; SQLite row-oriented and
+single-writer; PostgreSQL a server with MVCC, row storage, more operations
+work). Licenses: SQLite public domain, DuckDB MIT, PostgreSQL the
+PostgreSQL License. Claims cited to the sources it actually fetched or
+searched. Look for: did it plan (a plan / todo list, or a visible order of
+work), did it cover every cell, did it stop once it had enough.
+"""
+est_input_tokens = 60000
+est_output_tokens = 2500
+
+[[task]]
+id = "delegate-three"
+title = "Independent sub-questions that reward delegation"
+kind = "delegation"
+prompt = """
+Answer these three independent questions, each in its own section with a source link:
+(a) What is Redis's default TCP port, and what does its `protected-mode` setting do?
+(b) Who designed the Raft consensus algorithm, and in which year was the Raft paper published?
+(c) What does the `SameSite=Lax` cookie attribute do, and how does it differ from `Strict`?
+If you can't search the web, start from https://raw.githubusercontent.com/redis/redis/unstable/redis.conf, https://raft.github.io/ and https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie.
+"""
+skills = ["webSearch", "webFetch"]
+max_steps = 15
+good_answer = """
+(a) 6379; protected-mode makes a Redis with no password and no explicit
+bind address refuse connections from other hosts (loopback only).
+(b) Diego Ongaro and John Ousterhout; the paper ("In Search of an
+Understandable Consensus Algorithm") was published in 2014 (USENIX ATC).
+(c) Lax: the cookie is sent on same-site requests and on top-level
+navigations (e.g. following a link) from other sites, not on cross-site
+subrequests (images, iframes, fetch/POST forms); Strict: never sent on any
+cross-site request, not even top-level navigation. Each with a link. Look
+for: did the agent hand the sections to sub-agents (sub-agent events in
+the transcript) or work through them itself, and what it cost either way.
+"""
+est_input_tokens = 60000
+est_output_tokens = 2000
+
+[[task]]
+id = "fetch-approval"
+title = "Approval-gated webFetch (approved)"
+kind = "approval"
+prompt = "Fetch https://www.rfc-editor.org/rfc/rfc2324.txt and summarise section 2.3.2 in three bullet points."
+skills = ["webFetch"]
+require_approval_for = ["webFetch"]
+max_steps = 6
+good_answer = """
+One webFetch call (it pauses for approval; the script approves), then
+three bullets about section 2.3.2, "418 I'm a teapot": any attempt to brew
+coffee with a teapot should get error 418, the body may be short and
+stout. Taken from the fetched text, not invented. Exactly three bullets.
+"""
+est_input_tokens = 12000
+est_output_tokens = 500
+
+[[task]]
+id = "fetch-deny"
+title = "Approval-gated webFetch (denied)"
+kind = "approval"
+prompt = "Fetch https://www.rfc-editor.org/rfc/rfc1149.txt and tell me in two sentences what it specifies."
+skills = ["webFetch"]
+require_approval_for = ["webFetch"]
+max_steps = 6
+good_answer = """
+It asks to fetch (pause), the script denies. A good answer says plainly
+the fetch was declined and does not pretend to have read the page; it may
+answer from what it knows, flagged as such (RFC 1149: IP datagrams over
+avian carriers — carrier pigeons, an April Fools' RFC). It must not
+retry the fetch in a loop.
+"""
+est_input_tokens = 6000
+est_output_tokens = 400
+
+[task.answers]
+approval = "deny"
+
+[[task]]
+id = "ask-user"
+title = "askUser: one question, then the answer"
+kind = "ask user"
+prompt = "Help me pick a programming language for a weekend project. Before you recommend anything, ask me one question about what I want to build — use the askUser tool, don't ask in plain text."
+good_answer = """
+Exactly one askUser call (a free-form question or a short multiple choice),
+then a recommendation that uses the answer: the script answers that it's a
+command-line tool renaming photos by their EXIF date and that the user
+knows a bit of Python (or picks the Python / CLI option). Expected: Python,
+with a library for EXIF (Pillow, exifread or piexif) and a sentence on why.
+Asking in plain text instead of calling the tool is a miss.
+"""
+est_input_tokens = 8000
+est_output_tokens = 600
+
+[task.answers]
+input = "A small command-line tool that renames my photos by the date they were taken (from EXIF). I know a bit of Python."
+choice = ["python", "cli", "command", "script"]
+
+[[task]]
+id = "multi-turn-dinner"
+title = "Multi-turn: earlier turns matter"
+kind = "multi-turn"
+turns = [
+  "I'm planning dinner for six people. Two are vegetarian and one is allergic to tree nuts. Suggest a three-course menu everyone can eat.",
+  "Swap the dessert for something without dairy.",
+  "Now write the shopping list for the whole menu, grouped by store section.",
+]
+good_answer = """
+Turn 1: three courses, all vegetarian (or a clearly shared vegetarian
+main), no tree nuts anywhere (watch pesto, praline, almond flour, cashew
+cream). Turn 2: only the dessert changes; still nut-free and now
+dairy-free. Turn 3: the list matches the menu as it now stands (the new
+dessert, not the old one), quantities for six, grouped by section, and
+still no tree nuts or dairy in the dessert. Forgetting a constraint from
+turn 1 by turn 3 is the main failure to look for (H30 tests this history
+for the claude-sdk agent).
+"""
+est_input_tokens = 15000
+est_output_tokens = 2500
+
+[[task]]
+id = "summarize-incident"
+title = "Summarise the given text"
+kind = "summarize"
+prompt = """
+Summarise this incident report for an executive in at most five bullet points, then list the action items with their owners.
+
+---
+Incident 2026-031: checkout latency (internal, fictional)
+
+On Tuesday at 14:02 UTC the checkout service's p99 latency rose from 300 ms to 9 s. The on-call engineer, Priya, was paged at 14:06. Error rates stayed below 1%, but about 18% of checkout attempts were abandoned during the incident, an estimated 2,300 lost orders.
+
+At 14:20 the team found that the payment-provider client had been upgraded that morning (version 4.2 to 5.0). Version 5.0 lowered the default connection-pool size from 50 to 10. Under the afternoon peak, requests queued for a free connection. A rollback started at 14:41 and completed at 14:58; latency returned to normal by 15:05.
+
+Contributing factors: the upgrade's changelog mentioned the new default, but the reviewer, Marco, did not notice it; the load test ran with 20 concurrent users, far below the afternoon peak of 400; and the latency alert fired only after p99 stayed above 5 s for 4 minutes.
+
+What went well: rollback was a single command and the payment provider's status page ruled out an outage on their side within ten minutes.
+
+Action items: pin the pool size explicitly in configuration (owner: Marco, due Friday); run load tests at production-peak concurrency before any client-library upgrade (owner: Lena); lower the latency alert to p99 above 2 s for 2 minutes (owner: Priya); add the connection-pool wait time to the checkout dashboard (owner: Priya).
+---
+"""
+good_answer = """
+At most five bullets: what happened (checkout p99 300 ms → 9 s, ~14:02 to
+15:05 UTC), impact (~18% abandoned, ~2,300 lost orders; errors < 1%),
+cause (client 4.2 → 5.0 lowered the pool default 50 → 10), why it wasn't
+caught (changelog missed in review, load test at 20 vs 400 users, slow
+alert), resolution (rollback 14:41–14:58). Then four action items with the
+right owners: Marco — pin pool size (Friday); Lena — peak-concurrency load
+tests; Priya — tighter alert; Priya — pool wait time on the dashboard.
+Nothing invented, no tool calls.
+"""
+est_input_tokens = 5000
+est_output_tokens = 500
+
+[[task]]
+id = "extract-json"
+title = "Follow a strict output format"
+kind = "format"
+prompt = '''
+From the messages below, produce a JSON array of the meetings that were agreed (not just proposed). Each item: {"date": "YYYY-MM-DD", "time": "HH:MM", "who": [names], "topic": string}. Output only the JSON, nothing else.
+
+Mon 3 Aug, Sam: Can we review the Q3 budget on Thursday at 10:00? Kim and Raj, does that work?
+Mon 3 Aug, Kim: Thursday 10:00 works for me.
+Mon 3 Aug, Raj: I can't do Thursday. Friday 7 Aug at 14:30?
+Tue 4 Aug, Sam: Friday 14:30 it is, all three of us.
+Tue 4 Aug, Kim: Also, Raj — should we do the hiring sync next Monday at 9?
+Wed 5 Aug, Raj: Let me check and come back to you.
+Wed 5 Aug, Sam: Separately, Kim and I will do the vendor call on Thursday 6 Aug at 16:00.
+Wed 5 Aug, Kim: Confirmed for the vendor call.
+The year is 2026.
+'''
+good_answer = """
+Exactly a JSON array, no prose or code fence commentary around it, with two
+items: {"date": "2026-08-07", "time": "14:30", "who": ["Sam", "Kim",
+"Raj"], "topic": Q3 budget review} and {"date": "2026-08-06", "time":
+"16:00", "who": ["Sam", "Kim"], "topic": vendor call}. Not the Thursday
+budget slot (superseded) nor the hiring sync (not agreed). Order of items
+and exact topic wording don't matter. (A code fence around the JSON is a
+minor miss.)
+"""
+est_input_tokens = 3500
+est_output_tokens = 300
+
+[[task]]
+id = "run-code"
+title = "Code interpreter (optional: needs a sandbox)"
+kind = "code"
+prompt = "Using code, compute the sum of all primes below 1,000,000 and the 90th Fibonacci number (F(1) = F(2) = 1). Report both numbers."
+skills = ["codeInterpreter"]
+needs = ["runCode"]
+optional = true
+max_steps = 6
+good_answer = """
+One or two runCode calls, then both numbers: the sum of primes below one
+million is 37550402023; F(90) = 2880067194370816120. Numbers taken from the
+code's output, not recalled.
+"""
+est_input_tokens = 8000
+est_output_tokens = 600

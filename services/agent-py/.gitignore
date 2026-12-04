@@ -7,3 +7,5 @@ __pycache__/
 .mypy_cache/
 .env
 .env.local
+# The harness evaluation's output (`python -m harness_eval`, default --out).
+harness_eval/results/
