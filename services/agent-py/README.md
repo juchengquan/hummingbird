@@ -314,11 +314,15 @@ log is `400` before any byte is sent. The driver emits through
 harness is `runs/native_harness.py` — today's chat loop
 (`chat_loop.py`) as an adapter, AG-UI history → model input by
 `runs/history.py` — or the model-free stub under `RUNS_STUB_HARNESS`.
-That is the `standard` agent; a run may name another with
-`forwardedProps.agent` (contract 0.9.0, harness trials H2/H3): the agent
-registry `runs/agents.py` maps each served agent id to a harness
-(`RUNS_AGENTS`, below), refuses an unknown / unoffered one or a
-non-standard one on a background run (`400 unknown_agent` /
+That is the `native` agent (label Native; `standard` until harness
+trials H38, contract 0.11.0 — still accepted as an alias wherever an
+agent id comes in: the request, `RUNS_AGENTS`, the catalog, and a
+stored run's `runs.metadata.agent` on resume, through
+`agent_ids.canonical_agent`; stored rows are not rewritten). A run may
+name another with `forwardedProps.agent` (contract 0.9.0, harness trials
+H2/H3): the agent registry `runs/agents.py` maps each served agent id to
+a harness (`RUNS_AGENTS`, below), refuses an unknown / unoffered one or
+any but `native` on a background run (`400 unknown_agent` /
 `agent_unavailable` / `agent_interactive_only`) before any row exists,
 and an interactive run records it in `runs.metadata.agent` /
 `.handler`. The `claude-sdk` agent (harness trials wave 6) is
@@ -401,7 +405,7 @@ cd services/agent-py              # or `bun run eval:harness …` from the root
 uv run python -m harness_eval --dry-run              # the cases, run count, a token guess; calls nothing
 uv run python -m harness_eval --stub                 # end to end on the stub harness: free
 uv run python -m harness_eval --serve --env-file /path/to/services/agent-py/.env   # real models: spends money
-uv run python -m harness_eval --url http://127.0.0.1:8000 --agents standard,deep --models anthropic/claude-haiku-4.5
+uv run python -m harness_eval --url http://127.0.0.1:8000 --agents native,deep --models anthropic/claude-haiku-4.5
 uv run python -m harness_eval --report harness_eval/results/<dir> --prices prices.json   # re-render, with costs
 ```
 
@@ -409,13 +413,15 @@ uv run python -m harness_eval --report harness_eval/results/<dir> --prices price
   (`uvicorn`, never `docker compose`) reading its own `.env` — the
   provider keys come from there (`--env-file` names another; the script
   reads only which keys are set, never prints a value) — with
-  `RUNS_AGENTS=standard,deep,claude-sdk` (`--serve-agents`) and limits
+  `RUNS_AGENTS=native,deep,claude-sdk` (`--serve-agents`) and limits
   sized for one client running cases back to back (the anonymous start
   limits, the per-IP web-tool window). `--url` uses a running agent-py
   as it is (a `429` is waited out); `--stub` runs the model-free stub
   (`RUNS_STUB_HARNESS=true`, no env file). Runs are anonymous and
   interactive, so no Supabase is needed.
-- **Cases.** `--only` / `--skip` tasks, `--agents`, `--models` (default
+- **Cases.** `--only` / `--skip` tasks, `--agents` (`standard`, the
+  native agent's id before H38, is read as `native`, as it is in an
+  older target's model list), `--models` (default
   `anthropic/claude-haiku-4.5` and `minimax/minimax-m3.1-flash`, those the
   target serves). A combination the target doesn't offer is listed as
   skipped, not called. Before real runs it prints the count and a token
@@ -690,7 +696,7 @@ ignored), a forced `tool_choice` refused in thinking mode (so no
 
 ## The Claude SDK agent
 
-`RUNS_AGENTS=standard,claude-sdk` offers the **Claude SDK** agent
+`RUNS_AGENTS=native,claude-sdk` offers the **Claude Agent SDK** agent
 (`runs/claude_sdk_harness.py`, harness trials wave 6,
 `docs/PLAN-harness-trials.md`) on the catalog models that list it
 (`config/models.json` `agents`). Interactive runs only (H3). Each run
@@ -767,7 +773,7 @@ and the same events as the native harness.
 | `CLAUDE_SDK_MAX_SESSIONS` | No | Default `4` (H16/H24). How many `claude-sdk` runs this process runs at once — each is a Claude Code CLI subprocess (~220 MB RSS, ~0.5 s to start). A start past it answers `503 harness_busy` before anything is created (a resume too); the slot frees when the run ends. |
 | `RUNS_CHECKPOINT_MAX_BYTES` | No | Default `10485760` (10 MiB; at least `1024`). The most a trial agent may store as a paused turn's state (`runs.checkpoint`, as JSON; harness trials H19). Past it the run fails `checkpoint_too_large` instead of pausing. The `deep` agent's is its LangGraph thread (the whole turn, attachments included); the `claude-sdk` agent's the CLI's transcript (~13–20 KB for one short turn, ~8–12 KB more per turn). |
 | `RUNS_STUB_HARNESS` | No | Default `false` (runs use the native harness and `ANTHROPIC_API_KEY`; without a key every run fails `unavailable`). `true` runs every run on the model-free stub (`runs/stub_harness.py`, steered by `forwardedProps.conformance`) — for the contract conformance suite only. |
-| `RUNS_AGENTS` | No | Default `standard`. Comma-separated agent ids this deploy offers (harness trials, H13); a run picks one with `forwardedProps.agent` (absent = `standard`, which is always offered). An agent is served only when it is listed here **and** implemented (`runs/agents.py`): `deep` is LangChain deepagents ([The `deep` agent](#the-deep-agent-harness-trials)), served when the `deep` extra is installed (the default image has it; without it the service boots without `deep` and logs `runs.agent_not_installed`); `claude-sdk` is the Claude Agent SDK ([The Claude SDK agent](#the-claude-sdk-agent)), served when the `claude-sdk` extra is installed — the default image leaves it out (H11), so build with `--build-arg AGENT_PY_EXTRAS="deep claude-sdk"`; listing it without the SDK installed stops the service at boot, saying so; `stub-alt` is a test agent (a second stub, `Stub-alt reply to: …`) that exists only under `RUNS_STUB_HARNESS=true`, where `deep` runs its real graph over a model-free transport (`Deep stub reply to: …`). Which models offer an agent is each catalog model's `agents` (`config/models.json`; `stub-alt` is offered for every model). `GET /v1/models` lists each model's agents; a run naming one outside its model's list is `400 agent_unavailable`, an unknown id `400 unknown_agent`, and any agent but `standard` on a background run `400 agent_interactive_only`. An id outside `standard` / `deep` / `claude-sdk` / `stub-alt` stops the service at boot. |
+| `RUNS_AGENTS` | No | Default `native`. Comma-separated agent ids this deploy offers (harness trials, H13); a run picks one with `forwardedProps.agent` (absent = `native`, the native harness, which is always offered). `standard`, the native agent's id before H38, is accepted as an alias of `native` (logged once at startup as `runs.agent_alias`; no need to edit an existing `.env`). An agent is served only when it is listed here **and** implemented (`runs/agents.py`): `deep` is LangChain deepagents ([The `deep` agent](#the-deep-agent-harness-trials)), served when the `deep` extra is installed (the default image has it; without it the service boots without `deep` and logs `runs.agent_not_installed`); `claude-sdk` is the Claude Agent SDK ([The Claude SDK agent](#the-claude-sdk-agent)), served when the `claude-sdk` extra is installed — the default image leaves it out (H11), so build with `--build-arg AGENT_PY_EXTRAS="deep claude-sdk"`; listing it without the SDK installed stops the service at boot, saying so; `stub-alt` is a test agent (a second stub, `Stub-alt reply to: …`) that exists only under `RUNS_STUB_HARNESS=true`, where `deep` runs its real graph over a model-free transport (`Deep stub reply to: …`). Which models offer an agent is each catalog model's `agents` (`config/models.json`; `stub-alt` is offered for every model). `GET /v1/models` lists each model's agents; a run naming one outside its model's list is `400 agent_unavailable`, an unknown id `400 unknown_agent`, and any agent but `native` on a background run `400 agent_interactive_only`. An id outside `native` (or `standard`) / `deep` / `claude-sdk` / `stub-alt` stops the service at boot. |
 | `DEEP_DEFAULT_MAX_STEPS` | No | Default `20` (1 to 50). The `deep` agent's model-call budget when the request sets no `maxSteps`; planning and sub-agents spend it too (harness trials H32). |
 | `DEEP_MAX_PARALLEL_SUBAGENTS` | No | Default `3` (1 to 10). How many sub-agents (`task` calls) one `deep` model turn may start; later ones get an error result asking the model to wait (H32). |
 | `RUNS_LEASE_SECONDS` / `RUNS_HEARTBEAT_SECONDS` | No | Defaults `60` / `5`. An executing interactive run's lease and how often it is extended (also the latency of a cancel served by another replica). |

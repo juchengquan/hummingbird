@@ -40,26 +40,27 @@ the title to rename) and the controls for the next message:
   deploy can run ([Model providers](23-model-providers.md)); a chat
   whose model isn't available is switched to the default, with a note.
 - **Agent** - which agent runs the chat's turns. It appears only when the
-  selected model offers more than one agent on this deploy: **Standard**
-  (the usual assistant, always there), and - where the deploy enables them
-  - **Deep agent** (LangChain deepagents: the same tools, approvals and
-  questions as Standard, on a different agent loop) and **Claude SDK**
-  (the Claude Agent SDK: the same tools, approvals and questions as
-  Standard, run by Claude Code); both are trials. The Deep agent may plan
-  the work as a to-do list (not shown in the chat yet) and hand parts to
-  a helper sub-agent: a **task** pill, with the helper's own tool calls
-  next to it; its approvals and questions come to you as usual. An agent
-  the app has no name for shows its id. A server runs only a few Claude
-  SDK chats at once; when it is busy the reply says so - retry in a
-  moment. The choice is saved per chat (a new chat starts on
-  Standard; a branch keeps its source's agent). If you switch to a model
-  that doesn't offer the chat's agent, or the deploy stops offering it,
-  the chat runs on Standard meanwhile and says so; it keeps its choice,
-  which comes back when the model offers that agent again. Agents other than Standard
-  answer chat messages only: a message sent as a **Task** always runs on
-  Standard, so the menu is hidden in Task mode. If the server refuses the
-  agent anyway, the reply shows **Agent not available** - pick Standard
-  and retry.
+  selected model offers more than one agent on this deploy: **Native**
+  (the usual assistant - the app's own agent loop - always there), and -
+  where the deploy enables them - **Deep Agents (LangChain)** (LangChain
+  deepagents: the same tools, approvals and questions as Native, on a
+  different agent loop) and **Claude Agent SDK** (the same tools,
+  approvals and questions as Native, run by Claude Code); both are
+  trials. Deep Agents may plan the work as a to-do list (not shown in the
+  chat yet) and hand parts to a helper sub-agent: a **task** pill, with
+  the helper's own tool calls next to it; its approvals and questions
+  come to you as usual. An agent the app has no name for shows its id. A
+  server runs only a few Claude Agent SDK chats at once; when it is busy
+  the reply says so - retry in a moment. The choice is saved per chat (a
+  new chat starts on Native; a branch keeps its source's agent). Native
+  was called Standard before; chats saved on it open on Native. If you
+  switch to a model that doesn't offer the chat's agent, or the deploy
+  stops offering it, the chat runs on Native meanwhile and says so; it
+  keeps its choice, which comes back when the model offers that agent
+  again. Agents other than Native answer chat messages only: a message
+  sent as a **Task** always runs on Native, so the menu is hidden in Task
+  mode. If the server refuses the agent anyway, the reply shows **Agent
+  not available** - pick Native and retry.
 - **Reasoning effort** - for models that think before answering.
 - **Task** - send the next message as a long-running task
   ([Agent tasks](08-agent-tasks.md)); shown when you are signed in.
