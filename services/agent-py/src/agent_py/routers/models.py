@@ -3,7 +3,7 @@
 The `config/models.json` ids a provider is configured for here
 (`model_routes.py`), in catalog order, each with whether background tasks run
 on it and (contract 0.9.0, harness trials H2) the agents a run on it may name
-here (`runs/agents.py`: `standard` first, then the served agents the catalog
+here (`runs/agents.py`: `native` first, then the served agents the catalog
 lets it run on). Public: it reveals which providers have keys, nothing else.
 The browser's model picker offers these on agent-py.
 """

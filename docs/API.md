@@ -147,7 +147,7 @@ catalog order:
   models: {
     id: string
     tasks: boolean     // background tasks run on it (it calls tools)
-    agents: string[]   // 0.9.0: the agents a run on it may name here, "standard" first
+    agents: string[]   // 0.9.0: the agents a run on it may name here, "native" first (0.11.0; "standard" before)
   }[]
   defaultModel: string // AGENT_DEFAULT_MODEL
   auto: boolean        // `auto` runs on /v1/runs (both models of the routing pair served)
@@ -156,17 +156,22 @@ catalog order:
 
 **Agents (contract 0.9.0, harness trials wave 3).** An agent is the
 harness that runs a run; a run names one in `forwardedProps.agent`
-(absent = `standard`, the native harness) and the browser never learns
-what runs behind an id (Q8). A model lists `standard` plus the agents
+(absent = `native`, the native harness) and the browser never learns
+what runs behind an id (Q8). Contract 0.11.0 (H38) renamed the native
+agent from `standard` to `native`: agent-py still accepts `standard` as
+its alias wherever an agent id comes in (`forwardedProps.agent`,
+`RUNS_AGENTS`, the catalog, a stored paused run) but lists only
+`native`, and the browser reads a `standard` from an older agent-py as
+`native`. A model lists `native` plus the agents
 the deploy serves (agent-py's `RUNS_AGENTS`, enabled **and**
 implemented) that its catalog entry's `agents` lets it run on — `deep`
 (LangChain deepagents, wave 4) and `claude-sdk` (the Claude Agent SDK,
 wave 6; its extra is opt-in in the agent-py image) where `RUNS_AGENTS`
 enables them. By default every model
-lists `["standard"]` (the stub suites also offer the test agent
+lists `["native"]` (the stub suites also offer the test agent
 `stub-alt` on every model). `POST /v1/runs` refuses, `400`
 before anything is created: an unknown id `unknown_agent`; any agent but
-`standard` on a background run `agent_interactive_only` (H3); a known
+`native` on a background run `agent_interactive_only` (H3); a known
 agent the model doesn't list here `agent_unavailable`. A capped agent
 (`claude-sdk`, `CLAUDE_SDK_MAX_SESSIONS`) with no free session answers
 `503 harness_busy` (contract 0.10.0, H16), also before anything is
@@ -175,8 +180,9 @@ created; a trial agent's run that would pause with more saved state than
 `checkpoint_too_large` (H19). The chat's
 **Agent** menu (next to the model picker) offers a model's list when it
 has more than one entry; the choice is saved per chat
-(`Conversation.runAgent`, store v38), and a chat whose agent its model
-no longer offers runs Standard meanwhile, with a note, keeping its
+(`Conversation.runAgent`, store v38; never the native agent — v42 drops
+a saved `standard` / `native`), and a chat whose agent its model
+no longer offers runs Native meanwhile, with a note, keeping its
 choice for when the model offers it again (H27,
 `apps/web/lib/shared/run-agents.ts`).
 

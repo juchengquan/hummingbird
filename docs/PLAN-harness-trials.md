@@ -1,6 +1,6 @@
 # Plan: harness trials
 
-Status: **Waves 1 (#320), 2 (#321), 3 (#322), 4 (#328), 5 (#330), 6 (#329) and 7 (#331) merged, H34–H37 accepted (the first comparison waits on the owner's scope and budget, H34); wave 8 (live text streaming for `deep` and `claude-sdk`, found by wave 7's pilot) on branch `harness-w8-streaming`.** Decided in a design
+Status: **Waves 1 (#320), 2 (#321), 3 (#322), 4 (#328), 5 (#330), 6 (#329), 7 (#331) and 8 (#332) merged, H34–H37 accepted (the first comparison waits on the owner's scope and budget, H34); wave 9 (the native agent's id `standard` → `native`, the agents' labels, H38) on branch `harness-w9-native`.** Decided in a design
 interview on 2026-12-01 (H1–H22 below). Research:
 [`RESEARCH-harness-trials.md`](RESEARCH-harness-trials.md). This is Phase 6's
 "harness trials" item of [`PLAN-frontend-backend-split.md`](PLAN-frontend-backend-split.md).
@@ -19,7 +19,7 @@ kept, extended or dropped on its results.
 browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-py
                                                                   │ agent → harness
                                        ┌──────────────┬───────────┴──────────┐
-                                    "standard"      "deep"             "claude-sdk"
+                                     "native"       "deep"             "claude-sdk"
                                   native harness   deepagents          Claude Agent SDK
                                   (chat_loop)      (LangGraph,         (Claude Code
                                                     in process)          subprocess)
@@ -68,6 +68,7 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 | H35 | The task set (`harness_eval/tasks.toml`): 12 tasks — plain chat, two reasoning tasks without tools, one web search, a research task that rewards planning, independent sub-questions that reward delegation, `webFetch` gated by approval (approved and denied), an `askUser` turn, a three-turn conversation, a summary of a given text, a strict output format — plus an optional `runCode` task. Only tools an anonymous run gets without extra infrastructure; a task that needs a keyed tool (`webSearch`: `TAVILY_API_KEY`) is skipped where it's missing, and the research / delegation tasks carry start URLs for `webFetch` so they run either way. No automatic grading: each task has a "what a good answer looks like" note |
 | H36 | The script is a client of `/v1/runs` (anonymous, interactive; the browser's history and resume rules), not part of the service. Real runs go to an agent-py it starts from the checkout (`--serve`, the developer's `.env`) with the anonymous start limits and the per-IP web-tool window raised, so a public limit never decides a case; nothing in agent-py changes |
 | H37 | Tokens come only from the runs' `usage`; what it can't tell is flagged, not shown as 0: `≥` when a run reported none (a pause reports no usage), `n/a` when output came without input (the `deep` agent on a provider reporting input only in `message_start`). Cost only from a price map the owner supplies; the catalog gets no prices |
+| H38 | The native agent's id is **`native`** (was `standard`), label **Native**; the other labels name their frameworks: **Deep Agents (LangChain)** (`deep`) and **Claude Agent SDK** (`claude-sdk`), ids unchanged. `standard` is accepted as an alias at every input — a run's `forwardedProps.agent`, `RUNS_AGENTS` (with a startup warning, so a deploy's `.env` needs no edit), the catalog's per-model `agents`, and a stored run's `runs.metadata.agent` on resume (H26) — and stored rows are not rewritten (no migration; readers normalise). New runs record `native`; `GET /v1/models` lists `native` first. The browser reads a `standard` from an older agent-py as `native`, and its store (v42) drops a saved `standard` / `native` (the native agent is never stored). Contract 0.11.0 |
 
 ## Waves
 
@@ -80,7 +81,8 @@ browser ──POST /v1/runs { forwardedProps: { model, agent } }──▶ agent-
 | 5 ✅ #330 | deepagents planning and sub-agents (H10, H32, H33): `write_todos` → `plan`, an in-process sub-agent → `handoff` enter/exit, its approvals / `askUser` pause and resume inside it, virtual files in run state | 4 |
 | 6 ✅ #329 | Claude SDK adapter (the pause/resume spike is done: H18, H23–H25), session store into the checkpoint, the lockdown (no built-in tools, no settings discovery, a per-run temp directory), the session cap (H16) — built: `runs/claude_sdk_harness.py`, contract 0.10.0 (`503 harness_busy`, `checkpoint_too_large`), H30/H31; the `claude-sdk` extra opt-in in the image (H11) | 3 |
 | 7 ✅ #331 | The evaluation script (H5, H34–H37): `services/agent-py/harness_eval/`, `bun run eval:harness` (`services/agent-py/README.md` § Harness evaluation). Then the first comparison, on the owner's go | 4 (6 for the full comparison) |
-| 8 (branch `harness-w8-streaming`) | Live text streaming for `deep` and `claude-sdk`, found by wave 7's pilot (Haiku 4.5, plain chat: every chunk of a `deep` / `claude-sdk` answer reached the client at the end, `standard`'s live). Both harnesses emitted live; the anonymous run log's `subscribe` ended at once for a run with no entry yet, so a stream that subscribed before a slower-starting harness's first entry fell back to re-reading the row until the run was over, then sent everything (so the pilot's time to first token for those two agents was the whole run's). `subscribe` now follows such a run (as the Postgres log already did); regression tests on the log, the stream and both harnesses | 7 |
+| 8 ✅ #332 | Live text streaming for `deep` and `claude-sdk`, found by wave 7's pilot (Haiku 4.5, plain chat: every chunk of a `deep` / `claude-sdk` answer reached the client at the end, `standard`'s live). Both harnesses emitted live; the anonymous run log's `subscribe` ended at once for a run with no entry yet, so a stream that subscribed before a slower-starting harness's first entry fell back to re-reading the row until the run was over, then sent everything (so the pilot's time to first token for those two agents was the whole run's). `subscribe` now follows such a run (as the Postgres log already did); regression tests on the log, the stream and both harnesses | 7 |
+| 9 (branch `harness-w9-native`) | The native agent's id `standard` → `native` and the agents' labels (H38): agent-py (`agent_ids.canonical_agent` at the request, `RUNS_AGENTS`, the catalog and the stored agent a resume runs on), contract 0.11.0, the web app (labels, `standard` from an older agent-py read as `native`, store v42), the evaluation script's defaults, docs; alias tests at each boundary | 8 |
 
 The heavy gates (`test:e2e`, `test:db`, `e2e-live`) share fixed ports and
 Docker on one machine, so waves written in parallel run them one at a time.

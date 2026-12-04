@@ -277,10 +277,11 @@ names only) — then remove the root file.
 - **Worker / scheduler / reconciler** — `WORKER_DRY_RUN`,
   `SCHEDULER_ENABLED`, `RUNS_RECONCILE_*`, `TASK_NO_WORKER_TIMEOUT_MINUTES`
   (below, § Agent service).
-- **Agents** (`RUNS_AGENTS`, default `standard`) — the agents (harnesses)
-  the deploy offers a chat run, comma-separated; served only when also
-  implemented (`deep` / `claude-sdk` reserved, `stub-alt` stub-only;
-  below, § Agent service → Agents).
+- **Agents** (`RUNS_AGENTS`, default `native`; the former id `standard`
+  is accepted as its alias, with a startup warning) — the agents
+  (harnesses) the deploy offers a chat run, comma-separated; served only
+  when also implemented (`deep` / `claude-sdk` need their extras,
+  `stub-alt` stub-only; below, § Agent service → Agents).
 
 SQL lives under `supabase/migrations/` as numbered files applied in order (`0001_schema.sql`,
 `0002_rls_policies.sql`, `0003_storage.sql`, `0004_conversation_files.sql`,
@@ -533,29 +534,37 @@ rate limits — `services/agent-py/README.md` § Configuration).
 needs `ANTHROPIC_API_KEY`) for a model-free stub — for the contract
 conformance suite (`CONTRACT_RUNS_STUB=1`) only.
 
-**Agents (harness trials wave 3, contract 0.9.0).** A run names the
-agent (harness) that runs it in `forwardedProps.agent` (absent =
-`standard`, the native harness); the frontend never knows what runs
-behind an id (Q8). `runs/agents.py` is the registry (agent id → harness
-factory): an agent is served when `RUNS_AGENTS` lists it (default
-`standard`, always served; unknown ids stop boot) **and** a harness is
-registered — `deep` / `claude-sdk` are reserved, never served yet; the
-test agent `stub-alt` exists only under `RUNS_STUB_HARNESS=true` (the
-e2e smoke sets `RUNS_AGENTS=standard,stub-alt`). Which models may run an
-agent is the catalog's per-model `agents` (`config/models.json`,
-validated at boot). `GET /v1/models` lists each model's `agents`
-(`standard` first); `POST /v1/runs` refuses `400 unknown_agent` /
-`agent_interactive_only` (any non-standard agent on a background run,
-H3) / `agent_unavailable` before any row, and records
-`runs.metadata.agent` / `.handler` on an interactive run. A resume runs
-on the paused run's agent, whatever it names (H26: its stored state
-belongs to that harness). Adding an
-agent = a `HarnessAdapter` + a factory in `_FACTORIES` + catalog
-`agents`. The web app's **Agent** menu (`lib/shared/run-agents.ts`,
+**Agents (harness trials wave 3, contract 0.9.0; ids since wave 9,
+0.11.0).** A run names the agent (harness) that runs it in
+`forwardedProps.agent` (absent = `native`, agent-py's own loop on the
+Anthropic Messages SDK, `runs/native_harness.py`); the frontend never
+knows what runs behind an id (Q8). The ids and labels: `native`
+(Native), `deep` (Deep Agents (LangChain)), `claude-sdk` (Claude Agent
+SDK). **`standard` is the native agent's former id (H38)**, accepted as
+an alias at every input — `forwardedProps.agent`, `RUNS_AGENTS`, the
+catalog's `agents`, a stored run's `runs.metadata.agent` on resume —
+through `agent_ids.canonical_agent`; old rows are not rewritten, so a
+new reader of a stored agent id must normalise it too. `runs/agents.py`
+is the registry (agent id → harness factory): an agent is served when
+`RUNS_AGENTS` lists it (default `native`, always served; unknown ids
+stop boot) **and** a harness is registered and its extra installed
+(`deep` / `claude-sdk`); the test agent `stub-alt` exists only under
+`RUNS_STUB_HARNESS=true` (the e2e smoke sets
+`RUNS_AGENTS=native,stub-alt`). Which models may run an agent is the
+catalog's per-model `agents` (`config/models.json`, validated at boot).
+`GET /v1/models` lists each model's `agents` (`native` first); `POST
+/v1/runs` refuses `400 unknown_agent` / `agent_interactive_only` (any
+agent but `native` on a background run, H3) / `agent_unavailable`
+before any row, and records `runs.metadata.agent` / `.handler` on an
+interactive run. A resume runs on the paused run's agent, whatever it
+names (H26: its stored state belongs to that harness). Adding an agent
+= a `HarnessAdapter` + a factory in `_FACTORIES` + catalog `agents`.
+The web app's **Agent** menu (`lib/shared/run-agents.ts`,
 `lib/client/hooks/use-run-agent.ts`) saves the choice per chat
-(`Conversation.runAgent`, local-only, store v38); while the model
-(one setting for every chat) doesn't offer it, the chat runs Standard
-with a toast but keeps its choice (H27).
+(`Conversation.runAgent`, local-only, store v38; the native agent is
+never stored — v42 drops a saved `standard` / `native`); while the
+model (one setting for every chat) doesn't offer it, the chat runs
+Native with a toast but keeps its choice (H27).
 
 **Editor AI (`/v1/ai/command`, `/v1/ai/complete`, wave 9 / Phase 4).**
 agent-py serves the Plate editor's AI menu and ghost text, signed in or

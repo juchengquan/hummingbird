@@ -19,8 +19,8 @@ export interface ServedModels {
   /** Whether `auto` runs on agent-py's runs API. */
   auto: boolean
   /** Contract 0.9.0 (harness trials H2): each served model's agents here,
-   *  `standard` first (`@/shared/run-agents`). A model an older agent-py
-   *  lists without them runs `standard` only. */
+   *  `native` first (`@/shared/run-agents`). A model an older agent-py
+   *  lists without them runs `native` only. */
   agents: ReadonlyMap<string, readonly string[]>
 }
 
@@ -114,13 +114,18 @@ export function parseServedModels(body: unknown): ServedModels | null {
   return { ids: new Set(ids), tasks: new Set(tasks), defaultModel, auto, agents }
 }
 
+/** The default agent's id (`NATIVE_AGENT` in `@/shared/run-agents`, which
+ *  imports this module — kept here so neither imports the other). */
+const NATIVE = "native"
+
 /** A model's `agents`: absent (an agent-py before contract 0.9.0) →
- *  `standard` only; anything but a list of ids → null (unreadable). Always
- *  `standard` first, each id once. */
+ *  `native` only; anything but a list of ids → null (unreadable). Always
+ *  `native` first, each id once. An agent-py before contract 0.11.0 (H38)
+ *  lists the native agent as `standard`: read as `native`. */
 function parseAgents(raw: unknown): string[] | null {
-  if (raw === undefined) return ["standard"]
+  if (raw === undefined) return [NATIVE]
   if (!Array.isArray(raw) || !raw.every((a) => typeof a === "string" && a.length > 0)) return null
-  return [...new Set(["standard", ...(raw as string[])])]
+  return [...new Set([NATIVE, ...(raw as string[]).map((a) => (a === "standard" ? NATIVE : a))])]
 }
 
 /** Whether `body` is a well-formed `/v1/models` answer listing no model —

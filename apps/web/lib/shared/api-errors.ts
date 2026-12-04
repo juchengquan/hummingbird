@@ -45,11 +45,11 @@ export const INVALID_ATTACHMENT_MESSAGE =
  * `unknown_agent` / `agent_unavailable` / `agent_interactive_only` — the
  * chat's agent (harness trials wave 3) can't run this turn on this server:
  * an id it doesn't know, one it doesn't offer for the model, or any agent
- * but Standard on a background task. Always `400`, before the run exists;
+ * but Native on a background task. Always `400`, before the run exists;
  * the chat shows them as one bubble (`agent_unavailable`).
  */
 export const AGENT_UNAVAILABLE_MESSAGE =
-  "This agent can't run this message on this server — pick Standard in the Agent menu, or another model, and retry."
+  "This agent can't run this message on this server — pick Native in the Agent menu, or another model, and retry."
 
 /** True when an error envelope (or SSE error frame) carries `auth_required`. */
 export function isAuthRequiredError(

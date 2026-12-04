@@ -408,9 +408,13 @@ export interface paths {
          *
          *     0.9.0 (harness trials, H2/H12): each model also lists the `agents`
          *     — the harnesses that run an agent — it can run on **this deploy**,
-         *     always starting with `standard`. A run picks one with
+         *     always starting with `native`. A run picks one with
          *     `RunForwardedProps.agent`; the frontend never learns what runs
          *     behind an id (Q8).
+         *
+         *     0.11.0 (H38): the default agent's id is `native` (it was
+         *     `standard`); a backend still accepts `standard` as its alias on
+         *     input but lists only `native`.
          */
         get: operations["listModels"];
         put?: never;
@@ -534,9 +538,10 @@ export interface paths {
          *     paused run's saved one.
          *
          *     **The agent (0.9.0, H2/H3).** `forwardedProps.agent` picks the
-         *     agent that runs it (absent = `standard`). Refused before anything
-         *     is created, all `400`, checked in this order: an id the backend
-         *     doesn't know is `unknown_agent`; any other agent but `standard`
+         *     agent that runs it (absent = `native`; 0.11.0 renamed it from
+         *     `standard`, which is still accepted as its alias). Refused before
+         *     anything is created, all `400`, checked in this order: an id the
+         *     backend doesn't know is `unknown_agent`; any other agent but `native`
          *     on a background run is `agent_interactive_only` (H3: agent trials
          *     are interactive only); one it knows but doesn't offer for this
          *     run's model here (not in that model's `ServedModel.agents`) is
@@ -2199,13 +2204,16 @@ export interface components {
             /**
              * @description 0.9.0 (H2/H3): the agent (harness) that runs this run — one of
              *     its model's `ServedModel.agents` (`listModels`). Absent means
-             *     `standard`. Unknown → `400 unknown_agent`; not offered for the
+             *     `native`. `standard` (the id before 0.11.0, H38) is accepted
+             *     as an alias of `native`: it runs, and is recorded, as `native`.
+             *     Unknown → `400 unknown_agent`; not offered for the
              *     model on this backend → `400 agent_unavailable`; anything but
-             *     `standard` with `mode: background` → `400
+             *     `native` with `mode: background` → `400
              *     agent_interactive_only`. Under `auto` the agent must be offered
              *     for both models of the routing pair. A resume (`resume[]` set)
              *     ignores it and runs on the paused run's agent, whose stored
-             *     state only that harness can continue (H26); that agent no
+             *     state only that harness can continue (H26) — a paused run
+             *     that recorded `standard` resumes on `native`; that agent no
              *     longer served → `400 agent_unavailable`.
              */
             agent?: string;
@@ -2652,15 +2660,15 @@ export interface components {
             /**
              * @description 0.9.0 (H2/H12): the agent ids a run on this model may name in
              *     `RunForwardedProps.agent` here, always starting with
-             *     `standard` (the default agent). Another id is listed only when
-             *     the deploy offers that agent and the catalog lets this model
-             *     run on it. Agents other than `standard` run interactive runs
-             *     only (H3).
+             *     `native` (the default agent; `standard` before 0.11.0, H38).
+             *     Another id is listed only when the deploy offers that agent
+             *     and the catalog lets this model run on it. Agents other than
+             *     `native` run interactive runs only (H3).
              * @example [
-             *       "standard"
+             *       "native"
              *     ]
              * @example [
-             *       "standard",
+             *       "native",
              *       "deep"
              *     ]
              */

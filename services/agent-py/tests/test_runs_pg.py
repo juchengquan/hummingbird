@@ -26,6 +26,7 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
+from agent_py.agent_ids import NATIVE_AGENT, canonical_agent
 from agent_py.events import ApprovalEvent, ResultEvent, event_to_row_payload
 from agent_py.main import create_app
 from agent_py.runs import wiring
@@ -240,6 +241,20 @@ async def test_record_agent_stamps_the_run_metadata(
         )
     stamped = json.loads(metadata) if isinstance(metadata, str) else metadata
     assert stamped["agent"] == "stub-alt" and stamped["handler"] == "stub-alt"
+
+
+async def test_a_row_recorded_before_h38_keeps_standard_and_reads_as_native(
+    pool: asyncpg.Pool, users: tuple[tuple[str, str], tuple[str, str]]
+) -> None:
+    """H38: no migration rewrites `metadata.agent`; an older deploy's
+    `standard` reads back as written, and the resume route normalises it."""
+    (alice, _), _ = users
+    repo = PgRunRepository(pool)
+    run = (await repo.create(RunOwner.user(alice), _interactive(_id()))).run
+    await repo.record_agent(run.id, agent="standard", handler="loop-v1")
+    recorded = await repo.recorded_agent(run.id)
+    assert recorded == "standard"
+    assert canonical_agent(recorded) == NATIVE_AGENT
 
 
 async def test_get_is_owner_scoped_and_settle_writes_the_outcome(

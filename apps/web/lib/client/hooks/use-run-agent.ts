@@ -4,7 +4,7 @@ import "client-only"
 /**
  * The chat's agent (harness trials wave 3, H2): the Agent menu's choices for
  * the chat model, and the note when the chat's agent isn't offered for it —
- * its runs use Standard meanwhile, but the choice is kept and comes back
+ * its runs use Native meanwhile, but the choice is kept and comes back
  * with a model that offers it (H27). The rules are `@/shared/run-agents`;
  * the choice is stored per chat (`Conversation.runAgent`).
  */
@@ -27,9 +27,9 @@ export function useAgentsForModel(model: string): readonly string[] {
 /**
  * Once the store has hydrated and agent-py's list is known, say so (a toast,
  * once per chat / agent / model) when the active chat's agent isn't offered
- * for `model` here: its runs use Standard meanwhile (`agentForRun`). The
+ * for `model` here: its runs use Native meanwhile (`agentForRun`). The
  * stored choice is NOT changed (H27). `paused` (Task mode: tasks always run
- * Standard, H3) says nothing.
+ * Native, H3) says nothing.
  */
 export function useRunAgentGuard(model: string, hydrated: boolean, paused = false): void {
   const conversationId = useStore((s) => s.activeConversationId)

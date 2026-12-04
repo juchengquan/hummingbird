@@ -55,7 +55,7 @@ EVAL_LIMITS: dict[str, str] = {
 STUB_ENV: dict[str, str] = {
     "AGENT_PY_ENV_FILE": "",
     "RUNS_STUB_HARNESS": "true",
-    "RUNS_AGENTS": "standard,deep,stub-alt",
+    "RUNS_AGENTS": "native,deep,stub-alt",
     "SUPABASE_URL": "",
     "SUPABASE_JWT_SECRET": "",
     "SUPABASE_DB_URL": "",

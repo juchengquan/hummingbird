@@ -46,11 +46,14 @@ describe("forkConversation synchronous visibility", () => {
 })
 
 describe("setConversationRunAgent (harness trials wave 3)", () => {
-  test("stores the chat's agent; standard clears it (absent = standard)", () => {
+  test("stores the chat's agent; native (or its former id standard) clears it (absent = native)", () => {
     const conv = useStore.getState().createConversation()
     const find = () => useStore.getState().conversations.find((c) => c.id === conv.id)!
     useStore.getState().setConversationRunAgent(conv.id, "deep")
     expect(find().runAgent).toBe("deep")
+    useStore.getState().setConversationRunAgent(conv.id, "native")
+    expect("runAgent" in find()).toBe(false)
+    useStore.getState().setConversationRunAgent(conv.id, "deep")
     useStore.getState().setConversationRunAgent(conv.id, "standard")
     expect("runAgent" in find()).toBe(false)
   })

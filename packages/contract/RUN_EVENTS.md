@@ -21,7 +21,8 @@ harness adapter ──emits──▶ internal events ──append──▶ run e
   `TaskEvent` union (`services/agent-py/src/agent_py/events.py`). Every
   harness adapter emits them; nothing outside the backend sees them.
   Which harness runs a run is its **agent** (`forwardedProps.agent`,
-  contract 0.9.0; absent = `standard`): every agent's run is encoded by
+  contract 0.9.0; absent = `native`, named `standard` before 0.11.0 and
+  still accepted as its alias): every agent's run is encoded by
   this page alike, so a client reads them the same way.
 - **The run event log** stores them, one entry per event, `seq` 1, 2, …
   per run (`run_events`, or memory for anonymous and ephemeral runs, § 8).

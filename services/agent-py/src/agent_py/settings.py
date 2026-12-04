@@ -21,7 +21,7 @@ from pathlib import Path
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from .agent_ids import KNOWN_AGENTS, STANDARD_AGENT
+from .agent_ids import AGENT_ALIASES, KNOWN_AGENTS, NATIVE_AGENT, canonical_agent
 
 SERVICE_DIR = Path(__file__).resolve().parents[2]
 """`services/agent-py` in a checkout (`/app` in the image)."""
@@ -397,10 +397,11 @@ class Settings(BaseSettings):
     model. The stub reads `forwardedProps.conformance` (see the
     harness's docstring)."""
 
-    RUNS_AGENTS: str = "standard"
+    RUNS_AGENTS: str = "native"
     """Comma-separated agent ids this deploy offers (harness trials, H13):
-    a run may name one in `forwardedProps.agent`. `standard` (the native
-    harness) is always offered, listed or not. An agent is served only when
+    a run may name one in `forwardedProps.agent`. `native` (the native
+    harness) is always offered, listed or not; `standard`, its id before
+    H38, is accepted as an alias (and logged once at startup). An agent is served only when
     it is listed here AND implemented: `deep` (LangChain deepagents,
     `runs/deep_harness.py`) when the `deep` extra is installed (listed
     without it: unserved, with a warning); `claude-sdk` (the Claude Agent
@@ -416,7 +417,7 @@ class Settings(BaseSettings):
     """The `deep` agent's model-call budget for a run whose request sets no
     `maxSteps` (harness trials H32; default 20, from 1 to 50 like `maxSteps`).
     Planning and sub-agents spend model calls too, so it sits above the
-    standard agent's."""
+    native agent's."""
 
     DEEP_MAX_PARALLEL_SUBAGENTS: int = Field(default=3, ge=1, le=10)
     """How many `task` calls (sub-agents) one `deep` model turn may start
@@ -433,7 +434,7 @@ class Settings(BaseSettings):
     @field_validator("RUNS_AGENTS", mode="after")
     @classmethod
     def _known_runs_agents(cls, value: str) -> str:
-        unknown = [a for a in _split_agents(value) if a not in KNOWN_AGENTS]
+        unknown = [a for a in _split_agents(value) if canonical_agent(a) not in KNOWN_AGENTS]
         if unknown:
             raise ValueError(
                 f"RUNS_AGENTS names unknown agent(s) {', '.join(unknown)} "
@@ -443,13 +444,19 @@ class Settings(BaseSettings):
 
     @property
     def runs_agents(self) -> tuple[str, ...]:
-        """`RUNS_AGENTS` parsed: `standard` first, then the others listed,
-        once each, in order."""
-        out = [STANDARD_AGENT]
-        for agent in _split_agents(self.RUNS_AGENTS):
+        """`RUNS_AGENTS` parsed: `native` first, then the others listed,
+        once each, in order; an alias (`standard`) counts as its agent."""
+        out = [NATIVE_AGENT]
+        for agent in map(canonical_agent, _split_agents(self.RUNS_AGENTS)):
             if agent not in out:
                 out.append(agent)
         return tuple(out)
+
+    @property
+    def runs_agents_aliases(self) -> tuple[str, ...]:
+        """The former ids (`agent_ids.AGENT_ALIASES`) `RUNS_AGENTS` lists —
+        accepted, but worth a startup warning (`runs.agent_alias`)."""
+        return tuple(a for a in _split_agents(self.RUNS_AGENTS) if a in AGENT_ALIASES)
 
     CLAUDE_SDK_MAX_SESSIONS: int = Field(default=4, ge=1)
     """Concurrent `claude-sdk` sessions this process runs (harness trials

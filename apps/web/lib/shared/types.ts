@@ -686,7 +686,8 @@ export interface Conversation {
   memoryOff?: boolean
   /** The agent (harness) this chat's turns run on — an id agent-py lists
    *  for the model in `GET /v1/models` (harness trials wave 3, v38).
-   *  Absent = `standard`; never stored as `"standard"`. Sent as
+   *  Absent = `native`; never stored as `"native"` (nor as its former id
+   *  `"standard"`: v42 drops a saved one, H38). Sent as
    *  `forwardedProps.agent` only while the model offers it
    *  (`@/shared/run-agents`). Local-only, like `memoryOff`. */
   runAgent?: string

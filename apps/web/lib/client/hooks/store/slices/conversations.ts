@@ -5,7 +5,7 @@ import { useShallow } from "zustand/react/shallow"
 import type { Conversation, Message } from "@/shared/types"
 import { placeRelatedNode } from "@/shared/canvas/placement"
 import { addSavedLink, removeSavedLink, toggleSavedLinkTick } from "@/shared/saved-items"
-import { STANDARD_AGENT } from "@/shared/run-agents"
+import { NATIVE_AGENT, canonicalAgent } from "@/shared/run-agents"
 import { uuid } from "@/shared/uuid"
 import {
   cloneAttachmentSelections,
@@ -82,7 +82,8 @@ export interface ConversationsSlice {
    *  remembered facts nor extracts new ones. See Slice 2 (trust & lifecycle). */
   setConversationMemoryOff: (conversationId: string, value: boolean) => void
   /** The agent this chat's turns run on (harness trials wave 3).
-   *  `"standard"` clears it (absent = standard). Doesn't touch `updatedAt`:
+   *  `"native"` (or its former id `"standard"`) clears it (absent =
+   *  native). Doesn't touch `updatedAt`:
    *  it's a local preference, not an edit of the chat. */
   setConversationRunAgent: (conversationId: string, agent: string) => void
   /** Set the per-attached-file retrieval mode. `mode === null` clears
@@ -357,7 +358,7 @@ export const createConversationsSlice: SliceCreator<ConversationsSlice> = (
         if (c.id !== conversationId) return c
         const { runAgent: _drop, ...rest } = c
         void _drop
-        return agent && agent !== STANDARD_AGENT ? { ...rest, runAgent: agent } : rest
+        return agent && canonicalAgent(agent) !== NATIVE_AGENT ? { ...rest, runAgent: agent } : rest
       }),
     })),
   setConversationFileRetrievalMode: (conversationId, fileId, mode) =>

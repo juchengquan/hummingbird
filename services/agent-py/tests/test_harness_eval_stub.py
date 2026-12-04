@@ -1,9 +1,9 @@
 """The evaluation script end to end against a real agent-py on the stub
 harness (harness trials wave 7): `uvicorn agent_py.main:app` on a free
-loopback port with `RUNS_STUB_HARNESS=true`, `RUNS_AGENTS=standard,deep,
+loopback port with `RUNS_STUB_HARNESS=true`, `RUNS_AGENTS=native,deep,
 stub-alt`, no env file and a dummy key on a closed port — so nothing is
 spent and no developer key loads. `deep` runs its real LangGraph graph
-over an in-process fake model; `standard` / `stub-alt` are steered with
+over an in-process fake model; `native` / `stub-alt` are steered with
 `forwardedProps.conformance` to pause, fail or answer.
 """
 
@@ -89,7 +89,7 @@ def _run(tmp_path: Path, url: str, *extra: str) -> dict[str, Any]:
 def test_every_agent_every_task(agent_py: str, tmp_path: Path) -> None:
     results = _run(tmp_path, agent_py, "--yes")
     out = tmp_path / "out"
-    assert results["selection"]["agents"] == ["standard", "deep", "stub-alt"]
+    assert results["selection"]["agents"] == ["native", "deep", "stub-alt"]
     assert results["selection"]["models"] == ["anthropic/claude-haiku-4.5"]
     assert {(s["task"], s["reason"]) for s in results["skipped"]} == {
         ("searchy", "needs webSearch")
@@ -103,7 +103,7 @@ def test_every_agent_every_task(agent_py: str, tmp_path: Path) -> None:
 
     # Plain: the agent's own text; deep's stub reports output tokens only.
     for agent, prefix in [
-        ("standard", "Stub reply to"),
+        ("native", "Stub reply to"),
         ("deep", "Deep stub reply to"),
         ("stub-alt", "Stub-alt reply to"),
     ]:
@@ -111,10 +111,10 @@ def test_every_agent_every_task(agent_py: str, tmp_path: Path) -> None:
         assert m("plain", agent)["outcome"] == "succeeded"
     assert m("plain", "deep")["tokens"]["input_unreported"] is True
     assert m("plain", "deep")["tokens"]["input_tokens"] is None
-    assert m("plain", "standard")["tokens"]["no_usage"] is True
+    assert m("plain", "native")["tokens"]["no_usage"] is True
 
     # A pause is answered by a resume run on the same thread, which succeeds.
-    for agent in ("standard", "stub-alt"):
+    for agent in ("native", "stub-alt"):
         approve = cases[("approve", agent)]
         assert (m("approve", agent)["outcome"], m("approve", agent)["resumes"]) == ("succeeded", 1)
         resume = approve["turns"][0]["segments"][1]
@@ -126,7 +126,7 @@ def test_every_agent_every_task(agent_py: str, tmp_path: Path) -> None:
     # deep ignores the stub's steering: no pause.
     assert m("approve", "deep")["resumes"] == 0
 
-    assert m("fails", "standard")["outcome"] == "failed: provider"
+    assert m("fails", "native")["outcome"] == "failed: provider"
     assert m("two-turns", "deep")["runs"] == 2
     assert cases[("two-turns", "deep")]["turns"][1]["answer"].endswith("Second question.")
 

@@ -244,7 +244,7 @@ Cases today:
   standard `ApiError` body.
 - `models.test.ts` — the public `listModels`: catalog ids in catalog
   order, the default among them, and each model's `agents` starting
-  with `standard`, no id twice (0.9.0).
+  with `native` (`standard` before 0.11.0), no id twice (0.9.0).
 - `anonymous.test.ts` — the signed-out non-chat calls (0.8.0, Q123/Q134):
   `extractFile`, `summarize`, `extractTable`, `fetchUrl`, `mcpProxy` and
   `embedFile` with no token are served, each on a probe that spends
@@ -317,8 +317,9 @@ without / with a bad credential — `startRun`'s fixture is a
   `unknown_agent` with no run; `deep` on a model whose `agents` lacks it
   → 400 `agent_unavailable` (skipped where every model lists it); with a
   token, `deep` on a background start → 400 `agent_interactive_only`.
-- **agents** (stub, 0.9.0): `agent: "standard"` runs like no agent, and
-  so does every agent the first served model lists.
+- **agents** (stub, 0.9.0): `agent: "native"` runs like no agent, so
+  does `agent: "standard"` (its alias since 0.11.0, H38), and so does
+  every agent the first served model lists.
 - **credentials**: `getRun` / `streamRunEvents` / `cancelRun` with no
   credential or a malformed `X-Run-Token` → 401; `listRuns` with only a
   run token → 401; an unknown run → one identical 404 body from all three

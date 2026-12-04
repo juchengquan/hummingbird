@@ -245,7 +245,7 @@ run (a rejoin after a reload) restores the paused run's output first
    a reload `composeResumeInput` rebuilds them from the conversation's
    current selection. **The chat's agent** (contract 0.9.0, harness
    trials): `agentForRun(conv.runAgent, model)` (`@/shared/run-agents`) as
-   `forwardedProps.agent` — only when it isn't `standard` and the turn's
+   `forwardedProps.agent` — only when it isn't `native` and the turn's
    model offers it in `GET /v1/models`; a refusal (`unknown_agent` /
    `agent_unavailable` / `agent_interactive_only`) is the "Agent not
    available" bubble. Still not sent (Q32; the plan's Phase 3 checklist):

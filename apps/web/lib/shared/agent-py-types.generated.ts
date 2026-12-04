@@ -1990,10 +1990,10 @@ export interface components {
             /**
              * Agents
              * @example [
-             *       "standard"
+             *       "native"
              *     ]
              * @example [
-             *       "standard",
+             *       "native",
              *       "deep"
              *     ]
              */

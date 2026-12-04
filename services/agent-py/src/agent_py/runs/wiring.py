@@ -12,7 +12,7 @@ only. What is wired:
 * the AG-UI encoder (`agui_encoder.agui_encoder_factory`) and the stream
   (`stream.stream_run_events`);
 * the harnesses — one per served agent (`agents.py`, harness trials
-  H2/H13): `standard` is `native_harness.build_native_harness` (today's
+  H2/H13): `native` is `native_harness.build_native_harness` (today's
   agent loop), or the model-free `StubHarness` under
   `RUNS_STUB_HARNESS=true` (the conformance suite), which also offers the
   test agent `stub-alt` when `RUNS_AGENTS` lists it; `deep` is
@@ -125,8 +125,8 @@ class RunServices:
 
     @property
     def harness(self) -> HarnessAdapter:
-        """The `standard` agent's harness."""
-        return self.harnesses.standard
+        """The `native` agent's harness."""
+        return self.harnesses.native
 
     @property
     def has_db(self) -> bool:
@@ -203,7 +203,7 @@ def build_run_services(
     *,
     harness: HarnessAdapter | None = None,
 ) -> RunServices:
-    """`harness` overrides the `standard` agent's (tests inject a native
+    """`harness` overrides the `native` agent's (tests inject a native
     harness over a fake model client)."""
     memory_ttl = max(0.0, settings.RUNS_MEMORY_TTL_SECONDS)
     return RunServices(
@@ -217,7 +217,7 @@ def build_run_services(
         ),
         memory_log=MemoryRunEventLog(ttl=memory_ttl),
         encoder_factory=agui_encoder_factory,
-        harnesses=build_agent_harnesses(settings, standard=harness),
+        harnesses=build_agent_harnesses(settings, native=harness),
         stream=stream_run_events,
         driver=RunDriver(
             lease_seconds=settings.RUNS_LEASE_SECONDS,

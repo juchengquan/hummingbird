@@ -6,9 +6,9 @@ import { ERROR_TITLE, assistantBubbles, openChat, sendMessage, steerRuns } from 
 /**
  * The Agent menu (harness trials wave 3, H2): which agent runs a chat's
  * turns. The suite's agent-py offers the test agent `stub-alt` on every
- * model (`RUNS_STUB_HARNESS=true` + `RUNS_AGENTS=standard,stub-alt`,
+ * model (`RUNS_STUB_HARNESS=true` + `RUNS_AGENTS=native,stub-alt`,
  * `playwright.config.ts`), a second stub that answers `Stub-alt reply to:
- * <text>` where the standard stub answers `Stub reply to: <text>`.
+ * <text>` where the native stub answers `Stub reply to: <text>`.
  */
 
 const agentMenu = (page: Page) => page.getByRole("combobox", { name: "Agent", exact: true })
@@ -23,7 +23,7 @@ test("a model with a second agent: the menu runs the chat on it, sent as forward
   const { starts } = await steerRuns(page, { steps: 1 })
   await openChat(page)
 
-  await expect(agentMenu(page)).toHaveText("Standard")
+  await expect(agentMenu(page)).toHaveText("Native")
   await pickAgent(page, "stub-alt")
 
   await sendMessage(page, "alt smoke")
@@ -32,10 +32,10 @@ test("a model with a second agent: the menu runs the chat on it, sent as forward
   expect(starts).toHaveLength(1)
   expect(starts[0].forwardedProps?.agent).toBe("stub-alt")
 
-  // Back to Standard: nothing is sent (absent means standard).
-  await pickAgent(page, "Standard")
-  await sendMessage(page, "standard smoke")
-  await expect(assistantBubbles(page).last()).toContainText("Stub reply to: standard smoke")
+  // Back to Native: nothing is sent (absent means native).
+  await pickAgent(page, "Native")
+  await sendMessage(page, "native smoke")
+  await expect(assistantBubbles(page).last()).toContainText("Stub reply to: native smoke")
   expect(starts).toHaveLength(2)
   expect(starts[1].forwardedProps?.agent).toBeUndefined()
 })
@@ -45,9 +45,9 @@ test("the choice is saved per chat", async ({ page }) => {
   await openChat(page)
   await pickAgent(page, "stub-alt")
 
-  // A new chat starts on Standard…
+  // A new chat starts on Native…
   await page.getByRole("button", { name: "New chat", exact: true }).click()
-  await expect(agentMenu(page)).toHaveText("Standard")
+  await expect(agentMenu(page)).toHaveText("Native")
 
   // …while the first keeps its agent, persisted with the chat (v38).
   const storedAgents = () =>
@@ -56,19 +56,19 @@ test("the choice is saved per chat", async ({ page }) => {
       const state = raw
         ? (JSON.parse(raw) as { state: { conversations: { runAgent?: string }[] } }).state
         : null
-      return (state?.conversations ?? []).map((c) => c.runAgent ?? "standard")
+      return (state?.conversations ?? []).map((c) => c.runAgent ?? "native")
     })
   await expect.poll(storedAgents).toContain("stub-alt")
   await page.reload()
-  await expect(agentMenu(page)).toHaveText("Standard") // the active (new) chat
+  await expect(agentMenu(page)).toHaveText("Native") // the active (new) chat
   expect(await storedAgents()).toContain("stub-alt")
 })
 
-test("a model offering only Standard shows no Agent menu", async ({ page }) => {
+test("a model offering only Native shows no Agent menu", async ({ page }) => {
   await page.route(`${AGENT_PY_ORIGIN}/v1/models`, async (route) => {
     const res = await route.fetch()
     const body = (await res.json()) as { models: { agents?: string[] }[] }
-    for (const m of body.models) m.agents = ["standard"]
+    for (const m of body.models) m.agents = ["native"]
     await route.fulfill({ response: res, json: body })
   })
   await openChat(page)
@@ -76,21 +76,40 @@ test("a model offering only Standard shows no Agent menu", async ({ page }) => {
   await expect(agentMenu(page)).toHaveCount(0)
 })
 
-test("a chat whose agent its model no longer offers runs Standard, with a note, and gets it back (H27)", async ({ page }) => {
+test("an agent-py from before H38 lists the native agent as `standard`: the menu shows it once, as Native", async ({ page }) => {
+  const { starts } = await steerRuns(page, { steps: 1 })
+  await page.route(`${AGENT_PY_ORIGIN}/v1/models`, async (route) => {
+    const res = await route.fetch()
+    const body = (await res.json()) as { models: { agents?: string[] }[] }
+    for (const m of body.models) m.agents = ["standard", "stub-alt"]
+    await route.fulfill({ response: res, json: body })
+  })
+  await openChat(page)
+  await expect(agentMenu(page)).toHaveText("Native")
+  await agentMenu(page).click()
+  await expect(page.getByRole("option")).toHaveText(["Native", "stub-alt"])
+  await page.keyboard.press("Escape")
+
+  await sendMessage(page, "former id smoke")
+  await expect(assistantBubbles(page).last()).toContainText("Stub reply to: former id smoke")
+  expect(starts.at(-1)?.forwardedProps?.agent).toBeUndefined()
+})
+
+test("a chat whose agent its model no longer offers runs Native, with a note, and gets it back (H27)", async ({ page }) => {
   const { starts } = await steerRuns(page, { steps: 1 })
   await openChat(page)
   await pickAgent(page, "stub-alt")
 
   // The deploy stops offering it (e.g. RUNS_AGENTS changed): reload with a
-  // list where every model runs Standard only.
+  // list where every model runs Native only.
   await page.route(`${AGENT_PY_ORIGIN}/v1/models`, async (route) => {
     const res = await route.fetch()
     const body = (await res.json()) as { models: { agents?: string[] }[] }
-    for (const m of body.models) m.agents = ["standard"]
+    for (const m of body.models) m.agents = ["native"]
     await route.fulfill({ response: res, json: body })
   })
   await page.reload()
-  await expect(page.getByText("stub-alt isn't available for this model here. Running Standard for now.")).toBeVisible()
+  await expect(page.getByText("stub-alt isn't available for this model here. Running Native for now.")).toBeVisible()
   await expect(agentMenu(page)).toHaveCount(0)
 
   await sendMessage(page, "fallback smoke")

@@ -6,15 +6,19 @@
   without it unserved, with a warning; `claude-sdk` since wave 6 —
   without its extra the service stops at boot; `stub-alt` exists only
   under `RUNS_STUB_HARNESS`);
-* `GET /v1/models` lists `agents` per model, `standard` first;
+* `GET /v1/models` lists `agents` per model, `native` first;
 * `POST /v1/runs` picks the harness by `forwardedProps.agent`, refusing
   `unknown_agent` / `agent_unavailable` / `agent_interactive_only`
   (400, nothing created) and records the agent on the run; a capped
-  agent with no free session is `503 harness_busy` (H16), nothing created.
+  agent with no free session is `503 harness_busy` (H16), nothing created;
+* H38 (wave 9): the native agent's id is `native`; `standard`, its id
+  before, is an alias at every input — the request, `RUNS_AGENTS`, the
+  catalog and a stored run's recorded agent on resume.
 """
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import json
 import sys
@@ -25,10 +29,11 @@ from typing import Any
 
 import jwt
 import pytest
+import structlog
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from agent_py.agent_ids import CATALOG_AGENTS, STANDARD_AGENT, STUB_ALT_AGENT
+from agent_py.agent_ids import CATALOG_AGENTS, NATIVE_AGENT, STUB_ALT_AGENT
 from agent_py.main import create_app
 from agent_py.model_allowlist import (
     ModelConfigError,
@@ -89,10 +94,19 @@ def test_catalog_agents_are_read_per_model() -> None:
     [["nope"], ["deep", "stub-alt"], "deep", [""], [1]],
 )
 def test_an_unknown_or_malformed_catalog_agent_refuses_boot(agents: object) -> None:
-    """Only the catalog ids (`standard`, `deep`, `claude-sdk`) — the test
+    """Only the catalog ids (`native`, `deep`, `claude-sdk`) — the test
     agent never comes from the catalog."""
     with pytest.raises(ModelConfigError, match="agents"):
         parse_allowlist(_catalog(a=agents), default_model="anthropic/a")
+
+
+def test_a_catalog_may_name_the_native_agent_by_its_former_id() -> None:
+    """H38: `standard` (or `native`) in a model's `agents` is the implied
+    native agent — accepted and dropped, never a boot failure."""
+    allowlist = parse_allowlist(
+        _catalog(a=["standard", "deep", "native", "deep"]), default_model="anthropic/a"
+    )
+    assert allowlist.catalog_agents("anthropic/a") == ("deep",)
 
 
 def test_repo_catalog_offers_the_trial_agents_per_h12() -> None:
@@ -113,42 +127,65 @@ def test_repo_catalog_offers_the_trial_agents_per_h12() -> None:
 # --- RUNS_AGENTS -------------------------------------------------------------------
 
 
-def test_runs_agents_defaults_to_standard() -> None:
-    assert Settings().runs_agents == (STANDARD_AGENT,)
-    assert Settings(RUNS_AGENTS="").runs_agents == (STANDARD_AGENT,)
+def test_runs_agents_defaults_to_native() -> None:
+    assert Settings().runs_agents == (NATIVE_AGENT,)
+    assert Settings(RUNS_AGENTS="").runs_agents == (NATIVE_AGENT,)
 
 
-def test_runs_agents_is_a_comma_list_and_standard_is_always_in_it() -> None:
+def test_runs_agents_is_a_comma_list_and_native_is_always_in_it() -> None:
     assert Settings(RUNS_AGENTS=" deep , claude-sdk,deep").runs_agents == (
-        STANDARD_AGENT,
+        NATIVE_AGENT,
         "deep",
         "claude-sdk",
     )
 
 
+def test_runs_agents_accepts_the_former_native_id() -> None:
+    """H38: a deploy's `.env` saying `standard` keeps booting — the same
+    agents, `native` among them — and is told once at startup."""
+    assert Settings(RUNS_AGENTS="standard").runs_agents == (NATIVE_AGENT,)
+    settings = Settings(RUNS_AGENTS="standard,deep,native")
+    assert settings.runs_agents == (NATIVE_AGENT, "deep")
+    assert settings.runs_agents_aliases == ("standard",)
+    assert Settings(RUNS_AGENTS="native,deep").runs_agents_aliases == ()
+    assert served_agents(settings) == (NATIVE_AGENT, "deep")
+    with structlog.testing.capture_logs() as logs:
+        harnesses = agents.build_agent_harnesses(Settings(RUNS_AGENTS="standard"))
+    assert set(harnesses.by_agent) == {NATIVE_AGENT}
+    assert [e for e in logs if e["event"] == "runs.agent_alias"] == [
+        {
+            "event": "runs.agent_alias",
+            "log_level": "warning",
+            "agent": "standard",
+            "serves": "native",
+            "hint": "RUNS_AGENTS: `standard` is a former id; list `native`",
+        }
+    ]
+
+
 def test_an_unknown_runs_agents_id_refuses_boot() -> None:
     with pytest.raises(ValidationError, match="RUNS_AGENTS"):
-        Settings(RUNS_AGENTS="standard,deepagents")
+        Settings(RUNS_AGENTS="native,deepagents")
 
 
 def test_served_is_enabled_and_implemented() -> None:
     # `deep` (wave 4, its extra installed: the dev group has it) and
     # `claude-sdk` (wave 6) have harnesses: served when enabled.
-    assert served_agents(Settings(RUNS_AGENTS="standard,deep,claude-sdk")) == (
-        STANDARD_AGENT,
+    assert served_agents(Settings(RUNS_AGENTS="native,deep,claude-sdk")) == (
+        NATIVE_AGENT,
         "deep",
         "claude-sdk",
     )
-    assert served_agents(Settings(RUNS_AGENTS="claude-sdk")) == (STANDARD_AGENT, "claude-sdk")
-    assert served_agents(Settings(RUNS_AGENTS="deep")) == (STANDARD_AGENT, "deep")
-    assert served_agents(Settings()) == (STANDARD_AGENT,)  # both are opt-in
+    assert served_agents(Settings(RUNS_AGENTS="claude-sdk")) == (NATIVE_AGENT, "claude-sdk")
+    assert served_agents(Settings(RUNS_AGENTS="deep")) == (NATIVE_AGENT, "deep")
+    assert served_agents(Settings()) == (NATIVE_AGENT,)  # both are opt-in
     # The test agent exists only under the stub harness.
-    assert served_agents(Settings(RUNS_AGENTS="stub-alt")) == (STANDARD_AGENT,)
+    assert served_agents(Settings(RUNS_AGENTS="stub-alt")) == (NATIVE_AGENT,)
     assert served_agents(Settings(RUNS_AGENTS="stub-alt", RUNS_STUB_HARNESS=True)) == (
-        STANDARD_AGENT,
+        NATIVE_AGENT,
         STUB_ALT_AGENT,
     )
-    assert served_agents(Settings(RUNS_STUB_HARNESS=True)) == (STANDARD_AGENT,)
+    assert served_agents(Settings(RUNS_STUB_HARNESS=True)) == (NATIVE_AGENT,)
 
 
 # --- which agents a model offers ------------------------------------------------------
@@ -163,30 +200,30 @@ _PAIR = {
 }
 
 
-def test_agents_for_model_standard_first_then_catalog_agents_that_are_served() -> None:
+def test_agents_for_model_native_first_then_catalog_agents_that_are_served() -> None:
     allowlist = parse_allowlist(_PAIR, default_model="anthropic/a")
-    served = (STANDARD_AGENT, "claude-sdk", "deep")
+    served = (NATIVE_AGENT, "claude-sdk", "deep")
     assert agents_for_model("anthropic/a", allowlist=allowlist, served=served) == [
-        "standard",
+        "native",
         "deep",
         "claude-sdk",
     ]
-    assert agents_for_model("openai/c", allowlist=allowlist, served=served) == ["standard"]
-    assert agents_for_model("anthropic/a", allowlist=allowlist, served=(STANDARD_AGENT,)) == [
-        "standard"
+    assert agents_for_model("openai/c", allowlist=allowlist, served=served) == ["native"]
+    assert agents_for_model("anthropic/a", allowlist=allowlist, served=(NATIVE_AGENT,)) == [
+        "native"
     ]
     # `auto`: what both models of the pair offer.
     assert agents_for_model("auto", allowlist=allowlist, served=served) == [
-        "standard",
+        "native",
         "claude-sdk",
     ]
 
 
 def test_the_test_agent_is_offered_for_every_model_when_served() -> None:
     allowlist = parse_allowlist(_PAIR, default_model="anthropic/a")
-    served = (STANDARD_AGENT, STUB_ALT_AGENT)
+    served = (NATIVE_AGENT, STUB_ALT_AGENT)
     assert agents_for_model("openai/c", allowlist=allowlist, served=served) == [
-        "standard",
+        "native",
         "stub-alt",
     ]
 
@@ -201,7 +238,7 @@ def _check(agent: str | None, **kw: Any) -> str:
         model=kw.get("model"),
         mode=kw.get("mode", "interactive"),
         allowlist=allowlist,
-        served=kw.get("served", (STANDARD_AGENT, "deep")),
+        served=kw.get("served", (NATIVE_AGENT, "deep")),
         known=kw.get("known", CATALOG_AGENTS),
     )
 
@@ -213,9 +250,16 @@ def _refusal(agent: str | None, **kw: Any) -> str:
     return info.value.code
 
 
-def test_check_agent_absent_or_standard_is_standard_in_any_mode() -> None:
-    assert _check(None) == "standard"
-    assert _check("standard", mode="background") == "standard"
+def test_check_agent_absent_or_native_is_native_in_any_mode() -> None:
+    assert _check(None) == "native"
+    assert _check("native", mode="background") == "native"
+
+
+def test_check_agent_reads_the_former_native_id_as_native() -> None:
+    """H38: an old browser tab sending `standard` starts a native run, in
+    any mode (a background run on it is not refused)."""
+    assert _check("standard") == "native"
+    assert _check("standard", mode="background") == "native"
 
 
 def test_check_agent_picks_an_offered_agent() -> None:
@@ -261,20 +305,20 @@ def _models(monkeypatch: pytest.MonkeyPatch, **env: str) -> list[dict[str, Any]]
     return models
 
 
-def test_models_list_standard_only_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_models_list_native_only_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     models = _models(monkeypatch, RUNS_AGENTS="", RUNS_STUB_HARNESS="false")
-    assert models and all(m["agents"] == ["standard"] for m in models)
+    assert models and all(m["agents"] == ["native"] for m in models)
 
 
 def test_models_list_no_agent_where_the_catalog_offers_none(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Enabled but not offered by the catalog for the model: still only
-    # `standard` there (the Gemini / OpenAI models list no agents).
+    # `native` there (the Gemini / OpenAI models list no agents).
     raw = json.loads(find_models_config().read_text())  # type: ignore[union-attr]
     bare = {m["id"] for m in raw["models"] if not m.get("agents")}
-    models = _models(monkeypatch, RUNS_AGENTS="standard,deep,claude-sdk", RUNS_STUB_HARNESS="false")
-    assert all(m["agents"] == ["standard"] for m in models if m["id"] in bare)
+    models = _models(monkeypatch, RUNS_AGENTS="native,deep,claude-sdk", RUNS_STUB_HARNESS="false")
+    assert all(m["agents"] == ["native"] for m in models if m["id"] in bare)
 
 
 def test_models_list_deep_on_the_models_that_list_it_when_enabled(
@@ -282,20 +326,20 @@ def test_models_list_deep_on_the_models_that_list_it_when_enabled(
 ) -> None:
     raw = json.loads(find_models_config().read_text())  # type: ignore[union-attr]
     listing = {m["id"] for m in raw["models"] if "deep" in m.get("agents", [])}
-    models = _models(monkeypatch, RUNS_AGENTS="standard,deep", RUNS_STUB_HARNESS="false")
+    models = _models(monkeypatch, RUNS_AGENTS="native,deep", RUNS_STUB_HARNESS="false")
     assert models
     for m in models:
-        assert m["agents"] == (["standard", "deep"] if m["id"] in listing else ["standard"])
+        assert m["agents"] == (["native", "deep"] if m["id"] in listing else ["native"])
 
 
 def test_models_list_both_trial_agents_in_catalog_order_when_enabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    models = _models(monkeypatch, RUNS_AGENTS="standard,claude-sdk,deep", RUNS_STUB_HARNESS="false")
+    models = _models(monkeypatch, RUNS_AGENTS="native,claude-sdk,deep", RUNS_STUB_HARNESS="false")
     by_id = {m["id"]: m["agents"] for m in models}
     # Catalog order (`deep`, `claude-sdk`), not `RUNS_AGENTS` order.
-    assert by_id["anthropic/claude-haiku-4.5"] == ["standard", "deep", "claude-sdk"]
-    assert by_id["anthropic/claude-sonnet-4.6"] == ["standard", "deep", "claude-sdk"]
+    assert by_id["anthropic/claude-haiku-4.5"] == ["native", "deep", "claude-sdk"]
+    assert by_id["anthropic/claude-sonnet-4.6"] == ["native", "deep", "claude-sdk"]
 
 
 def test_deep_is_not_served_without_its_extra(
@@ -303,12 +347,12 @@ def test_deep_is_not_served_without_its_extra(
 ) -> None:
     monkeypatch.setattr(agents, "deep_installed", lambda: False)
     monkeypatch.setattr(agents, "_INSTALLED", {"deep": lambda: False})
-    settings = Settings(RUNS_AGENTS="standard,deep")
-    assert served_agents(settings) == (STANDARD_AGENT,)
-    # The deploy still boots: the standard harness only.
-    assert set(agents.build_agent_harnesses(settings).by_agent) == {STANDARD_AGENT}
-    models = _models(monkeypatch, RUNS_AGENTS="standard,deep", RUNS_STUB_HARNESS="false")
-    assert all(m["agents"] == ["standard"] for m in models)
+    settings = Settings(RUNS_AGENTS="native,deep")
+    assert served_agents(settings) == (NATIVE_AGENT,)
+    # The deploy still boots: the native harness only.
+    assert set(agents.build_agent_harnesses(settings).by_agent) == {NATIVE_AGENT}
+    models = _models(monkeypatch, RUNS_AGENTS="native,deep", RUNS_STUB_HARNESS="false")
+    assert all(m["agents"] == ["native"] for m in models)
 
 
 def test_deep_installed_reflects_the_extra(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -323,19 +367,19 @@ def test_deep_installed_reflects_the_extra(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_the_deep_harness_is_built_lazily_and_shares_the_tool_budgets() -> None:
-    harnesses = agents.build_agent_harnesses(Settings(RUNS_AGENTS="standard,deep"))
+    harnesses = agents.build_agent_harnesses(Settings(RUNS_AGENTS="native,deep"))
     deep = harnesses.for_agent("deep")
-    standard = harnesses.standard
-    assert deep.name == "deep-v1" and standard.name == "loop-v1"
-    assert deep._budget is standard._budget  # type: ignore[attr-defined]
+    native = harnesses.native
+    assert deep.name == "deep-v1" and native.name == "loop-v1"
+    assert deep._budget is native._budget  # type: ignore[attr-defined]
 
 
 def test_the_claude_sdk_harness_shares_the_tool_budgets() -> None:
-    harnesses = agents.build_agent_harnesses(Settings(RUNS_AGENTS="standard,deep,claude-sdk"))
+    harnesses = agents.build_agent_harnesses(Settings(RUNS_AGENTS="native,deep,claude-sdk"))
     capped = harnesses.for_agent("claude-sdk")
     assert isinstance(capped, CappedHarness)
     inner = capped.inner
-    assert inner._budget is harnesses.standard._budget  # type: ignore[attr-defined]
+    assert inner._budget is harnesses.native._budget  # type: ignore[attr-defined]
     assert inner._budget is harnesses.for_agent("deep")._budget  # type: ignore[attr-defined]
 
 
@@ -346,30 +390,30 @@ def test_claude_sdk_without_its_extra_stops_boot_saying_how_to_build_the_image(
     stops the service at boot, naming the build arg."""
     monkeypatch.setitem(sys.modules, "claude_agent_sdk", None)
     with pytest.raises(RuntimeError, match=r'AGENT_PY_EXTRAS="deep claude-sdk"'):
-        agents.build_agent_harnesses(Settings(RUNS_AGENTS="standard,claude-sdk"))
+        agents.build_agent_harnesses(Settings(RUNS_AGENTS="native,claude-sdk"))
 
 
 def test_models_list_claude_sdk_where_the_catalog_offers_it_when_enabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Wave 6: `RUNS_AGENTS=standard,claude-sdk` serves it on the catalog
+    """Wave 6: `RUNS_AGENTS=native,claude-sdk` serves it on the catalog
     models listing it (here the Anthropic ones: only those are served)."""
-    models = _models(monkeypatch, RUNS_AGENTS="standard,claude-sdk", RUNS_STUB_HARNESS="false")
+    models = _models(monkeypatch, RUNS_AGENTS="native,claude-sdk", RUNS_STUB_HARNESS="false")
     by_id = {m["id"]: m["agents"] for m in models}
-    assert by_id["anthropic/claude-haiku-4.5"] == ["standard", "claude-sdk"]
-    assert by_id["anthropic/claude-sonnet-4.6"] == ["standard", "claude-sdk"]
-    assert all(a == ["standard"] for mid, a in by_id.items() if mid not in _CLAUDE_SDK_MODELS)
+    assert by_id["anthropic/claude-haiku-4.5"] == ["native", "claude-sdk"]
+    assert by_id["anthropic/claude-sonnet-4.6"] == ["native", "claude-sdk"]
+    assert all(a == ["native"] for mid, a in by_id.items() if mid not in _CLAUDE_SDK_MODELS)
     # Not enabled → not offered, whatever the catalog says.
-    models = _models(monkeypatch, RUNS_AGENTS="standard", RUNS_STUB_HARNESS="false")
-    assert all(m["agents"] == ["standard"] for m in models)
+    models = _models(monkeypatch, RUNS_AGENTS="native", RUNS_STUB_HARNESS="false")
+    assert all(m["agents"] == ["native"] for m in models)
 
 
 _CLAUDE_SDK_MODELS = {"anthropic/claude-haiku-4.5", "anthropic/claude-sonnet-4.6"}
 
 
 def test_models_list_the_test_agent_under_the_stub_harness(monkeypatch: pytest.MonkeyPatch) -> None:
-    models = _models(monkeypatch, RUNS_AGENTS="standard,stub-alt", RUNS_STUB_HARNESS="true")
-    assert all(m["agents"] == ["standard", "stub-alt"] for m in models)
+    models = _models(monkeypatch, RUNS_AGENTS="native,stub-alt", RUNS_STUB_HARNESS="true")
+    assert all(m["agents"] == ["native", "stub-alt"] for m in models)
 
 
 # --- POST /v1/runs ---------------------------------------------------------------------
@@ -379,7 +423,7 @@ def _services(**overrides: Any) -> RunServices:
     values: dict[str, Any] = {
         "SUPABASE_JWT_SECRET": SECRET,
         "RUNS_STUB_HARNESS": True,
-        "RUNS_AGENTS": "standard,stub-alt",
+        "RUNS_AGENTS": "native,stub-alt",
         "RUNS_RATE_PER_MINUTE": 1000,
         "RUNS_ANONYMOUS_RATE_PER_MINUTE": 1000,
         "RUNS_ANONYMOUS_MAX_CONCURRENT": 100,
@@ -423,12 +467,22 @@ def _final_text(text: str) -> str:
     raise AssertionError(f"no RUN_FINISHED in {text!r}")
 
 
-def test_no_agent_runs_the_standard_harness(client: TestClient, services: RunServices) -> None:
+def test_no_agent_runs_the_native_harness(client: TestClient, services: RunServices) -> None:
     body = _body()
     r = client.post("/v1/runs", json=body)
     assert r.status_code == 200
     assert _final_text(r.text) == "Stub reply to: hello"
-    assert services.memory_repo.agent_of(body["runId"]) == ("standard", "stub")
+    assert services.memory_repo.agent_of(body["runId"]) == ("native", "stub")
+
+
+def test_the_former_native_id_runs_and_is_recorded_as_native(
+    client: TestClient, services: RunServices
+) -> None:
+    body = _body(agent="standard")
+    r = client.post("/v1/runs", json=body)
+    assert r.status_code == 200
+    assert _final_text(r.text) == "Stub reply to: hello"
+    assert services.memory_repo.agent_of(body["runId"]) == ("native", "stub")
 
 
 def test_the_alt_agent_runs_its_own_harness(client: TestClient, services: RunServices) -> None:
@@ -467,7 +521,7 @@ def test_refused_agents_are_400_and_create_nothing(
     assert not services.memory_repo.contains(body["runId"])
 
 
-def test_a_non_standard_agent_on_a_background_run_is_refused(client: TestClient) -> None:
+def test_a_non_native_agent_on_a_background_run_is_refused(client: TestClient) -> None:
     body = _body(agent="stub-alt", mode="background", goal="g", maxSteps=1)
     r = client.post("/v1/runs", json=body, headers=_auth())
     assert r.status_code == 400
@@ -478,7 +532,7 @@ def test_a_non_standard_agent_on_a_background_run_is_refused(client: TestClient)
 def deep_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[TestClient, RunServices]]:
     """`deep` served under the stub: the real deepagents graph over the
     model-free transport (`deep_harness.stub_client_factory`)."""
-    services = _services(RUNS_AGENTS="standard,deep")
+    services = _services(RUNS_AGENTS="native,deep")
     monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
     app = create_app(enable_poller=False)
     app.dependency_overrides[wiring.get_run_services] = lambda: services
@@ -609,13 +663,29 @@ def test_a_resume_runs_on_the_paused_runs_agent(client: TestClient, services: Ru
 
 
 def test_a_resume_ignores_the_agent_it_names(client: TestClient, services: RunServices) -> None:
-    thread, prev, interrupt_id, headers = _pause(client)  # paused on standard
+    thread, prev, interrupt_id, headers = _pause(client)  # paused on native
 
     r, run_id = _resume(client, thread, prev, interrupt_id, headers, agent="stub-alt")
 
     assert r.status_code == 200
     assert _final_text(r.text).startswith("Resumed")
-    assert services.memory_repo.agent_of(run_id) == ("standard", "stub")
+    assert services.memory_repo.agent_of(run_id) == ("native", "stub")
+
+
+def test_a_run_paused_before_h38_resumes_on_native(
+    client: TestClient, services: RunServices
+) -> None:
+    """A stored run recorded `standard` (rows are not rewritten, H38): its
+    resume runs on the native harness and records `native`."""
+    thread, prev, interrupt_id, headers = _pause(client)
+    asyncio.run(services.memory_repo.record_agent(prev, agent="standard", handler="stub"))
+    assert services.memory_repo.agent_of(prev) == ("standard", "stub")
+
+    r, run_id = _resume(client, thread, prev, interrupt_id, headers)
+
+    assert r.status_code == 200
+    assert _final_text(r.text).startswith("Resumed")
+    assert services.memory_repo.agent_of(run_id) == ("native", "stub")
 
 
 def test_a_resume_ignores_an_unknown_agent_it_names(
