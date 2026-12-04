@@ -316,7 +316,7 @@ def test_forwarded_props_like_the_browser() -> None:
         max_steps=8,
         forwarded_props={"conformance": {"outcome": "interrupt"}},
     )
-    assert t.forwarded(model="m", agent="standard") == {
+    assert t.forwarded(model="m", agent="native") == {
         "model": "m",
         "skills": [{"id": "webFetch"}],
         "requireApprovalFor": ["webFetch"],
@@ -324,6 +324,7 @@ def test_forwarded_props_like_the_browser() -> None:
         "conformance": {"outcome": "interrupt"},
     }
     assert t.forwarded(model="m", agent="deep")["agent"] == "deep"
+    assert "agent" not in t.forwarded(model="m", agent="standard")  # the former id (H38)
 
 
 # --- answering a pause ----------------------------------------------------------------
@@ -480,7 +481,7 @@ def test_run_case_resumes_and_carries_history_like_the_browser() -> None:
 def test_run_case_stops_at_the_resume_cap() -> None:
     task = Task(id="x", title="t", kind="k", turns=("q",), good_answer="g", max_resumes=1)
     fake = FakeAgentPy([paused_run(), paused_run()])
-    case = _client(fake).run_case(task, agent="standard", model="m")
+    case = _client(fake).run_case(task, agent="native", model="m")
     assert len(fake.requests) == 2
     assert case.turns[0].unanswered
     assert measure_case(case.turns).outcome == "interrupted (unanswered)"
@@ -541,7 +542,7 @@ def test_run_case_rejoins_a_broken_stream_from_its_cursor() -> None:
 
     task = Task(id="x", title="t", kind="k", turns=("q",), good_answer="g")
     fake = FakeAgentPy([broken, rejoin])
-    case = _client(fake).run_case(task, agent="standard", model="m")
+    case = _client(fake).run_case(task, agent="native", model="m")
     seg = case.turns[0].segments[0]
     assert seg.rejoins == 1 and seg.client_error is None
     assert seg.fold.outcome == "succeeded" and seg.fold.model_steps == 1
@@ -552,13 +553,25 @@ def test_served_reads_the_models_listing() -> None:
         return httpx.Response(
             200,
             json={
-                "models": [{"id": "a", "agents": ["standard", "deep"]}, {"id": "b"}],
+                "models": [{"id": "a", "agents": ["native", "deep"]}, {"id": "b"}],
                 "defaultModel": "a",
             },
         )
 
     served = _client(FakeAgentPy([models])).served()
-    assert served == Served({"a": ["standard", "deep"], "b": ["standard"]}, "a")
+    assert served == Served({"a": ["native", "deep"], "b": ["native"]}, "a")
+
+
+def test_served_reads_an_older_targets_former_native_id() -> None:
+    """A target from before H38 lists `standard`: read as `native`."""
+
+    def models(_r: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"models": [{"id": "a", "agents": ["standard", "deep"]}], "defaultModel": "a"}
+        )
+
+    served = _client(FakeAgentPy([models])).served()
+    assert served == Served({"a": ["native", "deep"]}, "a")
 
 
 # --- choosing the cases ---------------------------------------------------------------
@@ -573,23 +586,29 @@ def test_case_selection() -> None:
     with pytest.raises(TaskFileError):
         pick(tasks, only=["nope"], skip=None, include_optional=False, tools=set())
 
-    served = Served({"m1": ["standard", "deep"], "m2": ["standard"]}, "m1")
+    served = Served({"m1": ["native", "deep"], "m2": ["native"]}, "m1")
     assert choose_models(served, None) == ["m1"]  # no default model served → the default
-    assert choose_agents(served, ["m1", "m2"], None) == ["standard", "deep"]
-    cases, combo_skips = plan_cases(chosen[:1], ["standard", "deep"], ["m1", "m2"], served)
-    assert [(a, m) for _, a, m in cases] == [("standard", "m1"), ("deep", "m1"), ("standard", "m2")]
+    assert choose_agents(served, ["m1", "m2"], None) == ["native", "deep"]
+    cases, combo_skips = plan_cases(chosen[:1], ["native", "deep"], ["m1", "m2"], served)
+    assert [(a, m) for _, a, m in cases] == [("native", "m1"), ("deep", "m1"), ("native", "m2")]
     assert combo_skips == [
         {"task": chosen[0].id, "agent": "deep", "model": "m2", "reason": "not offered"}
     ]
 
 
 def test_dry_run_calls_nothing(capsys: pytest.CaptureFixture[str]) -> None:
+    # `standard` is the native agent's former id (H38): read as `native`.
     assert main(["--dry-run", "--agents", "standard,deep"]) == 0
     out = capsys.readouterr().out
+    assert "Agents: native, deep" in out
     assert "config/models.json" in out
     assert "web-search-fact · deep · anthropic/claude-haiku-4.5" in out
     assert "Rough token guess" in out
-    assert "deep" in catalog_served(None).models["anthropic/claude-haiku-4.5"]
+    assert catalog_served(None).models["anthropic/claude-haiku-4.5"] == [
+        "native",
+        "deep",
+        "claude-sdk",
+    ]
 
 
 # --- reports --------------------------------------------------------------------------
@@ -645,9 +664,9 @@ def _results(tmp_path: Path) -> dict[str, Any]:
         "started_at": "s",
         "finished_at": "f",
         "target": {"url": "u", "mode": "stub"},
-        "selection": {"tasks": ["x"], "agents": ["standard", "deep"], "models": ["m"]},
+        "selection": {"tasks": ["x"], "agents": ["native", "deep"], "models": ["m"]},
         "tasks": {"x": task_json(task)},
-        "skipped": [{"task": "x", "agent": "standard", "model": "m", "reason": "not offered"}],
+        "skipped": [{"task": "x", "agent": "native", "model": "m", "reason": "not offered"}],
         "cases": [json.loads(json.dumps(case))],
     }
 

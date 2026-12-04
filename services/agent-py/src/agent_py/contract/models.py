@@ -1521,13 +1521,16 @@ class RunForwardedProps(BaseModel):
     """
     0.9.0 (H2/H3): the agent (harness) that runs this run — one of
     its model's `ServedModel.agents` (`listModels`). Absent means
-    `standard`. Unknown → `400 unknown_agent`; not offered for the
+    `native`. `standard` (the id before 0.11.0, H38) is accepted
+    as an alias of `native`: it runs, and is recorded, as `native`.
+    Unknown → `400 unknown_agent`; not offered for the
     model on this backend → `400 agent_unavailable`; anything but
-    `standard` with `mode: background` → `400
+    `native` with `mode: background` → `400
     agent_interactive_only`. Under `auto` the agent must be offered
     for both models of the routing pair. A resume (`resume[]` set)
     ignores it and runs on the paused run's agent, whose stored
-    state only that harness can continue (H26); that agent no
+    state only that harness can continue (H26) — a paused run
+    that recorded `standard` resumes on `native`; that agent no
     longer served → `400 agent_unavailable`.
 
     """
@@ -2027,16 +2030,14 @@ class ServedModel(BaseModel):
     """
     Whether background tasks run on it here (it can call tools, Q117).
     """
-    agents: Annotated[
-        list[Agent], Field(examples=[["standard"], ["standard", "deep"]], min_length=1)
-    ]
+    agents: Annotated[list[Agent], Field(examples=[["native"], ["native", "deep"]], min_length=1)]
     """
     0.9.0 (H2/H12): the agent ids a run on this model may name in
     `RunForwardedProps.agent` here, always starting with
-    `standard` (the default agent). Another id is listed only when
-    the deploy offers that agent and the catalog lets this model
-    run on it. Agents other than `standard` run interactive runs
-    only (H3).
+    `native` (the default agent; `standard` before 0.11.0, H38).
+    Another id is listed only when the deploy offers that agent
+    and the catalog lets this model run on it. Agents other than
+    `native` run interactive runs only (H3).
 
     """
 

@@ -66,7 +66,7 @@ def _int(raw: object, default: int, lo: int, hi: int) -> int:
 
 
 class StubHarness:
-    """`name` / `reply` default to the standard stub's; the test agent
+    """`name` / `reply` default to the native stub's; the test agent
     `stub-alt` (`runs/agents.py`) is one with its own, so a run on it is
     told apart by its text (`Stub-alt reply to: …`)."""
 

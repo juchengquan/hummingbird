@@ -52,6 +52,19 @@ __all__ = [
 
 DEFAULT_TASKS = Path(__file__).with_name("tasks.toml")
 
+NATIVE_AGENT = "native"
+"""agent-py's native harness — what a run naming no agent runs on."""
+
+_AGENT_ALIASES = {"standard": NATIVE_AGENT}
+"""The native agent's id before harness trials H38, still accepted (an
+older target lists it; `--agents standard` means `native`)."""
+
+
+def canonical_agent(agent: str) -> str:
+    """`agent` with a former id replaced by the current one."""
+    return _AGENT_ALIASES.get(agent, agent)
+
+
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _TASK_KEYS = frozenset(
     {
@@ -113,9 +126,9 @@ class Task:
 
     def forwarded(self, *, model: str, agent: str) -> dict[str, Any]:
         """The run's `forwardedProps`, as the browser composes them: the
-        agent only when it isn't `standard` (absent means it)."""
+        agent only when it isn't `native` (absent means it)."""
         fp: dict[str, Any] = {"model": model}
-        if agent != "standard":
+        if canonical_agent(agent) != NATIVE_AGENT:
             fp["agent"] = agent
         if self.skills:
             fp["skills"] = [{"id": s} for s in self.skills]

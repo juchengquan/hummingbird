@@ -28,7 +28,14 @@ from .client import CaseRun, RunsClient, Served
 from .measure import measure_case, segment_status
 from .report import case_slug, load_prices, write_reports
 from .server import AGENT_PY_DIR, STUB_ENV, env_file_keys, local_agent_py, real_env
-from .tasks import DEFAULT_TASKS, Task, TaskFileError, load_tasks
+from .tasks import (
+    DEFAULT_TASKS,
+    NATIVE_AGENT,
+    Task,
+    TaskFileError,
+    canonical_agent,
+    load_tasks,
+)
 
 __all__ = ["DEFAULT_MODELS", "main"]
 
@@ -37,7 +44,7 @@ DEFAULT_MODELS: tuple[str, ...] = ("anthropic/claude-haiku-4.5", "minimax/minima
 owner's keys. `--models` overrides; models the target doesn't serve are
 dropped (none left → the target's default model)."""
 
-DEFAULT_SERVE_AGENTS = "standard,deep,claude-sdk"
+DEFAULT_SERVE_AGENTS = "native,deep,claude-sdk"
 """`RUNS_AGENTS` for `--serve`: every trial agent. The checkout's dev
 environment (`uv sync`) installs both SDKs; without the `claude-sdk` one,
 agent-py refuses to boot with it listed, so pass `--serve-agents`."""
@@ -97,6 +104,12 @@ def _parser() -> argparse.ArgumentParser:
 
 def _csv(raw: str | None) -> list[str] | None:
     return None if raw is None else [x.strip() for x in raw.split(",") if x.strip()]
+
+
+def _agents(raw: str | None) -> list[str] | None:
+    """`--agents`, a former id (`standard`) read as its agent."""
+    ids = _csv(raw)
+    return None if ids is None else list(dict.fromkeys(canonical_agent(a) for a in ids))
 
 
 def _say(message: str) -> None:
@@ -192,7 +205,8 @@ def catalog_served(agents_filter: list[str] | None) -> Served:
     catalog = json.loads(path.read_text(encoding="utf-8"))
     models: dict[str, list[str]] = {}
     for m in catalog.get("models", []):
-        agents = ["standard", *[a for a in m.get("agents") or [] if a != "standard"]]
+        listed = [canonical_agent(a) for a in m.get("agents") or []]
+        agents = [NATIVE_AGENT, *[a for a in dict.fromkeys(listed) if a != NATIVE_AGENT]]
         models[m["id"]] = [a for a in agents if agents_filter is None or a in agents_filter]
     return Served(models, catalog.get("default"))
 
@@ -370,10 +384,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             except httpx.HTTPError:
                 _say(f"({args.url} not reachable — using the catalog)")
         if served is None:
-            served = catalog_served(_csv(args.agents))
+            served = catalog_served(_agents(args.agents))
             _say("Agents and models from config/models.json (as if every provider were on).")
         models = choose_models(served, _csv(args.models))
-        agents = choose_agents(served, models, _csv(args.agents))
+        agents = choose_agents(served, models, _agents(args.agents))
         cases, combo_skips = plan_cases(tasks, agents, models, served)
         _say(f"Tasks:  {', '.join(t.id for t in tasks)}")
         _say(f"Agents: {', '.join(agents)}")
@@ -398,7 +412,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 _say(f"error: cannot list the target's models at {url}: {exc}")
                 return 2
             models = choose_models(served, _csv(args.models))
-            agents = choose_agents(served, models, _csv(args.agents))
+            agents = choose_agents(served, models, _agents(args.agents))
             cases, combo_skips = plan_cases(tasks, agents, models, served)
             _say(f"{len(cases)} cases: {len(tasks)} tasks x agents {agents} x models {models}")
             for line in _estimate(cases, args.prices):

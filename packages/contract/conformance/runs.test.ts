@@ -352,7 +352,7 @@ describe.skipIf(!env.baseUrl)(`conformance: runs @ ${env.baseUrl}`, () => {
       expect(ex.headers.get("x-run-token")).toBeNull()
     })
 
-    test.skipIf(!env.authToken)("a non-standard agent on a background run → 400 agent_interactive_only", async () => {
+    test.skipIf(!env.authToken)("a non-native agent on a background run → 400 agent_interactive_only", async () => {
       const body = runBody({ agent: "deep", mode: "background", threadId: env.threadId ?? undefined })
       const ex = await call(op("startRun"), { body, token: env.authToken })
       expect(ex.status).toBe(400)
@@ -474,11 +474,11 @@ describe.skipIf(!env.baseUrl)(`conformance: runs @ ${env.baseUrl}`, () => {
     )
 
     test(
-      "agent (0.9.0): `standard` runs like no agent; so does every agent the model lists",
+      "agent (0.9.0): `native` runs like no agent, and so does its alias `standard` (0.11.0); so does every agent the model lists",
       async () => {
         const res = await fetch(`${env.baseUrl}/v1/models`, { signal: AbortSignal.timeout(10_000) })
         const models = ((await res.json()) as { models: { id: string; agents: string[] }[] }).models
-        const runs: RunBodyOptions[] = [{ agent: "standard" }]
+        const runs: RunBodyOptions[] = [{ agent: "native" }, { agent: "standard" }]
         for (const m of models.slice(0, 1)) {
           for (const agent of m.agents) runs.push({ agent, model: m.id })
         }

@@ -1419,7 +1419,7 @@ def build_deep_harness(
     model target (tests pass one over a mock transport); default — the
     route's provider client, or the model-free stub under
     `RUNS_STUB_HARNESS=true`. `consume_budget`: the per-IP tool budgets,
-    shared with the standard agent (`agents.build_agent_harnesses`).
+    shared with the native agent (`agents.build_agent_harnesses`).
     `suggestions`: follow-up chips (default: on, off under the stub)."""
     stub = settings.RUNS_STUB_HARNESS
     factory = client_factory or (stub_client_factory() if stub else _route_client)

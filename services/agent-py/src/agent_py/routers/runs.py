@@ -50,10 +50,13 @@ validates the cursor and the run there, so a cursor beyond the log is
 
 **The agent** (`forwardedProps.agent`, contract 0.9.0, harness trials
 H2/H3): which harness runs the run (`runs/agents.py`; absent =
-`standard`). Checked with the model, before anything is created: `400
-unknown_agent` / `agent_unavailable` / `agent_interactive_only`. An
+`native`; `standard`, its id before H38, is an alias). Checked with the
+model, before anything is created: `400 unknown_agent` /
+`agent_unavailable` / `agent_interactive_only`. An
 interactive run records it (`runs.metadata.agent` / `.handler`); a
-background run is always `standard` (the worker stamps `handler`). A
+background run is always `native` (the worker stamps `handler`). A
+resume runs on the agent the paused run recorded, a recorded
+`standard` (before H38; rows are not rewritten) as `native`. A
 capped agent (`claude-sdk`: `CLAUDE_SDK_MAX_SESSIONS`, H16) reserves a
 slot before the run is created; none free is `503 harness_busy`
 (contract 0.10.0), with no row.
@@ -72,7 +75,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from .. import db
-from ..agent_ids import STANDARD_AGENT
+from ..agent_ids import NATIVE_AGENT, canonical_agent
 from ..auth import get_current_user
 from ..contract import models
 from ..events import StatusEvent
@@ -395,7 +398,7 @@ async def start_run(
     # The agent that runs it (harness trials H2/H3), against that model. A
     # resume runs on the paused run's agent instead, whatever it names
     # (H26): that run's stored state belongs to its harness.
-    agent = STANDARD_AGENT
+    agent = NATIVE_AGENT
     if not resume:
         try:
             agent = check_agent(
@@ -469,7 +472,8 @@ async def start_run(
             except ResumeInvalid as exc:
                 _raise(400, "invalid_request", str(exc))
             assert previous is not None
-            agent = await repo.recorded_agent(previous.id) or STANDARD_AGENT
+            # A run recorded before H38 says `standard`: it runs on `native`.
+            agent = canonical_agent(await repo.recorded_agent(previous.id) or NATIVE_AGENT)
             if agent not in served_agents(settings):
                 _raise(
                     400,

@@ -19,8 +19,9 @@ models — `lib/shared/models.ts` `ROUTING_CONFIG`) is kept as
 `ModelAllowlist.routing` when both ids are in the catalog.
 
 A model's optional `agents` (harness trials, H12) names the agents other
-than `standard` it may run on (`ModelAllowlist.agents`); an id outside
-`agent_ids.CATALOG_AGENTS` fails boot. Whether the deploy serves them is
+than `native` it may run on (`ModelAllowlist.agents`); an id outside
+`agent_ids.CATALOG_AGENTS` fails boot (`standard`, the native agent's id
+before H38, is accepted as its alias). Whether the deploy serves them is
 `runs/agents.py`.
 """
 
@@ -34,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from . import model_routes
-from .agent_ids import CATALOG_AGENTS, STANDARD_AGENT
+from .agent_ids import CATALOG_AGENTS, NATIVE_AGENT, canonical_agent
 from .model_routes import ModelTarget, Provider
 from .settings import DEFAULT_AGENT_MODEL, Settings, get_settings
 
@@ -128,12 +129,12 @@ class ModelAllowlist:
     """Catalog id → its `label`."""
 
     agents: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
-    """Catalog id → the agents other than `standard` its `agents` lets it
+    """Catalog id → the agents other than `native` its `agents` lets it
     run on (harness trials, H12), in catalog order. Whether the deploy
     serves them is `runs/agents.py`'s business."""
 
     def catalog_agents(self, model_id: str) -> tuple[str, ...]:
-        """The non-standard agents the catalog lets `model_id` run on."""
+        """The agents other than `native` the catalog lets `model_id` run on."""
         return self.agents.get(model_id, ())
 
     def supports_reasoning_effort(self, model_id: str | None) -> bool:
@@ -294,21 +295,22 @@ def parse_allowlist(
 
 def _catalog_agents(raw: object, *, model_id: str, source: str) -> tuple[str, ...]:
     """A model's `agents` (optional): a list of known catalog agent ids
-    (`agent_ids.CATALOG_AGENTS`); anything else refuses boot. `standard`
-    is implied and dropped; duplicates collapse."""
+    (`agent_ids.CATALOG_AGENTS`, or an alias of one: `standard` →
+    `native`, H38); anything else refuses boot. `native` is implied and
+    dropped; duplicates collapse."""
     if raw is None:
         return ()
     if not isinstance(raw, list) or not all(isinstance(a, str) and a for a in raw):
         raise ModelConfigError(f'{source}: "{model_id}" agents must be a list of agent ids')
-    unknown = [a for a in raw if a not in CATALOG_AGENTS]
+    unknown = [a for a in raw if canonical_agent(a) not in CATALOG_AGENTS]
     if unknown:
         raise ModelConfigError(
             f'{source}: "{model_id}" agents names unknown agent(s) {", ".join(unknown)} '
             f"(known: {', '.join(sorted(CATALOG_AGENTS))})"
         )
     out: list[str] = []
-    for agent in raw:
-        if agent != STANDARD_AGENT and agent not in out:
+    for agent in map(canonical_agent, raw):
+        if agent != NATIVE_AGENT and agent not in out:
             out.append(agent)
     return tuple(out)
 

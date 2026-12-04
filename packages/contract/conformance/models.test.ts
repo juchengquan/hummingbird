@@ -2,7 +2,7 @@
  * `GET /v1/models` (listModels, 0.7.0, Q119): public — no token needed — and
  * every id it lists is a `config/models.json` id, in catalog order, with the
  * default model among the catalog's; each lists the agents a run on it may
- * name, `standard` first (0.9.0, H2).
+ * name, `native` first (0.9.0, H2; `standard` before 0.11.0, H38).
  */
 import { beforeAll, describe, expect, test } from "bun:test"
 
@@ -40,7 +40,7 @@ describe.skipIf(!env.baseUrl)(`conformance: models @ ${env.baseUrl}`, () => {
     expect(listed).toEqual([...listed].sort((a, b) => ids.indexOf(a) - ids.indexOf(b)))
     expect(ids).toContain(body.defaultModel)
     for (const m of body.models) {
-      expect(m.agents[0]).toBe("standard")
+      expect(m.agents[0]).toBe("native")
       expect(new Set(m.agents).size).toBe(m.agents.length)
     }
   })

@@ -30,7 +30,7 @@ import httpx
 
 from .measure import SegmentFolder, SegmentRecord, TurnRecord, segment_status
 from .sse import SseParser
-from .tasks import Task, answer_interrupts
+from .tasks import NATIVE_AGENT, Task, answer_interrupts, canonical_agent
 
 __all__ = ["CaseRun", "RunsClient", "Served"]
 
@@ -88,9 +88,9 @@ class RunsClient:
             if isinstance(m, dict) and isinstance(m.get("id"), str):
                 agents = m.get("agents")
                 models[m["id"]] = (
-                    [a for a in agents if isinstance(a, str)]
+                    list(dict.fromkeys(canonical_agent(a) for a in agents if isinstance(a, str)))
                     if isinstance(agents, list)
-                    else ["standard"]
+                    else [NATIVE_AGENT]
                 )
         default = body.get("defaultModel")
         return Served(models, default if isinstance(default, str) else None)
