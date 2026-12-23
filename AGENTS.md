@@ -32,6 +32,25 @@ paths in the rule files are under `apps/web/`, as they are here.
 | The Zustand store and what it persists, the panels, theme, hydration | `app-state.md` |
 | `docs/user-manual/`, or adding a user-facing feature | `user-manual.md` |
 
+## Rules that hold everywhere
+
+The full text is in the rule file named; where the two seem to differ, the full text holds.
+
+- **Settings** (`settings.md`): the Next app reads only `NODE_ENV`, `CSP_MODE` and `NEXT_PUBLIC_*`;
+  anything needing a secret belongs in agent-py. Env files are per app: a `.env` at the repo root
+  stops both apps from starting. Never enable `MCP_ALLOW_PRIVATE_HOSTS` on a shared deployment. A
+  new third-party origin the browser talks to goes in the CSP builder.
+- **Database** (`database.md`): a new table or foreign key pointing at user-owned rows needs the
+  restrictive `fk ownership` policies. `anon` and `authenticated` create `runs` and `run_jobs` rows
+  only through their RPCs (agent-py's own connection is not limited), and a new column a route
+  writes needs its GRANT. A task list reads only `mode = 'background'` runs. Migrate before
+  deploying agent-py, with no older agent-py running.
+- **App state** (`app-state.md`): the persisted store's shape is frozen. Adding or removing a
+  persisted key needs a migration step and a new `STORE_VERSION`. Read large file fields through
+  the blob helpers, never from the file row.
+- **Agents** (`runs-and-agents.md`): a stored agent id is normalised with
+  `agent_ids.canonical_agent` before use. An editor AI prompt changes together with its golden files.
+
 ## Commands
 
 ```bash
