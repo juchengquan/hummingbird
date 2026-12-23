@@ -10,7 +10,8 @@ schedule dispatcher, the no-worker reconciler), the editor AI, the
 signed-out calls and everything account-bound.
 
 The Next.js app is the frontend only: no API routes, no server secrets
-(it reads `NODE_ENV`, `CSP_MODE` and `NEXT_PUBLIC_*`, Q143). It stays a
+(it reads `NODE_ENV`, `CSP_MODE`, `NEXT_PUBLIC_*` and the build settings
+`NEXT_DIST_DIR` and `NEXT_OUTPUT`, Q143). It stays a
 server for the per-request CSP nonce (`apps/web/proxy.ts`, Q128) and serves the
 static sandbox frame (`/sandbox/frame`); `apps/web/lib/server` holds just the two
 modules behind them. A deploy without `NEXT_PUBLIC_AGENT_PY_URL` builds

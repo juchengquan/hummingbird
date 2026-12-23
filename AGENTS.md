@@ -36,7 +36,8 @@ paths in the rule files are under `apps/web/`, as they are here.
 
 The full text is in the rule file named; where the two seem to differ, the full text holds.
 
-- **Settings** (`settings.md`): the Next app reads only `NODE_ENV`, `CSP_MODE` and `NEXT_PUBLIC_*`;
+- **Settings** (`settings.md`): the Next app reads only `NODE_ENV`, `CSP_MODE`, `NEXT_PUBLIC_*` and
+  the build settings `NEXT_DIST_DIR` and `NEXT_OUTPUT` (its check also allows `NEXT_RUNTIME`);
   anything needing a secret belongs in agent-py. Env files are per app: a `.env` at the repo root
   stops both apps from starting. Never enable `MCP_ALLOW_PRIVATE_HOSTS` on a shared deployment. A
   new third-party origin the browser talks to goes in the CSP builder.
@@ -64,8 +65,8 @@ bun run start        # Start production server
 # Linting
 bun run lint         # Run ESLint
 bun run typecheck    # `tsc --noEmit` for the root's own code (scripts/, e2e-live/, packages/), then apps/web
-bun run check        # typecheck + lint (fast — mirrors CI without build/audit)
-bun run check:ci     # typecheck + lint + build + audit:bundle (full CI gate locally)
+bun run check        # typecheck + lint + check:migrations + unit tests (check:ci without build/audit)
+bun run check:ci     # typecheck + lint + check:migrations + unit tests + build + audit:bundle (full CI gate locally)
 bun run test         # unit tests (scripts/run-tests.sh → apps/web/scripts/run-tests.sh, then scripts/ + packages/): excludes services/ (own CI jobs); coverage guards fail if a *.test.ts sits outside the configured roots
 bun run test:e2e     # Playwright smoke: starts agent-py (stub harness) + a Next production build; see playwright.config.ts
 bun run test:e2e:wire  # the runs task UI with its real provider over a fake /v1/runs + Supabase (e2e/tasks-wire.config.ts)
@@ -145,7 +146,7 @@ to confirm no server-only paths or secret env-var names leaked into
 
 When adding a new file, classify by runtime first:
 - Touches `window`, `document`, `localStorage`, React hooks, or Zustand store → `lib/client/`
-- Runs in `proxy.ts` / a Node route and isn't browser-safe → `lib/server/` (it holds no secrets: Next reads only `NODE_ENV`, `CSP_MODE` and `NEXT_PUBLIC_*`; anything needing a secret belongs in agent-py)
+- Runs in `proxy.ts` / a Node route and isn't browser-safe → `lib/server/` (it holds no secrets: Next reads only the variables the Settings rule above names; anything needing a secret belongs in agent-py)
 - Pure types, Zod schemas, helpers, constants → `lib/shared/`
 
 ## API contract

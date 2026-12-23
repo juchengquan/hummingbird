@@ -45,7 +45,7 @@ Full guide: [`docs/SUPABASE_SETUP.md`](../SUPABASE_SETUP.md).
 
 ```bash
 bun test                          # unit + integration
-bun run check                     # typecheck + lint
+bun run check                     # typecheck + lint + migration check + unit tests
 ```
 
 For end-to-end verification of the file full-text retrieval

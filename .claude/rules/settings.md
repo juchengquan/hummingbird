@@ -22,9 +22,12 @@ paths:
 Each app has its own env file (wave 14, Q154):
 
 - `apps/web/.env` (or `.env.local`; example `apps/web/.env.example`) —
-  only `NEXT_PUBLIC_*` and `CSP_MODE`. The Next app reads nothing else (a
-  check fails the build on any other `process.env` read, and `bun run
-  audit:bundle` greps the bundle for every server secret's name — Q143).
+  only `NEXT_PUBLIC_*` and `CSP_MODE`. Beyond these the Next app reads
+  `NODE_ENV` and two build settings, which are not set here: the e2e
+  setups set `NEXT_DIST_DIR`, and the web Dockerfile sets `NEXT_OUTPUT`.
+  A check fails the build on any other `process.env` read (it also allows
+  `NEXT_RUNTIME`), and `bun run audit:bundle` greps the bundle for every
+  server secret's name (Q143).
 - `services/agent-py/.env` (example `services/agent-py/.env.example`) —
   every server secret and setting; full table in
   `services/agent-py/README.md` § Configuration. agent-py finds it from

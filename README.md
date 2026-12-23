@@ -151,7 +151,7 @@ read — `bun run env:split` moves one into the two files.
 bun dev                  # dev server with HMR
 bun run build            # production build
 bun run start            # production server
-bun run check            # typecheck + lint (mirrors CI minus build/audit)
+bun run check            # typecheck + lint + migration check + unit tests (check:ci minus build/audit)
 bun run check:ci         # full CI gate locally
 bun run lint             # eslint only
 bun run typecheck        # tsc --noEmit only
