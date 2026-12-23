@@ -24,7 +24,7 @@ interface UploadedFile { id, name, size, type, uploadedAt }
 
 The store persists: theme, conversations, activeConversationId, files, documentContent, panel states, and panel widths.
 
-**Slice layout** (`docs/PLAN-store-slice-split.md`). `use-store.ts` is a
+**Slice layout** (`docs/_done/PLAN-store-slice-split.md`). `use-store.ts` is a
 thin composition + re-export hub: `AppState` is the union of per-entity
 slice interfaces, and the `create()` body is one spread per slice. Each
 slice lives in `lib/client/hooks/store/slices/<entity>.ts` and exports a
@@ -33,7 +33,8 @@ Zustand "slices pattern", typed against the full `StoreState` via
 `SliceCreator<T>` so a slice can read siblings through `get()`). Slices:
 `ui`, `chat`, `workspaces`, `conversations`, `messages`, `documents`,
 `files`, `resources`, `conversation-files`, `mcp`, `url-bookmarks`,
-`notes`, `artifacts`, `project-tasks`, `prompts`, `agents`. Selector
+`notes`, `artifacts`, `project-tasks`, `prompts`, `agents`,
+`account-instructions`, `user-skills`. Selector
 hooks (`useActiveWorkspace`, etc.) live beside their slice and are
 re-exported from `use-store.ts` so consumer import paths don't change.
 

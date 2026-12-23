@@ -164,7 +164,7 @@ conformance suite — not a user setting. See
 
 - All panel content uses client-side rendering (`"use client"`)
 - Zustand selectors are used for reactive state (`useStore(state => state.property)`)
-- Tailwind classes are composed using the `cn()` utility from `lib/utils.ts`
+- Tailwind classes are composed using the `cn()` utility from `lib/shared/utils.ts`
 - Components are organized by feature (panels, sidebars) rather than by type
 
 ## Working with PRs
