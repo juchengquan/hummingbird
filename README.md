@@ -211,4 +211,4 @@ confirm nothing server-only leaked into the client chunks.
 | Pick up where the last agent left off | [`docs/HANDOFF.md`](docs/HANDOFF.md) |
 | Read the user manual | [`docs/user-manual/index.md`](docs/user-manual/index.md) |
 
-Project-level conventions and tech-stack details: [`CLAUDE.md`](CLAUDE.md).
+Project-level conventions and tech-stack details: [`AGENTS.md`](AGENTS.md).

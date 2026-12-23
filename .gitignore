@@ -15,7 +15,6 @@ node_modules/
 
 # next.js
 # `next dev` writes agent rules here on every start (next.config `agentRules`).
-/AGENTS.md
 /apps/web/AGENTS.md
 /.next/
 /out/
@@ -47,7 +46,11 @@ yarn-error.log*
 next-env.d.ts
 
 .next
+# Every .claude folder is private; only the root one's rules/ is shared.
 .claude
+!/.claude/
+/.claude/*
+!/.claude/rules/
 
 .documents
 

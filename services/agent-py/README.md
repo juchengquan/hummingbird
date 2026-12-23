@@ -137,7 +137,7 @@ docker run -p 8000:8000 \
 ```
 
 Or use the repo-level `docker-compose.yml` to spin up alongside the
-Next.js dev server (see top-level `CLAUDE.md`); it reads
+Next.js dev server (see top-level `AGENTS.md`); it reads
 `services/agent-py/.env` (`env_file`). The app needs this
 service: without `NEXT_PUBLIC_AGENT_PY_URL` it shows a "This deploy has
 no backend configured" screen (Q137).
