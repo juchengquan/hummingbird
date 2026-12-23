@@ -46,8 +46,11 @@ yarn-error.log*
 next-env.d.ts
 
 .next
-.claude/*
-!.claude/rules/
+# Every .claude folder is private; only the root one's rules/ is shared.
+.claude
+!/.claude/
+/.claude/*
+!/.claude/rules/
 
 .documents
 

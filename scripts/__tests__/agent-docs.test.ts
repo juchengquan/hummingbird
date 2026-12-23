@@ -20,16 +20,20 @@ const CODEX_READS_BYTES = 32_768
 
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8")
 
-const ruleFiles = readdirSync(join(ROOT, RULES_DIR)).sort()
+/** Read from disk, so a rule file not yet added to Git counts; a dotfile (macOS's .DS_Store) does not. */
+const ruleFiles = readdirSync(join(ROOT, RULES_DIR))
+  .filter((name) => !name.startsWith("."))
+  .sort()
 const trackedFiles = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" })
   .split("\0")
   .filter(Boolean)
 
 /**
  * The one frontmatter shape a rule file may have: `paths:`, then one quoted
- * pattern a line. Stricter than YAML, so a match is known to parse.
+ * pattern a line. Stricter than YAML, so a match is known to parse. No
+ * leading `!`: a mistyped negated pattern would match almost everything.
  */
-const FRONTMATTER = /^---\npaths:\n((?: {2}- "[^"\\\n]+"\n)+)---\n\n# \S/
+const FRONTMATTER = /^---\npaths:\n((?: {2}- "(?!!)[^"\\\n]+"\n)+)---\n\n# \S/
 
 function pathPatterns(ruleFile: string): string[] | null {
   const list = FRONTMATTER.exec(ruleFile)?.[1]
