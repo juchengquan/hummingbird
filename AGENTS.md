@@ -229,4 +229,4 @@ juchengquan/claude-osprey).
   (needs Docker)
 - **CI wait:** 45 minutes
 - **Approval label:** `ready-for-agent`
-- **Sign-off:** `Co-Authored-By: Claude Code <noreply@anthropic.com>`
+- **Sign-off:** none. No `Co-Authored-By` line in commits.
